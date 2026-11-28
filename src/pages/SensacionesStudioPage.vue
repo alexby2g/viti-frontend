@@ -13,14 +13,14 @@
       <button :class="{'nav-active':activeSection==='estado'}" :aria-current="activeSection==='estado'?'page':undefined" @click="goSection('estado')"><q-icon name="monitor_heart"/> Estado del estudio</button>
       <div class="nav-label">OTROS ESPACIOS</div>
       <router-link to="/panel" class="legacy-link"><q-icon name="inventory_2"/> <span>Gestión anterior · Viti<small>Clientes, sistemas y pagos</small></span><q-icon name="chevron_right"/></router-link>
-      <div class="rail-bottom"><router-link to="/"><q-icon name="public"/> Ver sitio público</router-link><button @click="logout"><q-icon name="logout"/> Cerrar sesión</button></div>
+      <div class="rail-bottom"><router-link to="/"><q-icon name="public"/> Ver sitio público</router-link><button :disabled="busy" @click="logout"><q-icon name="logout"/> Cerrar sesión</button></div>
     </aside>
     <div ref="workspace" class="workspace">
       <header class="studio-header"><div><div class="eyebrow">NEXORA CREATIVE STUDIO / {{sectionCopy[activeSection].label}}</div><h1>{{sectionCopy[activeSection].title}}</h1><p>{{sectionCopy[activeSection].description}}</p></div><div class="header-actions"><q-btn outline color="grey-4" icon="refresh" label="Actualizar" no-caps :disable="busy||loading" @click="refresh"/><q-btn unelevated color="deep-orange" icon="add" label="Nueva publicación" no-caps @click="goSection('publicar')"/></div></header>
       <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded>{{error}}<template #action><q-btn flat label="Actualizar" @click="refresh"/></template></q-banner>
       <q-banner v-if="notice" class="bg-positive text-white q-mb-md" rounded>{{notice}}</q-banner>
       <section v-show="activeSection==='inicio'" id="inicio" class="dashboard">
-        <div class="creative-hero"><div class="hero-content"><span class="eyebrow">ESPACIO CREATIVO · 8.2</span><h2>De la idea a la pantalla.</h2><p>Produce, edita y organiza tu contenido desde un solo espacio. Tus archivos originales se conservan al trabajar en Nexora Video Lab.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Abrir Nexora Video Lab" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREATE / EDIT / PUBLISH</span></div></div>
+        <div class="creative-hero"><div class="hero-content"><span class="eyebrow">ESPACIO CREATIVO · 8.3</span><h2>De la idea a la pantalla.</h2><p>Produce, edita y organiza tu contenido desde un solo espacio. Tus archivos originales se conservan al trabajar en Nexora Video Lab.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Abrir Nexora Video Lab" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREATE / EDIT / PUBLISH</span></div></div>
         <div class="section-title dashboard-heading"><h2>Tu estudio en cifras</h2><span>{{overview?.counts?'Datos del estudio':'Datos aún no disponibles'}}</span></div>
         <div class="stats"><button v-for="stat in stats" :key="stat.key" class="stat" :disabled="!overview?.ready||busy" @click="openStat(stat.key)"><q-icon :name="stat.icon" size="24px"/><strong>{{overview?.counts?.[stat.key]??'—'}}</strong><span>{{stat.label}}</span><q-icon class="stat-arrow" name="arrow_outward" size="16px"/></button></div>
         <div class="section-title dashboard-heading"><h2>Accesos creativos</h2></div>
@@ -48,6 +48,7 @@
           <p v-if="uploadValidation" class="upload-validation" role="alert">{{uploadValidation}}</p><q-btn color="deep-orange" type="submit" label="Guardar borrador" no-caps :loading="busy" :disable="busy||posterWorking||!overview?.uploads_available||!file||!!uploadValidation||!title.trim()"/>
         </q-form><div class="publish-guide"><q-icon name="publish" size="32px" color="deep-orange"/><h3>Flujo de publicación</h3><div><span>01</span><p><strong>Elige el material</strong><br/>{{fileLabel}}</p></div><div><span>02</span><p><strong>Prepara tu producción</strong><br/>Añade título, descripción y portada. Abre Nexora Video Lab para editar.</p></div><div><span>03</span><p><strong>Revisa antes de publicar</strong><br/>El archivo se guarda como borrador hasta que decidas publicarlo.</p></div><div v-if="localPreview&&!uploadValidation" class="local-preview"><video v-if="file?.type?.startsWith('video/')" ref="localVideo" :key="localPreview" :src="localPreview" controls playsinline preload="metadata" @loadedmetadata="readPreviewDuration" @durationchange="readPreviewDuration"/><img v-else :src="localPreview" alt="Vista previa local de la fotografía"/></div><div v-if="file" class="selected-file"><q-icon :name="file.type.startsWith('video/')?'movie':'image'"/><span><strong>{{file.name}}</strong><small>{{(file.size/1048576).toFixed(2)}} MiB</small></span></div></div></div>
         <div v-if="uploadStage" class="upload-status" role="status" aria-live="polite"><div><strong>{{uploadStage}}</strong><span v-if="uploadStage==='Transfiriendo archivo…'&&uploadProgressKnown">{{Math.round(progress*100)}}%</span></div><q-linear-progress :indeterminate="uploadStage!=='Transfiriendo archivo…'||!uploadProgressKnown" :value="progress" color="deep-orange" class="q-my-sm"/><small>El material no se publica automáticamente. Espera a que termine el guardado.</small></div>
+        <NexoraBatchUpload :overview="overview" :disabled="(busy&&!batchBusy)||posterWorking||!overview?.uploads_available" @busy="setBatchBusy" @saved="refresh"/>
       </section>
       <section v-show="activeSection==='biblioteca'" id="biblioteca" class="section library-panel">
         <div class="section-title"><h2>Biblioteca multimedia</h2><q-btn-toggle v-model="libraryView" :options="[{value:'grid',icon:'grid_view',slot:'grid'},{value:'list',icon:'view_list',slot:'list'}]" unelevated toggle-color="deep-orange" color="grey-9" text-color="white" aria-label="Vista de biblioteca"><template #grid><q-tooltip>Cuadrícula</q-tooltip></template><template #list><q-tooltip>Lista</q-tooltip></template></q-btn-toggle></div>
@@ -84,8 +85,10 @@ import {mediaUrl} from '../services/sensacionesMedia'
 import {capturePoster} from '../services/sensacionesPoster'
 import {validateUpload,uploadFraction,requiresDirectUpload} from '../services/sensacionesUpload'
 import SensacionesVideoEditor from '../components/SensacionesVideoEditor.vue'
+import NexoraBatchUpload from '../components/NexoraBatchUpload.vue'
 const router=useRouter(),auth=useAuthStore()
 const overview=ref(null),title=ref(''),description=ref(''),file=ref(null),items=ref([]),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false),page=ref(1),last=ref(1),progress=ref(0)
+const batchBusy=ref(false)
 const videoEditor=ref(false),editorItem=ref(null),editorFile=ref(null)
 const posterFile=ref(null),posterDialog=ref(false),replacementPoster=ref(null),originalVideo=ref(null),posterTarget=ref(null),posterError=ref('')
 const localPreview=ref(''),uploadStage=ref(''),uploadProgressKnown=ref(false)
@@ -142,7 +145,8 @@ const sectionCopy={inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación
 function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;activeSection.value=id;nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
 function resetFilters(){search.value='';kind.value='';status.value='';return applyFilters()}
 function openStat(key){if(['albums','projects','comparisons'].includes(key)){router.push('/sensaciones/studio/colecciones');return}search.value='';kind.value=key==='photos'?'photo':key==='videos'?'video':'';status.value=key==='published'?'published':key==='drafts'?'draft':'';goSection('biblioteca');applyFilters()}
-async function logout(){await auth.logout();await router.replace('/')}
+function setBatchBusy(value){batchBusy.value=value;busy.value=value}
+async function logout(){if(busy.value)return;await auth.logout();await router.replace('/')}
 function fail(e){error.value=e.response?.data?.message||'No se pudo completar la operación.'}
 async function loadOverview(){overview.value=(await api.get('/sensaciones/studio/overview')).data}
 let libraryRevision=0

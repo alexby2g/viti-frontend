@@ -23,3 +23,17 @@ export function uploadFraction(event) {
 export function requiresDirectUpload(file) {
   return file.size > SMALL_UPLOAD_BYTES
 }
+
+export const BATCH_LIMIT=20
+export function batchFileTitle(name){
+  const title=typeof name==='string'?name.replace(/\.[^.]+$/,'').trim():''
+  return (title||'Producción audiovisual').slice(0,150)
+}
+export function batchCollectionPayload(rows,title){
+  const saved=rows.filter(row=>row.status==='saved'&&Number.isSafeInteger(row.mediaId)&&row.mediaId>0)
+  const ids=[...new Set(saved.map(row=>row.mediaId))]
+  const name=typeof title==='string'?title.trim().slice(0,150):''
+  if(!ids.length||ids.length>40||!name)return null
+  const photos=saved.filter(row=>row.file?.type?.startsWith('image/'))
+  return {kind:photos.length===saved.length?'album':'project',title:name,description:'',media_ids:ids,cover_id:photos[0]?.mediaId??null,published:false}
+}
