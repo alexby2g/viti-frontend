@@ -1,6 +1,6 @@
 // Browser-local editing. The original is never modified.
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime} from './sensacionesComposition'
-import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands} from './sensacionesProject'
+import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings} from './sensacionesProject'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
@@ -62,8 +62,8 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       }
       if(!video.videoWidth||!Number.isFinite(video.duration)||clip.end>video.duration+.02)throw new Error('La duración real de un clip no coincide con el recorte.')
       video.playbackRate=speed*clipAudioSettings(clip).speed;video.preservesPitch=true
-      await seek(clip.start)
-      updateGain(clip,clip.start)
+      await seek(clip.kind==='freeze'?freezeSettings(clip).freezeAt:clip.start)
+      updateGain(clip,video.currentTime)
     }
     await loadClip(clips[0])
     if(options.effects?.pip?.enabled){
@@ -85,7 +85,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     recorder=new MediaRecorder(combined,{mimeType:mime,videoBitsPerSecond:maxHeight===1080?4000000:2500000,audioBitsPerSecond:128000})
     const chunks=[];let bytes=0
     return await new Promise((resolve,reject)=>{
-      let failure=null,finished=false,index=0,elapsed=0,seeking=false,lastTime=clips[0].start,lastAdvance=performance.now()
+      let failure=null,finished=false,index=0,elapsed=0,seeking=false,lastTime=clips[0].start,lastAdvance=performance.now(),holdStarted=0
       const stop=(error=null)=>{
         if(finished)return
         finished=true;failure=error;video.pause();music?.pause();secondary?.pause();cancelAnimationFrame(raf);clearInterval(interval)
@@ -102,8 +102,10 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         const type=recorder.mimeType.startsWith('video/mp4')?'video/mp4':'video/webm'
         onProgress(1);resolve(new File(chunks,'sensaciones-edicion.'+(type==='video/mp4'?'mp4':'webm'),{type}))
       }
+      function localTime(clip){return Math.min(clipOutputDuration(clip,speed),clip.kind==='freeze'?Math.max(0,(performance.now()-holdStarted)/1000):Math.max(0,(video.currentTime-clip.start)/(speed*clipAudioSettings(clip).speed)))}
+      function startPrimary(){if(clips[index].kind==='freeze'){video.pause();holdStarted=performance.now();return Promise.resolve()}return video.play()}
       const draw=()=>{if(finished)return
-        if(!seeking){const clip=clips[index],rate=speed*clipAudioSettings(clip).speed,local=Math.max(0,(video.currentTime-clip.start)/rate),fade=transitionAt(options.transition,local,clipOutputDuration(clip,speed))
+        if(!seeking){const clip=clips[index],local=localTime(clip),fade=transitionAt(options.transition,local,clipOutputDuration(clip,speed))
           const time=elapsed+local
           try{syncSecondary(secondary,options.effects?.pip,time,true,()=>stop(new Error('No se pudo reproducir el segundo video.')));drawComposition(ctx,video,options,logo,fade,time,outputDuration)}catch(e){stop(e);return}}
         raf=requestAnimationFrame(draw)
@@ -121,7 +123,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
           drawComposition(ctx,video,options,logo,transitionAt(options.transition,0,clipOutputDuration(clips[index],speed)),elapsed,outputDuration)
           await waitEvent(recorder,'resume',()=>recorder.resume(),signal)
           if(finished)return
-          await video.play();if(music&&!music.ended)await music.play()
+          await startPrimary();if(music&&!music.ended)await music.play()
           seeking=false
         }catch(e){stop(e)}
       }
@@ -129,15 +131,16 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         if(finished||seeking)return
         const clip=clips[index],now=performance.now()
         updateGain(clip,video.currentTime)
-        if(video.currentTime>lastTime+.01){lastTime=video.currentTime;lastAdvance=now}
-        if(video.ended||video.currentTime>=clip.end-.015){if(index===clips.length-1)stop();else void advance();return}
+        const local=localTime(clip)
+        if(clip.kind==='freeze'||video.currentTime>lastTime+.01){lastTime=video.currentTime;lastAdvance=now}
+        if(clip.kind==='freeze'?local>=clipOutputDuration(clip,speed):video.ended||video.currentTime>=clip.end-.015){if(index===clips.length-1)stop();else void advance();return}
         if(now-lastAdvance>12000){stop(new Error('La reproducción se detuvo durante la exportación.'));return}
-        onProgress(Math.max(0,Math.min(.99,(elapsed+Math.max(0,video.currentTime-clip.start)/(speed*clipAudioSettings(clip).speed))/total)))
+        onProgress(Math.max(0,Math.min(.99,(elapsed+local)/total)))
       }
       if(signal?.aborted||document.hidden){reject(new Error('Edición cancelada o pestaña no visible.'));return}
       recorder.start(1000)
-      draw();interval=setInterval(tick,25)
-      Promise.all([video.play(),music?.play()]).catch(()=>stop(new Error('No se pudo iniciar la reproducción o la música.')))
+      const primary=startPrimary();draw();interval=setInterval(tick,25)
+      Promise.all([primary,music?.play()]).catch(()=>stop(new Error('No se pudo iniciar la reproducción o la música.')))
     })
   }finally{
     video.pause();music?.pause();if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval)
