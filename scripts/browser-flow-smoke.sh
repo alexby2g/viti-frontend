@@ -80,9 +80,10 @@ check_page(){
 
 check_page sensaciones-landing "$BASE/viti" \
   "ARTE · CREATIVIDAD · PRODUCCIÓN" \
-  "Explorar videos" \
+  "Galería multimedia" \
   "Proyectos y álbumes" \
-  "Servicios profesionales"
+  "Servicios profesionales" \
+  "Conecta con nosotros"
 
 check_page public-request "$BASE/solicitud" \
   "Crea tu cuenta en pocos pasos." \
