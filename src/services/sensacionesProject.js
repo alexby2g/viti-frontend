@@ -44,7 +44,7 @@ export function projectSettings(raw){
   const total=clips.length?clips.reduce((n,c)=>n+c.end-c.start,0):selection.end-selection.start
   if(clips.length&&total>300)throw new Error('Secuencia demasiado larga.')
   const captions=cleanText(s.captions,65536);parseSrt(captions)
-  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,['normal','cinema','warm','mono','vivid'],'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
+  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,['normal','cinema','warm','mono','vivid'],'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
 }
 
 export const layerLimit=12
@@ -257,4 +257,26 @@ export function montagePosition(clips,time){
   if(t<len||i===clips.length-1)return {index:i,sourceTime:c.start+Math.min(len,t)*clipAudioSettings(c).speed}
   t-=len
  }
+}
+
+export function cleanOrientation(raw={}){
+ return {rotation:choice(raw?.rotation,[0,90,180,270],0),mirrorX:raw?.mirrorX===true,mirrorY:raw?.mirrorY===true}
+}
+export const eqBands=[
+ {key:'bass',label:'Graves',type:'lowshelf',frequency:120},
+ {key:'mid',label:'Medios',type:'peaking',frequency:1000},
+ {key:'treble',label:'Agudos',type:'highshelf',frequency:6000}
+]
+export function cleanEqualizer(raw={}){
+ return Object.fromEntries(eqBands.map(b=>[b.key,clamp(raw?.[b.key],-12,12,0)]))
+}
+export const eqPresets=[
+ {label:'Plano',value:{bass:0,mid:0,treble:0}},
+ {label:'Voz clara',value:{bass:-4,mid:4,treble:2}},
+ {label:'Graves suaves',value:{bass:5,mid:-1,treble:0}},
+ {label:'Brillo',value:{bass:0,mid:1,treble:5}}
+]
+export function orientationDimensions(width,height,raw={}){
+ const {rotation}=cleanOrientation(raw)
+ return rotation===90||rotation===270?[height,width]:[width,height]
 }
