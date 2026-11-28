@@ -26,3 +26,27 @@ test('offline preview never creates outbound contact links',()=>{
   assert.equal(studioEmail('studio@example.com',true),null)
   assert.equal(studioSocial('https://instagram.com/studio','instagram.com',true),null)
 })
+
+import {uploadLimit,validateUpload,uploadFraction,requiresDirectUpload} from '../src/services/sensacionesUpload.js'
+const uploadConfig={uploads_available:true,direct_uploads:true,max_photo_bytes:15*1048576,max_video_bytes:250*1048576}
+test('studio upload uses photo and video limits independently',()=>{
+  assert.equal(uploadLimit({type:'image/jpeg'},uploadConfig),15*1048576)
+  assert.equal(validateUpload({type:'image/png',size:16*1048576},uploadConfig).includes('límite'),true)
+  assert.equal(validateUpload({type:'video/mp4',size:16*1048576},uploadConfig),'')
+})
+test('studio upload checks empty, unsupported and disabled files',()=>{
+  for(const f of [{type:'video/mp4',size:0},{type:'video/quicktime',size:100}])assert.ok(validateUpload(f,uploadConfig))
+  assert.ok(validateUpload({type:'video/mp4',size:100},{...uploadConfig,uploads_available:false}))
+})
+test('direct upload boundary and disabled direct transport',()=>{
+  const max=3*1048576
+  assert.equal(requiresDirectUpload({size:max}),false)
+  assert.equal(requiresDirectUpload({size:max+1}),true)
+  assert.ok(validateUpload({type:'video/mp4',size:max+1},{...uploadConfig,direct_uploads:false}))
+})
+test('upload progress handles unknown totals and bounds',()=>{
+  assert.equal(uploadFraction({loaded:50,total:100}),.5)
+  assert.equal(uploadFraction({loaded:101,total:100}),1)
+  assert.equal(uploadFraction({loaded:10}),null)
+  assert.equal(uploadFraction({loaded:-1,total:100}),0)
+})
