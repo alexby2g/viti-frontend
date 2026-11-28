@@ -26,13 +26,21 @@ class Handler(BaseHTTPRequestHandler):
     def client_mode(self):
         referer=self.headers.get("Referer","")
         return "/mi-aplicaciones" in referer or "/mi-negocio" in referer or "/mi-cuenta" in referer
+    def public_mode(self):
+        referer=self.headers.get("Referer","")
+        from urllib.parse import urlsplit
+        return urlsplit(referer).path in ("/", "/viti", "/login", "/registro", "/solicitud", "/acceso")
     def do_GET(self):
         path=self.path.split("?",1)[0]
         if path==f"/api/v1/publico/solicitudes/{TOKEN}": return self.send_json(PUBLIC_DATA)
         if path in ("/api/health","/api/health/"): return self.send_json({"status":"ok"})
         if path=="/api/v1/setup/status": return self.send_json({"requiere_configuracion":False})
-        if path=="/api/v1/auth/status": return self.send_json({"autenticado":True,"usuario":CLIENT_USER if self.client_mode() else ADMIN_USER})
-        if path=="/api/v1/auth/me": return self.send_json({"usuario":CLIENT_USER if self.client_mode() else ADMIN_USER})
+        if path=="/api/v1/auth/status":
+            if self.public_mode(): return self.send_json({"autenticado":False,"usuario":None})
+            return self.send_json({"autenticado":True,"usuario":CLIENT_USER if self.client_mode() else ADMIN_USER})
+        if path=="/api/v1/auth/me":
+            if self.public_mode(): return self.send_json({"message":"No autenticado"},401)
+            return self.send_json({"usuario":CLIENT_USER if self.client_mode() else ADMIN_USER})
         if path=="/api/v1/branding": return self.send_json(BRANDING)
         if path=="/api/v1/notificaciones/centro": return self.send_json({"data":{"no_leidos":0,"items":[]}})
         if path=="/api/v1/solicitudes/501": return self.send_json(ADMIN_REQUEST)
