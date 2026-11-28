@@ -303,12 +303,12 @@ export function clipCompositionOptions(base,clip){
  return look?{...base,...look}:base
 }
 
-export function updateClipLook(clips,id,look,range=null){
+export function updateClipLook(clips,id,look,range=null,audio=null){
  const index=clips.findIndex(c=>c.id===id)
  if(index<0)throw new Error('El clip ya no está disponible.')
  const clip=clips[index]
  if(clip.kind==='freeze'&&range)throw new Error('No se puede recortar un fotograma fijo.')
- const next={...clip,look:cleanClipLook(look)}
+ const next={...clip,look:cleanClipLook(look),...(audio&&clip.kind!=='freeze'?clipAudioSettings({...clip,...audio}):{})}
  if(range){
    if(!Number.isFinite(range.start)||!Number.isFinite(range.end)||range.start<0||range.end>clip.duration||range.end-range.start<.5)throw new Error('Recorte inválido.')
    next.start=range.start;next.end=range.end
@@ -373,4 +373,10 @@ export function soundtrackState(settings,time,sourceDuration,montageDuration){
  const local=time-w.offset
  if(local<0||local>=w.outputLength)return {position:null,gain:0}
  return {position:w.start+soundtrackPosition(local,w.length,s.loop),gain:soundtrackGain(s,local,w.outputLength)}
+}
+
+// A rendered copy already contains the editor's speed, gain and visual effects.
+// Keep montage-only audio fades, but do not bake the speed/gain twice.
+export function renderedClipReplacement(clip,asset){
+ return {...clip,...asset,id:clip.id,start:0,end:asset.duration,speed:1,volume:1,kind:'video',look:null}
 }
