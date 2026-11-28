@@ -14,7 +14,7 @@ export function validateProposal(raw={}){
 export function proposalMessage(raw){
  const error=validateProposal(raw);if(error)throw new Error(error)
  const kind=communityKinds.find(k=>k.value===raw.kind)
- return ['Hola, Sensaciones. Quiero presentar una propuesta para la Comunidad Creativa.','Autor: '+clean(raw.author,80),'Trabajo: '+clean(raw.title,120),'Tipo: '+kind.label,'Descripción: '+clean(raw.description,600),'Confirmo que cuento con los derechos y autorizaciones necesarios. Comprendo que el estudio debe revisar y autorizar la publicación.','¿Cómo puedo enviar mi material para revisión?'].join('\n\n')
+ return ['Hola, Nexora Studio. Quiero presentar una propuesta para la Comunidad Creativa.','Autor: '+clean(raw.author,80),'Trabajo: '+clean(raw.title,120),'Tipo: '+kind.label,'Descripción: '+clean(raw.description,600),'Confirmo que cuento con los derechos y autorizaciones necesarios. Comprendo que el estudio debe revisar y autorizar la publicación.','¿Cómo puedo enviar mi material para revisión?'].join('\n\n')
 }
 export function communityWhatsApp(number,raw){
  const phone=typeof number==='string'||typeof number==='number'?String(number):''

@@ -1,7 +1,7 @@
 <template>
   <q-card dark class="editor pro-workspace workflow-editor">
     <header class="editor-header">
-      <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB 6.6</div><h2>Editor de video</h2></div>
+      <div class="editor-brand"><div class="eyebrow">NEXORA / VIDEO LAB 8.0</div><h2>Editor de video</h2></div>
       <div class="head-actions"><q-btn flat dense icon="undo" aria-label="Deshacer edición" :disable="working||voiceActive||!undoReady" @click="undoEdit"/><q-btn flat dense icon="redo" aria-label="Rehacer edición" :disable="working||voiceActive||!redoStack.length" @click="redoEdit"/><q-btn v-if="voiceActive" color="negative" dense icon="stop" :label="'Mic · '+format(voiceSeconds)" no-caps @click="stopVoice"/><q-btn v-if="montageCount" flat color="deep-orange" icon="arrow_back" :label="'Volver al montaje ( '+montageCount+' )'" no-caps :disable="working" @click="openMontage"/><span v-if="duration" class="head-time">{{format(totalDuration)}} de salida</span><q-btn flat color="grey-4" icon="save" label="Proyecto" no-caps :disable="!duration||working" @click="activeTool='project'"/><q-btn unelevated color="deep-orange" icon="movie" label="Exportar" no-caps :disable="working||!supported||!duration||totalDuration<.5||totalDuration>300" @click="generate"/><q-btn flat round icon="close" aria-label="Cerrar editor" :disable="working" @click="$emit('close')"/></div>
     </header>
     <div v-if="editingClipId||montageCount" class="workflow-strip"><q-icon name="video_library"/><span>{{editingClipId?'Editando clip · guarda recorte, textos, stickers, animaciones y sonido directamente o exporta una copia con todos los efectos':'Montaje disponible · vuelve a la secuencia en cualquier momento'}}</span><q-btn v-if="editingClipId" unelevated dense color="deep-orange" icon="check" label="Guardar ajustes del clip" no-caps :disable="working||voiceActive||!duration" @click="applyVisualSettings"/><q-btn v-if="editingClipId&&result" flat dense color="deep-orange" icon="check" label="Aplicar copia completa" no-caps :disable="working" @click="applyClipResult"/></div><nav class="tool-tabs" aria-label="Herramientas de edición"><button v-for="tool in tools" :key="tool.id" :class="{active:activeTool===tool.id}" :aria-pressed="activeTool===tool.id" @click="activeTool=tool.id"><q-icon :name="tool.icon" size="20px"/>{{tool.label}}</button><button :disabled="working" @click="openMontage"><q-icon name="video_library" size="20px"/>Montaje múltiple</button></nav>
@@ -338,7 +338,7 @@ const activeKeyTime=ref(null),outputClock=ref(0),snapEnabled=ref(true),guides=re
 const layerImages=new Map()
 const selectedLayer=computed(()=>layers.value.find(l=>l.id===selectedLayerId.value))
 const motionOptions=[{label:'Sin animación',value:'none'},{label:'Fundido',value:'fade'},{label:'Deslizar',value:'slide'},{label:'Zoom',value:'zoom'}]
-const resources=[{id:'arrow',label:'Flecha',icon:'arrow_forward'},{id:'circle',label:'Círculo',icon:'radio_button_unchecked'},{id:'frame',label:'Marco',icon:'crop_free'},{id:'brand',label:'Sensaciones',icon:'movie_creation'},{id:'spark',label:'Destello',icon:'auto_awesome'},{id:'label',label:'Rótulo',icon:'label'}]
+const resources=[{id:'arrow',label:'Flecha',icon:'arrow_forward'},{id:'circle',label:'Círculo',icon:'radio_button_unchecked'},{id:'frame',label:'Marco',icon:'crop_free'},{id:'brand',label:'Nexora Studio',icon:'movie_creation'},{id:'spark',label:'Destello',icon:'auto_awesome'},{id:'label',label:'Rótulo',icon:'label'}]
 const transformTarget=computed(()=>{const l=selectedLayer.value;if(!l)return {};return l.keyframes?.find(k=>k.time===activeKeyTime.value)||layerTransform(l,outputClock.value)})
 const canEditTransform=computed(()=>!!selectedLayer.value&&(!selectedLayer.value.keyframes?.length||activeKeyTime.value!==null))
 const canAddKey=computed(()=>{const l=selectedLayer.value;return !!l&&outputClock.value>=l.start&&outputClock.value<l.end&&outputClock.value<300&&((l.keyframes?.length||0)<24||l.keyframes?.some(k=>k.time===keyTime(outputClock.value)))})
@@ -383,7 +383,7 @@ async function addResource(id){
   else if(id==='circle'){ctx.beginPath();ctx.arc(256,256,188,0,Math.PI*2);ctx.stroke()}
   else if(id==='frame'){for(const [x,y,sx,sy] of [[55,55,1,1],[457,55,-1,1],[55,457,1,-1],[457,457,-1,-1]]){ctx.beginPath();ctx.moveTo(x+sx*120,y);ctx.lineTo(x,y);ctx.lineTo(x,y+sy*120);ctx.stroke()}}
   else if(id==='spark'){ctx.beginPath();ctx.moveTo(256,25);ctx.quadraticCurveTo(273,232,487,256);ctx.quadraticCurveTo(273,276,256,487);ctx.quadraticCurveTo(236,276,25,256);ctx.quadraticCurveTo(236,232,256,25);ctx.fill()}
-  else if(id==='brand'){ctx.fillRect(52,180,408,150);ctx.fillStyle='#111116';ctx.font='bold 44px sans-serif';ctx.textAlign='center';ctx.fillText('SENSACIONES',256,245,370);ctx.font='24px sans-serif';ctx.fillText('AUDIOVISUALES',256,287,370)}
+  else if(id==='brand'){ctx.fillRect(52,180,408,150);ctx.fillStyle='#111116';ctx.font='bold 44px sans-serif';ctx.textAlign='center';ctx.fillText('NEXORA',256,245,370);ctx.font='24px sans-serif';ctx.fillText('STUDIO',256,287,370)}
   else if(id==='label'){ctx.fillRect(55,210,402,92);ctx.fillStyle='#111116';ctx.fillRect(69,225,374,62)}
   else return
   const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(blob)await addImageLayer(new File([blob],id+'.png',{type:'image/png'}))

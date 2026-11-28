@@ -27,7 +27,7 @@
 </template>
 <script setup>
 import {ref,computed,watch,onMounted,onBeforeUnmount} from 'vue'
-const props=defineProps({src:{type:String,required:true},title:{type:String,default:'Sensaciones'},logo:String,poster:String})
+const props=defineProps({src:{type:String,required:true},title:{type:String,default:'Nexora Studio'},logo:String,poster:String})
 const video=ref(null),frame=ref(null),playing=ref(false),failed=ref(false),ended=ref(false),buffering=ref(false),message=ref(''),nativeControls=ref(false),fullscreen=ref(false)
 const duration=ref(0),current=ref(0),muted=ref(false),volume=ref(1),rate=ref(1)
 const rates=[.5,.75,1,1.25,1.5,2]

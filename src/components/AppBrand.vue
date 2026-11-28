@@ -1,14 +1,14 @@
 <template>
   <div class="viti-product-brand row items-center no-wrap">
     <div class="viti-mark" aria-hidden="true">
-      <img src="/sensaciones-favicon.svg" alt="" />
+      <img src="/nexora-favicon.svg" alt="" />
     </div>
     <div class="q-ml-sm brand-copy">
-      <div class="product-line">SENSACIONES</div>
-      <div class="brand-meaning">AUDIOVISUALES DIGITAL</div>
+      <div class="product-line">NEXORA</div>
+      <div class="brand-meaning">STUDIO</div>
       <div class="brand-caption">Estudio creativo y producción</div>
-      <div class="studio-line">Sensaciones Studio</div>
-      <div class="brand-version">4.0</div>
+      <div class="studio-line">Nexora Creative Studio</div>
+      <div class="brand-version">8.0</div>
     </div>
   </div>
 </template>

@@ -63,13 +63,13 @@ onMounted(async()=>{
       <router-link to="/" class="brand-link"><AppBrand/></router-link>
       <div class="header-actions">
         <span class="secure-note"><q-icon name="verified_user"/> Acceso seguro</span>
-        <q-btn flat no-caps color="primary" label="Volver al portafolio" to="/viti"/>
+        <q-btn flat no-caps color="primary" label="Volver al portafolio" to="/"/>
       </div>
     </header>
 
     <main class="access-main">
       <section class="access-intro">
-        <div class="eyebrow">SENSACIONES · ACCESO</div>
+        <div class="eyebrow">NEXORA · ACCESO</div>
         <h1>Un solo acceso.<br><span>Tu creatividad, en un solo espacio.</span></h1>
         <p>No necesitas elegir si eres cliente o parte del equipo. Inicia sesión y la plataforma reconocerá automáticamente los permisos de tu cuenta.</p>
         <div class="intro-line"><span></span><b>Simple</b><span></span><b>Seguro</b><span></span><b>Sin elegir rol</b></div>
@@ -77,7 +77,7 @@ onMounted(async()=>{
 
       <section class="access-panel">
         <div class="panel-kicker">Acceso a la plataforma</div>
-        <h2>Bienvenido a Sensaciones</h2>
+        <h2>Bienvenido a Nexora Studio</h2>
         <p class="panel-copy">Ingresa con tu número de celular o usuario y tu contraseña.</p>
 
         <q-form ref="formRef" class="login-form" @submit="submit">
@@ -103,7 +103,7 @@ onMounted(async()=>{
             </div>
           </transition>
 
-          <q-btn type="submit" color="primary" unelevated no-caps class="full-width submit-button q-mt-lg" size="lg" :loading="auth.loading" :label="needsAdminSecret?'Confirmar y entrar':'Entrar a Sensaciones'">
+          <q-btn type="submit" color="primary" unelevated no-caps class="full-width submit-button q-mt-lg" size="lg" :loading="auth.loading" :label="needsAdminSecret?'Confirmar y entrar':'Entrar a Nexora Studio'">
             <template #loading><q-spinner size="22px" class="q-mr-sm"/><span>{{ auth.loginStage || 'Conectando...' }}</span></template>
           </q-btn>
         </q-form>
@@ -113,7 +113,7 @@ onMounted(async()=>{
       </section>
     </main>
 
-    <footer class="access-footer"><strong>SENSACIONES AUDIOVISUALES DIGITAL</strong> · Estudio creativo</footer>
+    <footer class="access-footer"><strong>NEXORA STUDIO</strong> · Estudio creativo</footer>
   </q-page>
 </template>
 

@@ -50,3 +50,7 @@ test('upload progress handles unknown totals and bounds',()=>{
   assert.equal(uploadFraction({loaded:10}),null)
   assert.equal(uploadFraction({loaded:-1,total:100}),0)
 })
+
+import {publicBrandSettings,nexoraDraft} from '../src/services/nexoraBrand.js'
+test('Nexora public identity supersedes legacy brand and logo without mutation',()=>{const old={brand:'Sensaciones Audiovisuales Digital',logo_url:'/old',seo_title:'Sensaciones',services:[{title:'Foto'}],intro_id:8};const next=publicBrandSettings(old);assert.equal(next.brand,'Nexora Studio');assert.equal(next.logo_url,null);assert.equal(next.intro_id,8);assert.equal(next.services,old.services);assert.equal(old.logo_url,'/old')})
+test('Nexora retains approved custom settings and prepares a non-destructive admin draft',()=>{const data={brand:'Nexora Studio',headline:'Personalizado',logo_url:'/new',logo_id:9,watermark:true,services:[]};assert.equal(publicBrandSettings(data).headline,'Personalizado');const draft=nexoraDraft(data);assert.equal(draft.logo_id,null);assert.equal(draft.watermark,false);assert.equal(data.logo_id,9);assert.equal(draft.services,data.services)})

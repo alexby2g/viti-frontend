@@ -1,8 +1,8 @@
 <template>
 <header class="sd-header">
-  <router-link to="/" class="sd-logo" aria-label="Sensaciones Audiovisuales, inicio"><img :src="logo||'/sensaciones-logo.svg'" alt="Sensaciones Audiovisuales" @error="logo=''"/></router-link>
+  <router-link to="/" class="sd-logo" aria-label="Nexora Studio, inicio"><img :src="logo||'/nexora-logo.svg'" alt="Nexora Studio" @error="logo=''"/></router-link>
   <div class="sd-actions">
-    <q-btn flat no-caps :icon="menuOpen?'close':'menu'" label="Menú" aria-label="Abrir navegación" :aria-expanded="menuOpen"><q-menu v-model="menuOpen" anchor="bottom right" self="top right" :offset="[0,12]" class="sd-menu" dark><q-list dark style="min-width:245px;padding:8px"><q-item-label header>EXPLORAR SENSACIONES</q-item-label><q-item v-for="n in nav" :key="n.to" clickable :to="n.to" exact v-close-popup><q-item-section avatar><q-icon :name="n.icon" color="deep-orange-4"/></q-item-section><q-item-section>{{n.label}}</q-item-section></q-item><template v-if="!offline"><q-separator dark spaced/><q-item-label header>ACCESO PRIVADO</q-item-label><q-item clickable to="/sensaciones/studio" v-close-popup><q-item-section avatar><q-icon name="lock" color="deep-orange-4"/></q-item-section><q-item-section>Sensaciones Studio<q-item-label caption>Administración y editor</q-item-label></q-item-section></q-item><q-item clickable to="/login" v-close-popup><q-item-section avatar><q-icon name="account_circle"/></q-item-section><q-item-section>Iniciar sesión</q-item-section></q-item></template></q-list></q-menu></q-btn>
+    <q-btn flat no-caps :icon="menuOpen?'close':'menu'" label="Menú" aria-label="Abrir navegación" :aria-expanded="menuOpen"><q-menu v-model="menuOpen" anchor="bottom right" self="top right" :offset="[0,12]" class="sd-menu" dark><q-list dark style="min-width:245px;padding:8px"><q-item-label header>EXPLORAR NEXORA</q-item-label><q-item v-for="n in nav" :key="n.to" clickable :to="n.to" exact v-close-popup><q-item-section avatar><q-icon :name="n.icon" color="deep-orange-4"/></q-item-section><q-item-section>{{n.label}}</q-item-section></q-item><template v-if="!offline"><q-separator dark spaced/><q-item-label header>ACCESO PRIVADO</q-item-label><q-item clickable to="/sensaciones/studio" v-close-popup><q-item-section avatar><q-icon name="lock" color="deep-orange-4"/></q-item-section><q-item-section>Nexora Creative Studio<q-item-label caption>Administración y editor</q-item-label></q-item-section></q-item><q-item clickable to="/login" v-close-popup><q-item-section avatar><q-icon name="account_circle"/></q-item-section><q-item-section>Iniciar sesión</q-item-section></q-item></template></q-list></q-menu></q-btn>
   </div>
 </header>
 </template>
@@ -10,10 +10,11 @@
 import {ref,onMounted} from 'vue'
 import {api} from '../boot/axios'
 import {mediaUrl} from '../services/sensacionesMedia'
+import {isNexora} from '../services/nexoraBrand'
 const offline=import.meta.env.VITE_SENSACIONES_OFFLINE_PREVIEW==='1'
 const logo=ref(''),menuOpen=ref(false)
-const nav=[{label:'Inicio',to:'/',icon:'home'},{label:'Galería fotográfica',to:'/sensaciones/fotografias',icon:'photo_library'},{label:'Proyectos y álbumes',to:'/sensaciones/portafolio',icon:'collections_bookmark'},{label:'Antes y después',to:'/sensaciones/antes-despues',icon:'compare'},{label:'Servicios profesionales',to:'/sensaciones/servicios',icon:'camera_alt'},{label:'Comunidad creativa',to:'/sensaciones/comunidad',icon:'groups'}]
-onMounted(async()=>{if(!offline){try{logo.value=mediaUrl((await api.get('/sensaciones/settings')).data.logo_url)||''}catch{/* recurso de marca incorporado */}}})
+const nav=[{label:'Inicio',to:'/',icon:'home'},{label:'Galería fotográfica',to:'/sensaciones/fotografias',icon:'photo_library'},{label:'Proyectos y álbumes',to:'/sensaciones/portafolio',icon:'collections_bookmark'},{label:'Antes y después',to:'/sensaciones/antes-despues',icon:'compare'},{label:'Servicios profesionales',to:'/sensaciones/servicios',icon:'camera_alt'},{label:'Nexora Community',to:'/sensaciones/comunidad',icon:'groups'}]
+onMounted(async()=>{if(!offline){try{const {data}=await api.get('/sensaciones/settings');logo.value=isNexora(data?.brand)?mediaUrl(data.logo_url)||'':''}catch{/* recurso de marca incorporado */}}})
 </script>
 <style scoped>
 .sd-header{min-height:76px;padding:12px clamp(16px,5vw,76px);display:flex;align-items:center;gap:18px;justify-content:space-between;background:#101014;color:#fff;border-bottom:1px solid #ffffff12;position:sticky;top:0;z-index:30}.sd-logo{margin-right:auto;display:block}.sd-logo img{display:block;width:clamp(145px,16vw,220px);height:auto;max-height:62px;object-fit:contain}.sd-actions{display:flex;align-items:center}.sd-actions .q-btn{border-radius:8px;font-size:13px;color:#f5f4f2}.sd-logo:focus-visible,.sd-actions .q-btn:focus-visible{outline:2px solid #ff985c;outline-offset:3px}@media(max-width:430px){.sd-header{min-height:60px;gap:8px;padding:10px 15px}.sd-logo img{width:136px}}

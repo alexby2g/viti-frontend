@@ -1,6 +1,6 @@
 <template>
 <main class="settings">
-  <header class="settings-header"><div><router-link to="/sensaciones/studio">← Volver a Studio</router-link><span class="eyebrow">SENSACIONES / IDENTIDAD VISUAL</span><h1>Personaliza tu estudio.</h1><p>Define cómo se presenta tu marca en la galería pública.</p></div><q-btn outline color="grey-4" icon="open_in_new" label="Ver galería" no-caps to="/" target="_blank"/></header>
+  <header class="settings-header"><div><router-link to="/sensaciones/studio">← Volver a Studio</router-link><span class="eyebrow">NEXORA / IDENTIDAD VISUAL</span><h1>Personaliza tu estudio.</h1><p>Define cómo se presenta tu marca en la galería pública.</p></div><q-btn outline color="grey-4" icon="open_in_new" label="Ver galería" no-caps to="/" target="_blank"/></header>
   <q-banner v-if="error" class="bg-negative text-white q-mb-md">{{error}}</q-banner>
   <q-banner v-if="saved&&!dirty" class="bg-positive text-white q-mb-md">Configuración guardada.</q-banner>
   <q-banner v-if="mediaNotice" class="bg-grey-9 text-white q-mb-md">{{mediaNotice}}</q-banner>
@@ -8,7 +8,7 @@
   <q-form v-else-if="form" class="form" @submit="save">
     <div class="settings-layout">
       <div class="settings-fields">
-        <section id="identidad" class="panel"><div class="panel-heading"><q-icon name="branding_watermark"/><div><span class="eyebrow">01 / IDENTIDAD</span><h2>Nombre y bienvenida</h2></div></div>
+        <section id="identidad" class="panel"><div class="panel-heading"><q-icon name="branding_watermark"/><div><span class="eyebrow">01 / IDENTIDAD</span><h2>Nombre y bienvenida</h2></div></div><q-btn outline color="deep-orange" icon="auto_awesome" label="Aplicar identidad Nexora" no-caps :disable="busy" @click="applyNexora"/><p>Prepara el nombre, colores y SEO nuevos. Revisa y guarda los cambios manualmente; el logotipo anterior y su marca de agua quedarán desactivados en la configuración, sin eliminar archivos.</p>
           <q-input dark outlined v-model="form.brand" label="Nombre de marca" maxlength="100" required :disable="busy"/>
           <q-input dark outlined v-model="form.headline" label="Título de portada" maxlength="180" required :disable="busy"/>
           <q-input dark outlined v-model="form.tagline" label="Descripción" maxlength="500" type="textarea" autogrow required :disable="busy"/>
@@ -57,19 +57,21 @@ import {ref,computed,onMounted} from 'vue'
 import {onBeforeRouteLeave} from 'vue-router'
 import {api,initCsrf} from '../boot/axios'
 import {mediaUrl} from '../services/sensacionesMedia'
+import {nexoraDraft,NEXORA_LOGO} from '../services/nexoraBrand'
 const form=ref(null),media=ref([]),error=ref(''),saved=ref(false),loading=ref(true),busy=ref(false),mediaNotice=ref(''),baseline=ref(''),previewMode=ref('desktop')
 const colors=[{key:'primary',label:'Principal',fallback:'#FF681E'},{key:'secondary',label:'Secundario',fallback:'#980B20'},{key:'background',label:'Fondo',fallback:'#101014'}]
-const palettes=[{name:'Cinemática',primary:'#FF681E',secondary:'#980B20',background:'#101014'},{name:'Editorial clara',primary:'#A94821',secondary:'#706050',background:'#F6F4F0'},{name:'Monocromática',primary:'#C9C9C9',secondary:'#777777',background:'#151515'},{name:'Océano',primary:'#62B4C5',secondary:'#27536B',background:'#101C26'}]
+const palettes=[{name:'Nexora',primary:'#FF7800',secondary:'#FFB800',background:'#101014'},{name:'Editorial clara',primary:'#A94821',secondary:'#706050',background:'#F6F4F0'},{name:'Monocromática',primary:'#C9C9C9',secondary:'#777777',background:'#151515'},{name:'Océano',primary:'#62B4C5',secondary:'#27536B',background:'#101C26'}]
 const sections=[{id:'identidad',label:'Identidad'},{id:'apariencia',label:'Apariencia'},{id:'contacto',label:'Contacto'},{id:'servicios',label:'Servicios'},{id:'seo',label:'SEO'}]
 function socialUrl(raw,domain){try{const u=new URL(raw);return u.protocol==='https:'&&(u.hostname===domain||u.hostname==='www.'+domain)&&!u.username&&!u.password}catch{return false}}
 const socials=[{label:'Correo',icon:'mail_outline',configured:/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(String(import.meta.env.VITE_SENSACIONES_EMAIL||'').trim())},{label:'Instagram',icon:'photo_camera',configured:socialUrl(import.meta.env.VITE_SENSACIONES_INSTAGRAM,'instagram.com')},{label:'TikTok',icon:'music_note',configured:socialUrl(import.meta.env.VITE_SENSACIONES_TIKTOK,'tiktok.com')},{label:'Facebook',icon:'facebook',configured:socialUrl(import.meta.env.VITE_SENSACIONES_FACEBOOK,'facebook.com')}]
 const options=kind=>media.value.filter(x=>x.kind===kind&&x.published).map(x=>({label:x.title,value:x.id}))
 const photos=computed(()=>options('photo')),videos=computed(()=>options('video'))
 const dirty=computed(()=>!!form.value&&JSON.stringify(form.value)!==baseline.value)
-const logoPreview=computed(()=>mediaUrl(media.value.find(m=>m.id===form.value?.logo_id)?.url))
+const logoPreview=computed(()=>mediaUrl(media.value.find(m=>m.id===form.value?.logo_id)?.url)||NEXORA_LOGO)
 function safeColor(value,fallback){return typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value:fallback}
 function inkFor(hex){const h=hex.slice(1),rgb=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179?'#111111':'#f5f4f2'}
 const previewStyle=computed(()=>{const bg=safeColor(form.value?.background,'#101014');return {'--preview-bg':bg,'--preview-ink':inkFor(bg),'--preview-accent':safeColor(form.value?.primary,'#FF681E')}})
+function applyNexora(){if(!busy.value&&form.value){form.value=nexoraDraft(form.value);saved.value=false}}
 function applyPalette(preset){if(busy.value)return;for(const {key} of colors)form.value[key]=preset[key]}
 function validWhatsapp(value){return !value||/^\d{7,15}$/.test(String(value))||'Usa de 7 a 15 dígitos sin espacios ni signos.'}
 function moveService(i,delta){if(busy.value)return;const a=form.value.services,j=i+delta;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]]}
