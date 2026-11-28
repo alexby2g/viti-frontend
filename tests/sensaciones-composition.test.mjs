@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -368,4 +368,19 @@ test('frozen frames inherit non-destructive visual corrections',()=>{
  const frozen=makeFreezeClip(clip,2,'fixed')
  assert.equal(normalizeMontage([frozen])[0].look.filter,'mono')
  assert.equal(clipOutputDuration(frozen),3)
+})
+
+test('clip trim and title changes remain independent and undoable',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},a={id:'a',file,duration:10,start:0,end:10},b={...a,id:'b'}
+ const next=updateClipLook([a,b],'a',{title:'Sensaciones',subtitle:'Presentación',titleAnimation:'fade',titleX:.3},{start:2,end:6})
+ assert.equal(a.start,0);assert.equal(next[0].start,2);assert.equal(next[0].end,6);assert.equal(next[1],b)
+ assert.equal(next[0].look.title,'Sensaciones')
+ assert.equal(next[0].look.titleX,.3)
+ assert.throws(()=>updateClipLook([a,b],'a',null,{start:9,end:11}))
+ assert.throws(()=>updateClipLook([a,b],'missing',null))
+ const saved=montageProject(next),restored=restoreMontageProject(saved,[a]).clips
+ assert.equal(restored[0].look.subtitle,'Presentación')
+ assert.equal(restored[0].look.titleAnimation,'fade')
+ assert.equal(restored[0].start,2)
+ assert.equal(restored[1].look,null)
 })
