@@ -79,5 +79,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "sensaciones-video-lab-67-dev": false
+    }
+  }
 }
