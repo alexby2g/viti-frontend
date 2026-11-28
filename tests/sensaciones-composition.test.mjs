@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackGain,soundtrackPosition}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackGain,soundtrackPosition,soundtrackWindow,soundtrackState}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -436,7 +436,7 @@ test('soundtrack settings persist without embedding audio and old projects keep 
  const settings={attachment:{name:'music.mp3',size:1024,data:'ignored'},volume:.6,loop:false,fadeIn:1,fadeOut:2}
  const project=montageProject([c],{soundtrack:settings})
  const restored=restoreMontageProject(JSON.parse(JSON.stringify(project)),[c])
- assert.deepEqual(restored.settings.soundtrack,{attachment:{name:'music.mp3',size:1024},volume:.6,loop:false,fadeIn:1,fadeOut:2})
+ assert.deepEqual(restored.settings.soundtrack,{attachment:{name:'music.mp3',size:1024},volume:.6,loop:false,fadeIn:1,fadeOut:2,offset:0,sourceStart:0,sourceEnd:null})
  assert.deepEqual(montageProject([c]).settings.soundtrack,cleanSoundtrack())
  assert.equal(cleanSoundtrack({attachment:{name:'bad.mp3',size:999999999}}).attachment,null)
 })
@@ -456,4 +456,29 @@ test('soundtrack looping and one-shot playback map to the correct audio time',()
  assert.equal(soundtrackPosition(3,4,false),3)
  assert.equal(soundtrackPosition(4,4,false),null)
  assert.equal(soundtrackPosition(7,0,true),null)
+})
+
+test('positioned soundtrack stays silent before its offset and after its trimmed range',()=>{
+ const s={offset:3,sourceStart:5,sourceEnd:9,loop:false,volume:.8,fadeIn:1,fadeOut:1}
+ assert.deepEqual(soundtrackWindow(s,20,12),{start:5,end:9,offset:3,length:4,outputLength:4})
+ assert.deepEqual(soundtrackState(s,2,20,12),{position:null,gain:0})
+ assert.deepEqual(soundtrackState(s,3.5,20,12),{position:5.5,gain:.4})
+ assert.deepEqual(soundtrackState(s,5,20,12),{position:7,gain:.8})
+ assert.deepEqual(soundtrackState(s,6.5,20,12),{position:8.5,gain:.4})
+ assert.deepEqual(soundtrackState(s,7,20,12),{position:null,gain:0})
+})
+test('trimmed loop restarts within source interval, clipped to final montage',()=>{
+ const s={offset:2,sourceStart:3,sourceEnd:5,loop:true,volume:1}
+ assert.deepEqual(soundtrackState(s,4.5,8,9),{position:3.5,gain:1})
+ assert.equal(soundtrackWindow(s,8,9).outputLength,7)
+ assert.deepEqual(soundtrackState(s,9,8,9),{position:null,gain:0})
+ assert.equal(soundtrackWindow({...s,sourceEnd:2},8,9),null)
+ assert.equal(soundtrackWindow({...s,offset:9},8,9),null)
+})
+test('audio placement survives project recovery and legacy soundtrack starts from zero',()=>{
+ const c={file:{name:'a.mp4',size:100,type:'video/mp4'},duration:10,start:0,end:10}
+ const soundtrack={attachment:{name:'voice.wav',size:1024},offset:2,sourceStart:1,sourceEnd:3,loop:false}
+ const restored=restoreMontageProject(montageProject([c],{soundtrack}),[c]).settings.soundtrack
+ assert.equal(restored.offset,2);assert.equal(restored.sourceStart,1);assert.equal(restored.sourceEnd,3)
+ assert.deepEqual(soundtrackState({},2,10,10),{position:2,gain:.25})
 })
