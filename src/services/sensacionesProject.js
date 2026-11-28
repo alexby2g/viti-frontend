@@ -160,7 +160,7 @@ export function resizeMontageClip(clip,key,value){
 
 export function montageProject(clips,settings={}){
   const valid=normalizeMontage(clips)
-  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true}}
+  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true,soundtrack:cleanSoundtrack(settings.soundtrack)}}
 }
 export function restoreMontageProject(raw,available){
   if(raw?.format!=='sensaciones-montage-v1'||!Array.isArray(raw.clips)||!raw.clips.length||raw.clips.length>12)throw new Error('Proyecto de montaje inválido.')
@@ -342,4 +342,19 @@ export function pasteClipSettings(clips,id,settings,mode='visual'){
  const next=clips.map(c=>c.id!==id?c:{...c,...(mode!=='audio'?{look:cleanClipLook(settings.look)}:{}),...(mode!=='visual'?clipAudioSettings(settings.audio):{})})
  normalizeMontage(next)
  return next
+}
+
+export function cleanSoundtrack(raw={}){
+ const a=raw?.attachment
+ const attachment=a&&typeof a.name==='string'&&a.name.length<=255&&Number.isFinite(a.size)&&a.size>0&&a.size<=20971520?{name:a.name,size:a.size}:null
+ return {attachment,volume:clamp(raw?.volume,0,1,.25),loop:raw?.loop!==false,fadeIn:clamp(raw?.fadeIn,0,5,0),fadeOut:clamp(raw?.fadeOut,0,5,0)}
+}
+export function soundtrackGain(settings,time,duration){
+ const s=cleanSoundtrack(settings)
+ if(!Number.isFinite(duration)||duration<=0||!Number.isFinite(time)||time<0||time>=duration)return 0
+ return s.volume*Math.min(1,s.fadeIn?time/Math.min(s.fadeIn,duration):1,s.fadeOut?(duration-time)/Math.min(s.fadeOut,duration):1)
+}
+export function soundtrackPosition(time,duration,loop){
+ if(!Number.isFinite(time)||time<0||!Number.isFinite(duration)||duration<=0)return null
+ return loop?time%duration:time<duration?time:null
 }
