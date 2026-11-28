@@ -1,10 +1,10 @@
 <template>
   <q-card dark class="editor pro-workspace workflow-editor">
     <header class="editor-header">
-      <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB 6.1</div><h2>Editor de video</h2></div>
+      <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB 6.2</div><h2>Editor de video</h2></div>
       <div class="head-actions"><q-btn flat dense icon="undo" aria-label="Deshacer edición" :disable="working||voiceActive||!undoReady" @click="undoEdit"/><q-btn flat dense icon="redo" aria-label="Rehacer edición" :disable="working||voiceActive||!redoStack.length" @click="redoEdit"/><q-btn v-if="voiceActive" color="negative" dense icon="stop" :label="'Mic · '+format(voiceSeconds)" no-caps @click="stopVoice"/><q-btn v-if="montageCount" flat color="deep-orange" icon="arrow_back" :label="'Volver al montaje ( '+montageCount+' )'" no-caps :disable="working" @click="openMontage"/><span v-if="duration" class="head-time">{{format(totalDuration)}} de salida</span><q-btn flat color="grey-4" icon="save" label="Proyecto" no-caps :disable="!duration||working" @click="activeTool='project'"/><q-btn unelevated color="deep-orange" icon="movie" label="Exportar" no-caps :disable="working||!supported||!duration||totalDuration<.5||totalDuration>300" @click="generate"/><q-btn flat round icon="close" aria-label="Cerrar editor" :disable="working" @click="$emit('close')"/></div>
     </header>
-    <div v-if="editingClipId||montageCount" class="workflow-strip"><q-icon name="video_library"/><span>{{editingClipId?'Editando clip · guarda recorte, títulos y corrección visual directamente o exporta una copia con todos los efectos':'Montaje disponible · vuelve a la secuencia en cualquier momento'}}</span><q-btn v-if="editingClipId" unelevated dense color="deep-orange" icon="check" label="Guardar ajustes del clip" no-caps :disable="working||voiceActive||!duration" @click="applyVisualSettings"/><q-btn v-if="editingClipId&&result" flat dense color="deep-orange" icon="check" label="Aplicar copia completa" no-caps :disable="working" @click="applyClipResult"/></div><nav class="tool-tabs" aria-label="Herramientas de edición"><button v-for="tool in tools" :key="tool.id" :class="{active:activeTool===tool.id}" :aria-pressed="activeTool===tool.id" @click="activeTool=tool.id"><q-icon :name="tool.icon" size="20px"/>{{tool.label}}</button><button :disabled="working" @click="openMontage"><q-icon name="video_library" size="20px"/>Montaje múltiple</button></nav>
+    <div v-if="editingClipId||montageCount" class="workflow-strip"><q-icon name="video_library"/><span>{{editingClipId?'Editando clip · guarda recorte, textos, stickers y animaciones directamente o exporta una copia con todos los efectos':'Montaje disponible · vuelve a la secuencia en cualquier momento'}}</span><q-btn v-if="editingClipId" unelevated dense color="deep-orange" icon="check" label="Guardar ajustes del clip" no-caps :disable="working||voiceActive||!duration" @click="applyVisualSettings"/><q-btn v-if="editingClipId&&result" flat dense color="deep-orange" icon="check" label="Aplicar copia completa" no-caps :disable="working" @click="applyClipResult"/></div><nav class="tool-tabs" aria-label="Herramientas de edición"><button v-for="tool in tools" :key="tool.id" :class="{active:activeTool===tool.id}" :aria-pressed="activeTool===tool.id" @click="activeTool=tool.id"><q-icon :name="tool.icon" size="20px"/>{{tool.label}}</button><button :disabled="working" @click="openMontage"><q-icon name="video_library" size="20px"/>Montaje múltiple</button></nav>
     <q-banner v-if="error" dense class="bg-negative text-white editor-error">{{error}}<template #action><q-btn flat round dense icon="close" aria-label="Cerrar aviso" @click="error=''"/></template></q-banner>
     <div class="work-grid adjustable-grid" :style="{'--inspector-width':inspectorWidth+'px'}">
       <aside ref="inspector" class="inspector">
@@ -200,22 +200,27 @@ let pendingClipRange=null
 function openMontage(){if(working.value||voiceActive.value)return;stopSelection();secondaryNode?.pause();if(!montageInitialized.value){montageInitialFile.value=source.value;montageInitialized.value=true}montageOpen.value=true}
 function updateMontageCount(n){montageCount.value=n;if(editingClipId.value&&!montageRef.value?.hasClip(editingClipId.value))editingClipId.value=null}
 function editMontage(file){if(!file||working.value)return;if(source.value&&!window.confirm('¿Usar el montaje generado como nuevo video de origen? Se reemplazarán el origen y los recortes actuales; los demás ajustes se conservarán. La secuencia seguirá disponible.'))return;montageOpen.value=false;selectLocal(file)}
-function editSelectedClip(clip){
+async function editSelectedClip(clip){
   if(!clip?.file||working.value)return
   if(editingClipId.value===clip.id&&source.value===clip.file&&duration.value){montageOpen.value=false;activeTool.value='color';return}
-  if(source.value&&!window.confirm('¿Editar este clip? Se cargarán su recorte, títulos y correcciones visuales guardadas. Las demás herramientas avanzadas conservan sus ajustes actuales. Tu montaje y originales no se modificarán.'))return
-  montageOpen.value=false;selectLocal(clip.file);editingClipId.value=clip.id;pendingClipRange={start:clip.start,end:clip.end};restoreClipLook(clip.look)
-  if(duration.value>0&&source.value===clip.file){applyPendingRange();activeTool.value='color'}
+  if(source.value&&!window.confirm('¿Editar este clip? Se cargarán su recorte, capas, cámara animada y correcciones visuales guardadas. Los ajustes de audio y composición avanzada no forman parte de este guardado. Tu montaje y originales no se modificarán.'))return
+  montageOpen.value=false;working.value=true;stage.value='Preparando capas del clip';progress.value=0
+  const restored=new Map();let adopted=false
+  try{const look=cleanClipLook(clip.look||{});for(const layer of look.layers)if(layer.type==='image')restored.set(layer.id,await decodeLayer(layer.data));if(disposed)return
+    selectLocal(clip.file);editingClipId.value=clip.id;pendingClipRange={start:clip.start,end:clip.end};restoreClipLook(look);speed.value=clip.speed||1
+    clearLayers();for(const [id,bitmap] of restored)layerImages.set(id,bitmap);layers.value=look.layers;adopted=true
+    if(duration.value>0&&source.value===clip.file){applyPendingRange();activeTool.value='color'}
+  }catch(e){if(!disposed){error.value=e.message||'No se pudieron abrir las capas del clip.';montageOpen.value=false}}finally{if(!adopted)for(const bitmap of restored.values())bitmap.close();working.value=false}
 }
 function restoreClipLook(raw){
  const look=cleanClipLook(raw||{})
  for(const key of ['cameraZoom','cameraX','cameraY','brightness','contrast','saturation','hue','orientation','fit','filter'])projectRefs[key].value=look[key]
- sceneKeys.value=[];sceneSelected.value=null;overlayTitle.value=look.title;subtitle.value=look.subtitle;titleAnimation.value=look.titleAnimation;for(const key of ['titleX','titleY','titleSize','captionX','captionY','captionSize'])projectRefs[key].value=look[key];showOriginal.value=false
+ sceneKeys.value=look.sceneKeys;sceneSelected.value=null;overlayTitle.value=look.title;subtitle.value=look.subtitle;titleAnimation.value=look.titleAnimation;for(const key of ['titleX','titleY','titleSize','captionX','captionY','captionSize'])projectRefs[key].value=look[key];showOriginal.value=false
 }
 function applyVisualSettings(){
  if(!editingClipId.value||working.value||voiceActive.value||!duration.value)return
- if(!window.confirm('¿Guardar el recorte actual, título, subtítulo fijo, color, encuadre y orientación? Los fragmentos adicionales, SRT, capas, animaciones de cámara, audio y composición avanzada requieren Exportar y aplicar.'))return
- const look=cleanClipLook({...baseScene(),orientation:orientation.value,fit:fit.value,filter:filter.value,title:overlayTitle.value,subtitle:subtitle.value,titleAnimation:titleAnimation.value,titleX:titleX.value,titleY:titleY.value,titleSize:titleSize.value,captionX:captionX.value,captionY:captionY.value,captionSize:captionSize.value})
+ if(!window.confirm('¿Guardar el recorte, títulos, capas, stickers, cámara animada y corrección visual? Los fragmentos adicionales, SRT, cambios de velocidad o audio y composición avanzada requieren Exportar y aplicar.'))return
+ const look=cleanClipLook({...baseScene(),orientation:orientation.value,fit:fit.value,filter:filter.value,title:overlayTitle.value,subtitle:subtitle.value,titleAnimation:titleAnimation.value,titleX:titleX.value,titleY:titleY.value,titleSize:titleSize.value,captionX:captionX.value,captionY:captionY.value,captionSize:captionSize.value,layers:layers.value,sceneKeys:sceneKeys.value})
  try{if(!montageRef.value?.applyClipLook(editingClipId.value,look,{start:start.value,end:end.value}))throw new Error('El clip ya no está disponible.')}catch(e){error.value=e.message;return}
  stopSelection();secondaryNode?.pause();editingClipId.value=null;montageOpen.value=true
 }
