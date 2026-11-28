@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -205,4 +205,33 @@ test('narration stays silent after ending while optional music repeats',()=>{
   const wave={duration:2,peaks:[.25,.75]}
   assert.deepEqual(additionalWaveform(wave,4,false,4),[.25,.75,0,0])
   assert.deepEqual(additionalWaveform(wave,4,true,4),[.25,.75,.25,.75])
+})
+
+test('animated camera and color interpolate and preserve neutral projects',()=>{
+ const keys=cleanSceneKeys([{time:4,cameraZoom:2,cameraX:1,hue:80},{time:0,cameraZoom:1,cameraX:-1,hue:0}])
+ assert.equal(sceneAt(keys,2).cameraZoom,1.5)
+ assert.equal(sceneAt(keys,2).cameraX,0)
+ assert.equal(sceneAt(keys,2).hue,40)
+ assert.equal(sceneAt(keys,1).cameraZoom,1.15625)
+ assert.equal(sceneAt([],3,{cameraZoom:1.7}).cameraZoom,1.7)
+ assert.equal(sceneAt(keys,9).cameraZoom,2)
+ assert.throws(()=>cleanSceneKeys([{time:1},{time:1}]))
+ assert.throws(()=>cleanSceneKeys([{time:301}]))
+})
+test('intro templates add editable timed layers and keep colors bounded',()=>{
+ let id=0
+ const layers=introLayers('brand',2,()=>String(++id))
+ assert.equal(layers.length,2)
+ assert.equal(layers[0].text,'SENSACIONES')
+ assert.equal(layers[0].end,2)
+ assert.equal(layers[1].enter,'fade')
+ assert.equal(introLayers('unknown',4,()=>String(++id)).length,0)
+ assert.equal(lookPresets.length,6)
+ assert.equal(introLayers('social',30,()=>String(++id))[0].end,5)
+})
+test('old project without scene keyframes loads normally',()=>{
+ const raw={format:'sensaciones-video-lab-v1',source:{name:'a.mp4',size:10,duration:8},settings:{selection:{start:0,end:4},clips:[]}}
+ assert.deepEqual(projectSettings(raw).sceneKeys,[])
+ raw.settings.sceneKeys=[{time:0,cameraZoom:2},{time:4,cameraZoom:5}]
+ assert.equal(projectSettings(raw).sceneKeys[1].cameraZoom,3)
 })
