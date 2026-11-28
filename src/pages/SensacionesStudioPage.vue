@@ -39,15 +39,15 @@
         <div class="section-title"><h2>Nueva publicación</h2><span>Se guarda como borrador</span></div>
         <p v-if="overview&&!overview.uploads_available">{{!overview.ready?'Carga deshabilitada: primero activa el módulo y su esquema.':'Carga deshabilitada: falta configurar el almacenamiento persistente.'}}</p>
         <div class="publish-layout"><q-form @submit="upload" class="form">
-          <q-input dark outlined v-model="title" label="Título" maxlength="150" :rules="[v=>!!v?.trim()||'Escribe un título']"/>
-          <q-input dark outlined v-model="description" label="Descripción" type="textarea" maxlength="2000"/>
-          <q-file dark outlined v-model="file" :label="fileLabel" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm" :max-file-size="overview?.max_video_bytes||3145728" @rejected="error='Archivo no admitido o demasiado grande.'"/>
+          <q-input dark outlined v-model="title" :disable="busy" label="Título" maxlength="150" :rules="[v=>!!v?.trim()||'Escribe un título']"/>
+          <q-input dark outlined v-model="description" :disable="busy" label="Descripción" type="textarea" maxlength="2000"/>
+          <q-file dark outlined v-model="file" :disable="busy" clearable :label="fileLabel" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm" :max-file-size="overview?.max_video_bytes||3145728" @rejected="error='Archivo no admitido o demasiado grande.'"/>
           <q-btn v-if="file?.type?.startsWith('video/')" outline color="deep-orange" icon="content_cut" label="Recortar o editar video" no-caps :disable="busy" @click="openVideoEditor(null,file)"/>
-          <q-file v-if="file?.type?.startsWith('video/')" dark outlined v-model="posterFile" label="Portada personalizada (opcional, hasta 1 MiB)" accept=".jpg,.jpeg,.png,.webp" :max-file-size="1048576" clearable @rejected="error='Portada no admitida o mayor a 1 MiB.'"/>
+          <q-file v-if="file?.type?.startsWith('video/')" dark outlined v-model="posterFile" :disable="busy" label="Portada personalizada (opcional, hasta 1 MiB)" accept=".jpg,.jpeg,.png,.webp" :max-file-size="1048576" clearable @rejected="error='Portada no admitida o mayor a 1 MiB.'"/>
           <p v-if="file?.type?.startsWith('video/')">Si no eliges una portada, se intentará capturar un fotograma automáticamente.</p>
-          <q-btn color="deep-orange" type="submit" label="Guardar borrador" no-caps :loading="busy" :disable="!overview?.uploads_available||!file||!title.trim()"/>
-        </q-form><div class="publish-guide"><q-icon name="publish" size="32px" color="deep-orange"/><h3>Flujo de publicación</h3><div><span>01</span><p><strong>Elige el material</strong><br/>{{fileLabel}}</p></div><div><span>02</span><p><strong>Prepara tu producción</strong><br/>Añade título, descripción y portada. Abre Video Lab para editar.</p></div><div><span>03</span><p><strong>Revisa antes de publicar</strong><br/>El archivo se guarda como borrador hasta que decidas publicarlo.</p></div><div v-if="file" class="selected-file"><q-icon :name="file.type.startsWith('video/')?'movie':'image'"/><span><strong>{{file.name}}</strong><small>{{(file.size/1048576).toFixed(2)}} MiB</small></span></div></div></div>
-        <q-linear-progress v-if="busy" :value="progress" color="deep-orange" class="q-my-md"/>
+          <p v-if="uploadValidation" class="upload-validation" role="alert">{{uploadValidation}}</p><q-btn color="deep-orange" type="submit" label="Guardar borrador" no-caps :loading="busy" :disable="busy||!overview?.uploads_available||!file||!!uploadValidation||!title.trim()"/>
+        </q-form><div class="publish-guide"><q-icon name="publish" size="32px" color="deep-orange"/><h3>Flujo de publicación</h3><div><span>01</span><p><strong>Elige el material</strong><br/>{{fileLabel}}</p></div><div><span>02</span><p><strong>Prepara tu producción</strong><br/>Añade título, descripción y portada. Abre Video Lab para editar.</p></div><div><span>03</span><p><strong>Revisa antes de publicar</strong><br/>El archivo se guarda como borrador hasta que decidas publicarlo.</p></div><div v-if="localPreview&&!uploadValidation" class="local-preview"><video v-if="file?.type?.startsWith('video/')" :key="localPreview" :src="localPreview" controls playsinline preload="metadata"/><img v-else :src="localPreview" alt="Vista previa local de la fotografía"/></div><div v-if="file" class="selected-file"><q-icon :name="file.type.startsWith('video/')?'movie':'image'"/><span><strong>{{file.name}}</strong><small>{{(file.size/1048576).toFixed(2)}} MiB</small></span></div></div></div>
+        <div v-if="uploadStage" class="upload-status" role="status" aria-live="polite"><div><strong>{{uploadStage}}</strong><span v-if="uploadStage==='Transfiriendo archivo…'&&uploadProgressKnown">{{Math.round(progress*100)}}%</span></div><q-linear-progress :indeterminate="uploadStage!=='Transfiriendo archivo…'||!uploadProgressKnown" :value="progress" color="deep-orange" class="q-my-sm"/><small>El material no se publica automáticamente. Espera a que termine el guardado.</small></div>
       </section>
       <section v-show="activeSection==='biblioteca'" id="biblioteca" class="section library-panel">
         <div class="section-title"><h2>Biblioteca multimedia</h2><q-btn-toggle v-model="libraryView" :options="[{value:'grid',icon:'grid_view',slot:'grid'},{value:'list',icon:'view_list',slot:'list'}]" unelevated toggle-color="deep-orange" color="grey-9" text-color="white" aria-label="Vista de biblioteca"><template #grid><q-tooltip>Cuadrícula</q-tooltip></template><template #list><q-tooltip>Lista</q-tooltip></template></q-btn-toggle></div>
@@ -75,19 +75,32 @@
   </main>
 </template>
 <script setup>
-import {ref,computed,onMounted,watch,nextTick} from 'vue'
+import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
 import {useRouter} from 'vue-router'
 import {useAuthStore} from '../stores/auth'
 import axios from 'axios'
 import {api,initCsrf} from '../boot/axios'
 import {mediaUrl} from '../services/sensacionesMedia'
 import {capturePoster} from '../services/sensacionesPoster'
+import {validateUpload,uploadFraction,requiresDirectUpload} from '../services/sensacionesUpload'
 import SensacionesVideoEditor from '../components/SensacionesVideoEditor.vue'
 const router=useRouter(),auth=useAuthStore()
 const overview=ref(null),title=ref(''),description=ref(''),file=ref(null),items=ref([]),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false),page=ref(1),last=ref(1),progress=ref(0)
 const videoEditor=ref(false),editorItem=ref(null),editorFile=ref(null)
 const posterFile=ref(null),posterDialog=ref(false),replacementPoster=ref(null),originalVideo=ref(null),posterTarget=ref(null),posterError=ref('')
-watch(file,()=>{posterFile.value=null})
+const localPreview=ref(''),uploadStage=ref(''),uploadProgressKnown=ref(false)
+watch(file,selected=>{
+  posterFile.value=null
+  if(localPreview.value)URL.revokeObjectURL(localPreview.value)
+  localPreview.value=selected?URL.createObjectURL(selected):''
+})
+onBeforeUnmount(()=>{if(localPreview.value)URL.revokeObjectURL(localPreview.value)})
+const uploadValidation=computed(()=>file.value?validateUpload(file.value,overview.value):'')
+function reportUpload(e){
+  const fraction=uploadFraction(e)
+  uploadProgressKnown.value=fraction!==null
+  if(fraction!==null)progress.value=fraction
+}
 const search=ref(''),kind=ref(''),status=ref(''),editing=ref(false),editId=ref(null),editTitle=ref(''),editDescription=ref(''),preview=ref(null)
 const kinds=[{label:'Todos',value:''},{label:'Fotografías',value:'photo'},{label:'Videos',value:'video'}]
 const statuses=[{label:'Todos',value:''},{label:'Publicados',value:'published'},{label:'Borradores',value:'draft'}]
@@ -114,28 +127,33 @@ async function refresh(){error.value='';try{await loadOverview();await load()}ca
 async function applyFilters(){page.value=1;await load()}
 async function upload(){
   if(!file.value||busy.value||!overview.value?.uploads_available)return
-  busy.value=true;error.value='';notice.value='';progress.value=0
+  const validation=validateUpload(file.value,overview.value)
+  if(validation){error.value=validation;return}
+  busy.value=true;error.value='';notice.value='';progress.value=0;uploadProgressKnown.value=false
+  uploadStage.value='Preparando archivo…'
   try {
     const selected=file.value
-    const max=selected.type.startsWith('image/')?overview.value.max_photo_bytes:overview.value.max_video_bytes
-    if(selected.size>max)throw new Error('El archivo supera el límite permitido.')
+    const uploadTitle=title.value.trim(),uploadDescription=description.value
     await initCsrf()
     let id,poster=null,posterWarning=''
     if(selected.type.startsWith('video/')){
       poster=posterFile.value
       if(!poster)try{poster=await capturePoster(selected)}catch{posterWarning='No se pudo capturar la portada automáticamente. Puedes añadirla desde Biblioteca.'}
     }
-    if(selected.size>3145728){
-      const {data}=await api.post('/sensaciones/studio/uploads',{title:title.value,description:description.value,mime:selected.type,bytes:selected.size})
-      try{await axios.put(data.url,selected,{headers:data.headers,withCredentials:false,withXSRFToken:false,timeout:0,onUploadProgress:e=>{progress.value=e.total?e.loaded/e.total:0}})}catch{throw new Error('R2 rechazó la carga directa o el navegador bloqueó la conexión (CORS). No se publicó el video.')}
+    uploadStage.value='Transfiriendo archivo…'
+    if(requiresDirectUpload(selected)){
+      const {data}=await api.post('/sensaciones/studio/uploads',{title:uploadTitle,description:uploadDescription,mime:selected.type,bytes:selected.size})
+      try{await axios.put(data.url,selected,{headers:data.headers,withCredentials:false,withXSRFToken:false,timeout:0,onUploadProgress:reportUpload})}catch{throw new Error('R2 rechazó la carga directa o el navegador bloqueó la conexión (CORS). No se publicó el video.')}
+      uploadStage.value='Verificando y guardando borrador…'
       id=(await api.post('/sensaciones/studio/uploads/'+data.id+'/finish')).data.id
     }else{
-      const form=new FormData();form.append('title',title.value);form.append('description',description.value);form.append('file',selected)
-      id=(await api.post('/sensaciones/studio/media',form,{onUploadProgress:e=>{progress.value=e.total?e.loaded/e.total:0}})).data.id
+      const form=new FormData();form.append('title',uploadTitle);form.append('description',uploadDescription);form.append('file',selected)
+      id=(await api.post('/sensaciones/studio/media',form,{onUploadProgress:e=>{reportUpload(e);if(progress.value===1)uploadStage.value='Verificando y guardando borrador…'}})).data.id
     }
+    uploadStage.value='Guardando detalles…'
     if(poster&&id)try{await savePoster(id,poster)}catch{posterWarning='Video guardado; no se pudo guardar la portada. Añádela desde Biblioteca.'}
     title.value='';description.value='';file.value=null;posterFile.value=null;page.value=1;notice.value='Borrador guardado. '+posterWarning;await refresh()
-  }catch(e){error.value=e.response?.data?.message||e.message||'No se pudo cargar.'}finally{busy.value=false}
+  }catch(e){error.value=e.response?.data?.message||e.message||'No se pudo cargar.'}finally{busy.value=false;uploadStage.value=''}
 }
 async function publish(item){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await initCsrf();await api.patch('/sensaciones/studio/media/'+item.id,{published:!item.published});notice.value=item.published?'Publicación retirada.':'Publicación visible.';await refresh()}catch(e){fail(e)}finally{busy.value=false}}
 function openEdit(item){editId.value=item.id;editTitle.value=item.title;editDescription.value=item.description||'';editing.value=true}
@@ -173,4 +191,5 @@ onMounted(refresh)
 @media(max-width:1150px){.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.publish-layout{grid-template-columns:1fr}.dashboard .stats{grid-template-columns:repeat(auto-fit,minmax(116px,1fr))}}
 @media(max-width:850px){.studio{grid-template-columns:1fr}.rail{padding:12px 14px;position:relative;height:auto;overflow:visible}.rail .brand img{max-width:175px}.rail a,.rail button{font-size:12px;min-height:35px;padding:8px}.rail .legacy-link small{display:none}.workspace{padding:18px}.creative-hero{min-height:205px}.studio-header h1{font-size:32px}.dashboard .stats{grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}}
 @media(max-width:480px){.creative-hero{grid-template-columns:1fr;padding:20px}.hero-art{display:none}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quick-card{padding:14px 11px}.quick-card .quick-arrow{top:14px;right:10px}.dashboard .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.media-list .media{grid-template-columns:1fr}.media-list .thumbnail{aspect-ratio:16/9;height:auto}.header-actions .q-btn{font-size:12px}.studio-header{gap:10px}.publish-guide{padding:14px}}
+.local-preview{display:block!important;background:#0b0b0f;border:1px solid #ffffff18;border-radius:9px;overflow:hidden}.local-preview img,.local-preview video{display:block;width:100%;max-height:220px;object-fit:contain}.upload-validation{color:#ffb28b!important;margin:0}.upload-status{margin-top:18px;padding:14px;background:#141419;border-radius:9px}.upload-status>div{display:flex;justify-content:space-between;gap:12px}.upload-status small{color:#b8b8bd}
 </style>
