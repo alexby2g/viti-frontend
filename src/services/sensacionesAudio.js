@@ -77,3 +77,23 @@ export function additionalWaveform(wave,duration,loop,bins=120){
     return wave.peaks[Math.min(wave.peaks.length-1,Math.floor(t/wave.duration*wave.peaks.length))]||0
   })
 }
+
+// Connect only on an explicit playback gesture. The element remains routed until disposed.
+export function createPreviewEqualizer(video,bands,settings={}){
+ const Audio=window.AudioContext||window.webkitAudioContext
+ if(!Audio)throw new Error('Audio Web no disponible.')
+ const context=new Audio()
+ let input,filters=[],compressor
+ try{
+  filters=bands.map(band=>{const node=context.createBiquadFilter();node.type=band.type;node.frequency.value=Math.min(band.frequency,context.sampleRate*.45);node.Q.value=.8;return {key:band.key,node}})
+  compressor=context.createDynamicsCompressor();compressor.threshold.value=-3;compressor.knee.value=6;compressor.ratio.value=12;compressor.attack.value=.003;compressor.release.value=.15
+  input=context.createMediaElementSource(video)
+  let tail=input;for(const {node} of filters){tail.connect(node);tail=node}
+  // A parallel switch preserves neutral audio when no boost is present.
+  const dry=context.createGain(),wet=context.createGain()
+  tail.connect(dry);dry.connect(context.destination);tail.connect(compressor);compressor.connect(wet);wet.connect(context.destination)
+  function update(values={}){let boosted=false;for(const {key,node} of filters){const gain=typeof values[key]==='number'&&Number.isFinite(values[key])?Math.max(-12,Math.min(12,values[key])):0;node.gain.setValueAtTime(gain,context.currentTime);boosted||=gain>0}dry.gain.setValueAtTime(boosted?0:1,context.currentTime);wet.gain.setValueAtTime(boosted?1:0,context.currentTime)}
+  update(settings)
+  return {video,update,resume:()=>context.resume(),dispose:()=>context.close().catch(()=>{})}
+ }catch(e){if(input){try{input.disconnect();input.connect(context.destination)}catch{}}else context.close().catch(()=>{});throw e}
+}
