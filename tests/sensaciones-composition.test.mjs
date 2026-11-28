@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -297,4 +297,30 @@ test('montage speed and sound round trip and old projects keep neutral values',(
  assert.deepEqual(clipAudioSettings(restoreMontageProject(old,[clip]).clips[0]),{speed:1,volume:1,fadeIn:0,fadeOut:0})
  assert.throws(()=>normalizeMontage([{...clip,duration:200,end:200,speed:.5}]))
  assert.equal(clipOutputDuration(normalizeMontage([{...clip,duration:400,end:400,speed:2}])[0]),200)
+})
+
+test('orientation swaps dimensions at quarter turns and validates old project defaults',()=>{
+ assert.deepEqual(orientationDimensions(1920,1080,{rotation:90}),[1080,1920])
+ assert.deepEqual(orientationDimensions(1920,1080,{rotation:270}),[1080,1920])
+ assert.deepEqual(orientationDimensions(1920,1080,{rotation:180}),[1920,1080])
+ assert.deepEqual(cleanOrientation({rotation:45,mirrorX:true,mirrorY:'true'}),{rotation:0,mirrorX:true,mirrorY:false})
+ const raw={format:'sensaciones-video-lab-v1',source:{name:'a.mp4',size:100,duration:4},settings:{selection:{start:0,end:4},clips:[]}}
+ assert.deepEqual(projectSettings(raw).orientation,{rotation:0,mirrorX:false,mirrorY:false})
+ assert.deepEqual(projectSettings(raw).equalizer,{bass:0,mid:0,treble:0})
+})
+test('rotated video is centered and mirrored in output coordinates without changing text layers',()=>{
+ const ops=[],ctx={canvas:{width:400,height:800},save(){ops.push(['save'])},restore(){ops.push(['restore'])},fillRect(){},translate(...a){ops.push(['translate',...a])},scale(...a){ops.push(['scale',...a])},rotate(...a){ops.push(['rotate',...a])},drawImage(v,...a){ops.push(['draw',...a])}}
+ drawComposition(ctx,{videoWidth:800,videoHeight:400},{orientation:{rotation:90,mirrorX:true}})
+ assert.deepEqual(ops.find(x=>x[0]==='translate'),['translate',200,400])
+ assert.deepEqual(ops.find(x=>x[0]==='scale'),['scale',-1,1])
+ assert.deepEqual(ops.find(x=>x[0]==='rotate'),['rotate',Math.PI/2])
+ assert.deepEqual(ops.find(x=>x[0]==='draw'),['draw',-400,-200,800,400])
+})
+test('equalizer validates three bands, limits gain and restores project settings',()=>{
+ assert.deepEqual(cleanEqualizer({bass:20,mid:-20,treble:'5'}),{bass:12,mid:-12,treble:0})
+ assert.deepEqual(eqBands.map(b=>b.frequency),[120,1000,6000])
+ const raw={format:'sensaciones-video-lab-v1',source:{name:'a.mp4',size:100,duration:4},settings:{selection:{start:0,end:4},clips:[],orientation:{rotation:270,mirrorY:true},equalizer:{bass:5,mid:-2,treble:3}}}
+ const saved=projectSettings(JSON.parse(JSON.stringify(raw)))
+ assert.deepEqual(saved.orientation,{rotation:270,mirrorX:false,mirrorY:true})
+ assert.deepEqual(saved.equalizer,{bass:5,mid:-2,treble:3})
 })
