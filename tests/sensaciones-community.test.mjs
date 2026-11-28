@@ -57,3 +57,7 @@ test('Nexora retains approved custom settings and prepares a non-destructive adm
 
 test('Nexora default headline contains only the brand name',()=>{assert.equal(NEXORA_HEADLINE,'Nexora Studio');assert.equal(nexoraDraft({}).headline,'Nexora Studio');assert.equal(publicBrandSettings({brand:'Anterior'}).headline,'Nexora Studio')})
 test('retired slogans in saved settings are hidden while other custom headings remain',()=>{for(const headline of ['Creatividad sin límites.',' CREATIVIDAD SIN LIMITES! ','Historias que merecen ser vistas.','No solo capturamos momentos. Creamos sensaciones.',''])assert.equal(publicBrandSettings({brand:'Nexora Studio',headline}).headline,'Nexora Studio');assert.equal(nexoraHeadline('Producción audiovisual'),'Producción audiovisual')})
+
+import {posterTime} from '../src/services/sensacionesPoster.js'
+test('poster selection uses chosen position and avoids the exact video end',()=>{assert.equal(posterTime(10,.5),5);assert.equal(posterTime(10,0),0);assert.equal(posterTime(10,1),9.95);assert.equal(posterTime(10,-1),0);assert.equal(posterTime(10,2),9.95)})
+test('automatic poster handles short and unavailable duration',()=>{assert.equal(posterTime(20),2);assert.equal(posterTime(1),.15);assert.equal(posterTime(.01,1),0);assert.equal(posterTime(Infinity),0);assert.equal(posterTime(0,.5),0)})

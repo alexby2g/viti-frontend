@@ -1,7 +1,7 @@
 <template>
   <main class="studio">
     <aside class="rail">
-      <router-link to="/" class="brand"><img src="/nexora-logo.svg" alt="Nexora Studio"/><small>STUDIO · DIGITAL</small></router-link>
+      <router-link to="/" class="brand"><img src="/nexora-logo.svg" alt="Nexora Studio"/></router-link>
       <div class="nav-label">CREACIÓN</div>
       <button :class="{'nav-active':activeSection==='inicio'}" :aria-current="activeSection==='inicio'?'page':undefined" @click="goSection('inicio')"><q-icon name="dashboard"/> Panel creativo</button>
       <button :class="{'nav-active':activeSection==='biblioteca'}" :aria-current="activeSection==='biblioteca'?'page':undefined" @click="goSection('biblioteca')"><q-icon name="movie"/> Biblioteca multimedia</button>
@@ -20,7 +20,7 @@
       <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded>{{error}}<template #action><q-btn flat label="Actualizar" @click="refresh"/></template></q-banner>
       <q-banner v-if="notice" class="bg-positive text-white q-mb-md" rounded>{{notice}}</q-banner>
       <section v-show="activeSection==='inicio'" id="inicio" class="dashboard">
-        <div class="creative-hero"><div class="hero-content"><span class="eyebrow">ESPACIO CREATIVO · 8.0</span><h2>De la idea a la pantalla.</h2><p>Produce, edita y organiza tu contenido desde un solo espacio. Tus archivos originales se conservan al trabajar en Nexora Video Lab.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Abrir Nexora Video Lab" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREATE / EDIT / PUBLISH</span></div></div>
+        <div class="creative-hero"><div class="hero-content"><span class="eyebrow">ESPACIO CREATIVO · 8.2</span><h2>De la idea a la pantalla.</h2><p>Produce, edita y organiza tu contenido desde un solo espacio. Tus archivos originales se conservan al trabajar en Nexora Video Lab.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Abrir Nexora Video Lab" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREATE / EDIT / PUBLISH</span></div></div>
         <div class="section-title dashboard-heading"><h2>Tu estudio en cifras</h2><span>{{overview?.counts?'Datos del estudio':'Datos aún no disponibles'}}</span></div>
         <div class="stats"><button v-for="stat in stats" :key="stat.key" class="stat" :disabled="!overview?.ready||busy" @click="openStat(stat.key)"><q-icon :name="stat.icon" size="24px"/><strong>{{overview?.counts?.[stat.key]??'—'}}</strong><span>{{stat.label}}</span><q-icon class="stat-arrow" name="arrow_outward" size="16px"/></button></div>
         <div class="section-title dashboard-heading"><h2>Accesos creativos</h2></div>
@@ -43,10 +43,10 @@
           <q-input dark outlined v-model="description" :disable="busy" label="Descripción" type="textarea" maxlength="2000"/>
           <q-file dark outlined v-model="file" :disable="busy" clearable :label="fileLabel" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm" :max-file-size="overview?.max_video_bytes||3145728" @rejected="error='Archivo no admitido o demasiado grande.'"/>
           <q-btn v-if="file?.type?.startsWith('video/')" outline color="deep-orange" icon="content_cut" label="Recortar o editar video" no-caps :disable="busy" @click="openVideoEditor(null,file)"/>
-          <q-file v-if="file?.type?.startsWith('video/')" dark outlined v-model="posterFile" :disable="busy" label="Portada personalizada (opcional, hasta 1 MiB)" accept=".jpg,.jpeg,.png,.webp" :max-file-size="1048576" clearable @rejected="error='Portada no admitida o mayor a 1 MiB.'"/>
-          <p v-if="file?.type?.startsWith('video/')">Si no eliges una portada, se intentará capturar un fotograma automáticamente.</p>
-          <p v-if="uploadValidation" class="upload-validation" role="alert">{{uploadValidation}}</p><q-btn color="deep-orange" type="submit" label="Guardar borrador" no-caps :loading="busy" :disable="busy||!overview?.uploads_available||!file||!!uploadValidation||!title.trim()"/>
-        </q-form><div class="publish-guide"><q-icon name="publish" size="32px" color="deep-orange"/><h3>Flujo de publicación</h3><div><span>01</span><p><strong>Elige el material</strong><br/>{{fileLabel}}</p></div><div><span>02</span><p><strong>Prepara tu producción</strong><br/>Añade título, descripción y portada. Abre Nexora Video Lab para editar.</p></div><div><span>03</span><p><strong>Revisa antes de publicar</strong><br/>El archivo se guarda como borrador hasta que decidas publicarlo.</p></div><div v-if="localPreview&&!uploadValidation" class="local-preview"><video v-if="file?.type?.startsWith('video/')" :key="localPreview" :src="localPreview" controls playsinline preload="metadata"/><img v-else :src="localPreview" alt="Vista previa local de la fotografía"/></div><div v-if="file" class="selected-file"><q-icon :name="file.type.startsWith('video/')?'movie':'image'"/><span><strong>{{file.name}}</strong><small>{{(file.size/1048576).toFixed(2)}} MiB</small></span></div></div></div>
+          <q-file v-if="file?.type?.startsWith('video/')" dark outlined v-model="posterFile" :disable="busy||posterWorking" label="Portada personalizada (opcional, hasta 1 MiB)" accept=".jpg,.jpeg,.png,.webp" :max-file-size="1048576" clearable @rejected="error='Portada no admitida o mayor a 1 MiB.'"/>
+          <div v-if="file?.type?.startsWith('video/')&&!uploadValidation" class="poster-tools"><div class="poster-options"><q-btn outline color="deep-orange" icon="photo_camera" label="Usar fotograma actual" no-caps :disable="busy||posterWorking||!previewDuration" :loading="posterWorking" @click="captureCurrentPoster"/><q-btn v-if="posterFile" flat color="grey-4" label="Quitar portada" no-caps :disable="busy||posterWorking" @click="posterFile=null"/></div><p>Reproduce o desplázate hasta el momento deseado en la vista previa y captura ese fotograma. Si no eliges una portada, se intentará generar una automáticamente.</p><img v-if="posterPreview" :src="posterPreview" alt="Portada seleccionada"/><p v-if="posterCaptureError" role="alert">{{posterCaptureError}}</p></div>
+          <p v-if="uploadValidation" class="upload-validation" role="alert">{{uploadValidation}}</p><q-btn color="deep-orange" type="submit" label="Guardar borrador" no-caps :loading="busy" :disable="busy||posterWorking||!overview?.uploads_available||!file||!!uploadValidation||!title.trim()"/>
+        </q-form><div class="publish-guide"><q-icon name="publish" size="32px" color="deep-orange"/><h3>Flujo de publicación</h3><div><span>01</span><p><strong>Elige el material</strong><br/>{{fileLabel}}</p></div><div><span>02</span><p><strong>Prepara tu producción</strong><br/>Añade título, descripción y portada. Abre Nexora Video Lab para editar.</p></div><div><span>03</span><p><strong>Revisa antes de publicar</strong><br/>El archivo se guarda como borrador hasta que decidas publicarlo.</p></div><div v-if="localPreview&&!uploadValidation" class="local-preview"><video v-if="file?.type?.startsWith('video/')" ref="localVideo" :key="localPreview" :src="localPreview" controls playsinline preload="metadata" @loadedmetadata="readPreviewDuration" @durationchange="readPreviewDuration"/><img v-else :src="localPreview" alt="Vista previa local de la fotografía"/></div><div v-if="file" class="selected-file"><q-icon :name="file.type.startsWith('video/')?'movie':'image'"/><span><strong>{{file.name}}</strong><small>{{(file.size/1048576).toFixed(2)}} MiB</small></span></div></div></div>
         <div v-if="uploadStage" class="upload-status" role="status" aria-live="polite"><div><strong>{{uploadStage}}</strong><span v-if="uploadStage==='Transfiriendo archivo…'&&uploadProgressKnown">{{Math.round(progress*100)}}%</span></div><q-linear-progress :indeterminate="uploadStage!=='Transfiriendo archivo…'||!uploadProgressKnown" :value="progress" color="deep-orange" class="q-my-sm"/><small>El material no se publica automáticamente. Espera a que termine el guardado.</small></div>
       </section>
       <section v-show="activeSection==='biblioteca'" id="biblioteca" class="section library-panel">
@@ -89,12 +89,35 @@ const overview=ref(null),title=ref(''),description=ref(''),file=ref(null),items=
 const videoEditor=ref(false),editorItem=ref(null),editorFile=ref(null)
 const posterFile=ref(null),posterDialog=ref(false),replacementPoster=ref(null),originalVideo=ref(null),posterTarget=ref(null),posterError=ref('')
 const localPreview=ref(''),uploadStage=ref(''),uploadProgressKnown=ref(false)
+const localVideo=ref(null),previewDuration=ref(0),posterPreview=ref(''),posterWorking=ref(false),posterCaptureError=ref('')
+let posterRevision=0,disposed=false
 watch(file,selected=>{
+  ++posterRevision;previewDuration.value=0;posterCaptureError.value='';posterWorking.value=false
   posterFile.value=null
   if(localPreview.value)URL.revokeObjectURL(localPreview.value)
   localPreview.value=selected?URL.createObjectURL(selected):''
 })
-onBeforeUnmount(()=>{if(localPreview.value)URL.revokeObjectURL(localPreview.value)})
+watch(posterFile,selected=>{
+  if(posterPreview.value)URL.revokeObjectURL(posterPreview.value)
+  posterPreview.value=selected?URL.createObjectURL(selected):''
+})
+function readPreviewDuration(){
+  const d=localVideo.value?.duration
+  previewDuration.value=Number.isFinite(d)&&d>0?d:0
+}
+async function captureCurrentPoster(){
+  const selected=file.value,v=localVideo.value,d=previewDuration.value
+  if(busy.value||posterWorking.value||!selected||!v||!d)return
+  const revision=++posterRevision
+  posterWorking.value=true;posterCaptureError.value=''
+  try{
+    const image=await capturePoster(selected,v.currentTime/d)
+    if(!disposed&&revision===posterRevision&&file.value===selected)posterFile.value=image
+  }catch{
+    if(!disposed&&revision===posterRevision)posterCaptureError.value='No se pudo capturar este fotograma. Prueba otro momento o sube una portada.'
+  }finally{if(!disposed&&revision===posterRevision)posterWorking.value=false}
+}
+onBeforeUnmount(()=>{disposed=true;++posterRevision;if(localPreview.value)URL.revokeObjectURL(localPreview.value);if(posterPreview.value)URL.revokeObjectURL(posterPreview.value)})
 const uploadValidation=computed(()=>file.value?validateUpload(file.value,overview.value):'')
 function reportUpload(e){
   const fraction=uploadFraction(e)
@@ -122,11 +145,23 @@ function openStat(key){if(['albums','projects','comparisons'].includes(key)){rou
 async function logout(){await auth.logout();await router.replace('/')}
 function fail(e){error.value=e.response?.data?.message||'No se pudo completar la operación.'}
 async function loadOverview(){overview.value=(await api.get('/sensaciones/studio/overview')).data}
-async function load(){if(!overview.value?.ready)return;loading.value=true;try{const {data}=await api.get('/sensaciones/studio/media',{params:{page:page.value,q:search.value||undefined,kind:kind.value||undefined,status:status.value||undefined}});items.value=data.data;last.value=data.last_page}catch(e){fail(e)}finally{loading.value=false}}
+let libraryRevision=0
+async function load(){
+  const revision=++libraryRevision
+  if(!overview.value?.ready){items.value=[];last.value=1;loading.value=false;return}
+  loading.value=true
+  try{
+    const {data}=await api.get('/sensaciones/studio/media',{params:{page:page.value,q:search.value||undefined,kind:kind.value||undefined,status:status.value||undefined}})
+    if(disposed||revision!==libraryRevision)return
+    if(!Array.isArray(data?.data))throw new Error('Respuesta de biblioteca inválida')
+    items.value=data.data;last.value=Math.max(1,Number(data.last_page)||1)
+    if(page.value>last.value){page.value=last.value;return await load()}
+  }catch(e){if(!disposed&&revision===libraryRevision){items.value=[];fail(e)}}finally{if(!disposed&&revision===libraryRevision)loading.value=false}
+}
 async function refresh(){error.value='';try{await loadOverview();await load()}catch(e){fail(e)}}
 async function applyFilters(){page.value=1;await load()}
 async function upload(){
-  if(!file.value||busy.value||!overview.value?.uploads_available)return
+  if(!file.value||busy.value||posterWorking.value||!overview.value?.uploads_available)return
   const validation=validateUpload(file.value,overview.value)
   if(validation){error.value=validation;return}
   busy.value=true;error.value='';notice.value='';progress.value=0;uploadProgressKnown.value=false
@@ -192,4 +227,5 @@ onMounted(refresh)
 @media(max-width:850px){.studio{grid-template-columns:1fr}.rail{padding:12px 14px;position:relative;height:auto;overflow:visible}.rail .brand img{max-width:175px}.rail a,.rail button{font-size:12px;min-height:35px;padding:8px}.rail .legacy-link small{display:none}.workspace{padding:18px}.creative-hero{min-height:205px}.studio-header h1{font-size:32px}.dashboard .stats{grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}}
 @media(max-width:480px){.creative-hero{grid-template-columns:1fr;padding:20px}.hero-art{display:none}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quick-card{padding:14px 11px}.quick-card .quick-arrow{top:14px;right:10px}.dashboard .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.media-list .media{grid-template-columns:1fr}.media-list .thumbnail{aspect-ratio:16/9;height:auto}.header-actions .q-btn{font-size:12px}.studio-header{gap:10px}.publish-guide{padding:14px}}
 .local-preview{display:block!important;background:#0b0b0f;border:1px solid #ffffff18;border-radius:9px;overflow:hidden}.local-preview img,.local-preview video{display:block;width:100%;max-height:220px;object-fit:contain}.upload-validation{color:#ffb28b!important;margin:0}.upload-status{margin-top:18px;padding:14px;background:#141419;border-radius:9px}.upload-status>div{display:flex;justify-content:space-between;gap:12px}.upload-status small{color:#b8b8bd}
+.poster-tools{display:grid;gap:8px;padding:12px;background:#141419;border:1px solid #ffffff18;border-radius:9px}.poster-options{display:flex;flex-wrap:wrap;gap:8px}.poster-tools p{margin:0;font-size:12px}.poster-tools img{display:block;width:100%;max-height:190px;object-fit:contain;background:#08080a;border-radius:6px}
 </style>
