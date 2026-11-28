@@ -183,3 +183,26 @@ export function cameraGeometry(w,h,vw,vh,options={}){
   const dy=(h-dh)/2+bound(options.cameraY,-1,1,0)*Math.max(0,(dh-h)/2)
   return [dx,dy,dw,dh]
 }
+
+// Decode only the active clip's images. Each caller owns and releases its map.
+export function releaseClipImages(images){for(const bitmap of new Set(images.values()))bitmap.close();images.clear()}
+export async function decodeClipImages(layers=[],signal){
+ const images=new Map(),unique=new Map()
+ try{
+  for(const layer of layers){
+   if(signal?.aborted)throw new Error('Preparación cancelada.')
+   if(layer.type!=='image')continue
+   let bitmap=unique.get(layer.data)
+   if(!bitmap){
+    const [header,payload]=layer.data.split(','),type=header.slice(5,-7)
+    const bytes=Uint8Array.from(atob(payload),c=>c.charCodeAt(0))
+    bitmap=await createImageBitmap(new Blob([bytes],{type}))
+    if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>4000000){bitmap.close();throw new Error('Imagen de capa demasiado grande: máximo 4 megapíxeles.')}
+    unique.set(layer.data,bitmap)
+   }
+   images.set(layer.id,bitmap)
+   if(signal?.aborted)throw new Error('Preparación cancelada.')
+  }
+  return images
+ }catch(e){releaseClipImages(images);throw e}
+}
