@@ -44,7 +44,7 @@ export function projectSettings(raw){
   const total=clips.length?clips.reduce((n,c)=>n+c.end-c.start,0):selection.end-selection.start
   if(clips.length&&total>300)throw new Error('Secuencia demasiado larga.')
   const captions=cleanText(s.captions,65536);parseSrt(captions)
-  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,['cut','fade'],'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,['normal','cinema','warm','mono','vivid'],'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects)}
+  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,['cut','fade'],'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,['normal','cinema','warm','mono','vivid'],'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
 }
 
 export const layerLimit=12
@@ -170,4 +170,57 @@ export function restoreMontageProject(raw,available){
   })
   normalizeMontage(clips)
   return {clips,settings:montageProject(clips,raw.settings||{}).settings}
+}
+
+export const sceneFields=[
+ {key:'cameraZoom',label:'Zoom',min:1,max:3,default:1},
+ {key:'cameraX',label:'Desplazamiento X',min:-1,max:1,default:0},
+ {key:'cameraY',label:'Desplazamiento Y',min:-1,max:1,default:0},
+ {key:'brightness',label:'Brillo',min:.5,max:1.5,default:1},
+ {key:'contrast',label:'Contraste',min:.5,max:1.5,default:1},
+ {key:'saturation',label:'Saturación',min:0,max:2,default:1},
+ {key:'hue',label:'Matiz',min:-180,max:180,default:0}
+]
+export function scenePose(raw={},fallback={}){
+ return Object.fromEntries(sceneFields.map(f=>[f.key,clamp(raw?.[f.key],f.min,f.max,clamp(fallback?.[f.key],f.min,f.max,f.default))]))
+}
+export function cleanSceneKeys(raw,base={}){
+ if(raw==null)return []
+ if(!Array.isArray(raw)||raw.length>24)throw new Error('Máximo 24 fotogramas de cámara y color.')
+ const seen=new Set()
+ return raw.map(k=>{
+   if(!k||!Number.isFinite(k.time)||k.time<0||k.time>300)throw new Error('Tiempo de cámara inválido.')
+   const time=Math.round(k.time*1000)/1000
+   if(seen.has(time))throw new Error('Fotogramas de cámara duplicados.')
+   seen.add(time);return {time,...scenePose(k,base)}
+ }).sort((a,b)=>a.time-b.time)
+}
+export function sceneAt(keys,time,base={}){
+ if(!keys?.length)return scenePose(base)
+ const first=keys[0],last=keys[keys.length-1]
+ if(time<=first.time)return scenePose(first,base)
+ if(time>=last.time)return scenePose(last,base)
+ const i=keys.findIndex(k=>k.time>=time),a=keys[i-1],b=keys[i],t=(time-a.time)/(b.time-a.time)
+ const smooth=t*t*(3-2*t)
+ return Object.fromEntries(sceneFields.map(f=>[f.key,a[f.key]+(b[f.key]-a[f.key])*smooth]))
+}
+export const lookPresets=[
+ {id:'neutral',name:'Natural',filter:'normal',brightness:1,contrast:1,saturation:1,hue:0},
+ {id:'cinema',name:'Cine cálido',filter:'warm',brightness:.96,contrast:1.13,saturation:.86,hue:-5},
+ {id:'night',name:'Noche azul',filter:'normal',brightness:.78,contrast:1.18,saturation:.75,hue:12},
+ {id:'mono',name:'Blanco y negro',filter:'mono',brightness:1.03,contrast:1.2,saturation:0,hue:0},
+ {id:'vivid',name:'Color intenso',filter:'vivid',brightness:1.05,contrast:1.07,saturation:1.18,hue:0},
+ {id:'soft',name:'Retrato suave',filter:'normal',brightness:1.1,contrast:.88,saturation:.87,hue:0}
+]
+export const introPresets=[
+ {id:'brand',name:'Identidad Sensaciones',title:'SENSACIONES',subtitle:'AUDIOVISUALES DIGITAL',position:.5,color:'#ff985c'},
+ {id:'story',name:'Historia cinematográfica',title:'UNA NUEVA HISTORIA',subtitle:'Una producción de Sensaciones',position:.65,color:'#ffffff'},
+ {id:'social',name:'Presentación social',title:'NUEVO VIDEO',subtitle:'Dale vida a tu creatividad',position:.25,color:'#ff681e'}
+]
+export function introLayers(id,duration,makeId){
+ const p=introPresets.find(x=>x.id===id)
+ if(!p||!Number.isFinite(duration)||duration<.5)return []
+ const end=Math.min(5,duration)
+ const common={type:'text',x:.5,rotation:0,opacity:1,start:0,end,enter:'fade',exit:'fade',animationSeconds:.5,keyframes:[],font:'sans-serif',background:false,bold:true,outline:true}
+ return cleanLayers([{...common,id:makeId(),name:'Título de plantilla',text:p.title,y:p.position,size:.085,color:p.color},{...common,id:makeId(),name:'Subtítulo de plantilla',text:p.subtitle,y:p.position+.12,size:.037,color:'#ffffff',bold:false}])
 }
