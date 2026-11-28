@@ -42,6 +42,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.public_mode(): return self.send_json({"message":"No autenticado"},401)
             return self.send_json({"usuario":CLIENT_USER if self.client_mode() else ADMIN_USER})
         if path=="/api/v1/branding": return self.send_json(BRANDING)
+        if path=="/api/v1/sensaciones/settings":
+            return self.send_json({"brand":"Sensaciones Audiovisuales Digital","headline":"No solo capturamos momentos. Creamos sensaciones.","tagline":"Videos, fotografías y diseños con una mirada propia.","primary":"#FF681E","secondary":"#980B20","background":"#101014","services":[{"title":"Producción audiovisual","description":"Producciones de prueba E2E."}],"seo_title":"Sensaciones E2E","seo_description":"Portafolio de prueba","intro_url":None,"whatsapp":None})
+        if path=="/api/v1/sensaciones/media": return self.send_json({"data":[],"last_page":1})
+
         if path=="/api/v1/notificaciones/centro": return self.send_json({"data":{"no_leidos":0,"items":[]}})
         if path=="/api/v1/solicitudes/501": return self.send_json(ADMIN_REQUEST)
         if path=="/api/v1/mi/negocios": return self.send_json(CLIENT_BUSINESSES)
@@ -72,6 +76,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if path.startswith("/api/"): return self.send_json({"message":"Endpoint no simulado"},404)
         return self.send_file(ROOT/"index.html","text/html; charset=utf-8")
 
 ThreadingHTTPServer(("127.0.0.1",PORT),Handler).serve_forever()
