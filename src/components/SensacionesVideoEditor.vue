@@ -1,8 +1,8 @@
 <template>
   <q-card dark class="editor pro-workspace workflow-editor">
     <header class="editor-header">
-      <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB 5.5</div><h2>Editor de video</h2></div>
-      <div class="head-actions"><q-btn v-if="voiceActive" color="negative" dense icon="stop" :label="'Mic · '+format(voiceSeconds)" no-caps @click="stopVoice"/><q-btn v-if="montageCount" flat color="deep-orange" icon="arrow_back" :label="'Volver al montaje ( '+montageCount+' )'" no-caps :disable="working" @click="openMontage"/><span v-if="duration" class="head-time">{{format(totalDuration)}} de salida</span><q-btn flat color="grey-4" icon="save" label="Proyecto" no-caps :disable="!duration||working" @click="activeTool='project'"/><q-btn unelevated color="deep-orange" icon="movie" label="Exportar" no-caps :disable="working||!supported||!duration||totalDuration<.5||totalDuration>300" @click="generate"/><q-btn flat round icon="close" aria-label="Cerrar editor" :disable="working" @click="$emit('close')"/></div>
+      <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB 5.6</div><h2>Editor de video</h2></div>
+      <div class="head-actions"><q-btn flat dense icon="undo" aria-label="Deshacer edición" :disable="working||voiceActive||!undoReady" @click="undoEdit"/><q-btn flat dense icon="redo" aria-label="Rehacer edición" :disable="working||voiceActive||!redoStack.length" @click="redoEdit"/><q-btn v-if="voiceActive" color="negative" dense icon="stop" :label="'Mic · '+format(voiceSeconds)" no-caps @click="stopVoice"/><q-btn v-if="montageCount" flat color="deep-orange" icon="arrow_back" :label="'Volver al montaje ( '+montageCount+' )'" no-caps :disable="working" @click="openMontage"/><span v-if="duration" class="head-time">{{format(totalDuration)}} de salida</span><q-btn flat color="grey-4" icon="save" label="Proyecto" no-caps :disable="!duration||working" @click="activeTool='project'"/><q-btn unelevated color="deep-orange" icon="movie" label="Exportar" no-caps :disable="working||!supported||!duration||totalDuration<.5||totalDuration>300" @click="generate"/><q-btn flat round icon="close" aria-label="Cerrar editor" :disable="working" @click="$emit('close')"/></div>
     </header>
     <div v-if="editingClipId||montageCount" class="workflow-strip"><q-icon name="video_library"/><span>{{editingClipId?'Editando un clip del montaje · exporta y aplica los cambios para sustituir su copia':'Montaje disponible · vuelve a la secuencia en cualquier momento'}}</span><q-btn v-if="editingClipId&&result" flat dense color="deep-orange" icon="check" label="Aplicar al clip" no-caps :disable="working" @click="applyClipResult"/></div><nav class="tool-tabs" aria-label="Herramientas de edición"><button v-for="tool in tools" :key="tool.id" :class="{active:activeTool===tool.id}" :aria-pressed="activeTool===tool.id" @click="activeTool=tool.id"><q-icon :name="tool.icon" size="20px"/>{{tool.label}}</button><button :disabled="working" @click="openMontage"><q-icon name="video_library" size="20px"/>Montaje múltiple</button></nav>
     <q-banner v-if="error" dense class="bg-negative text-white editor-error">{{error}}<template #action><q-btn flat round dense icon="close" aria-label="Cerrar aviso" @click="error=''"/></template></q-banner>
@@ -30,7 +30,7 @@
             <q-btn flat round dense icon="arrow_downward" aria-label="Mover abajo" :disable="working||i===clips.length-1" @click="moveClip(i,1)"/>
             <q-btn flat round dense icon="delete_outline" aria-label="Quitar fragmento" :disable="working" @click="removeClip(i)"/>
           </div>
-          <q-select dark outlined v-model="transition" :options="[{label:'Corte directo',value:'cut'},{label:'Fundido a negro entre fragmentos',value:'fade'}]" emit-value map-options label="Transición" :disable="working"/>
+          <q-select dark outlined v-model="transition" :options="transitionOptions" emit-value map-options label="Transición" :disable="working"/>
         </section>
 </div>
         <div v-if="duration>0" v-show="activeTool==='color'" class="tool-panel">        <section class="lab-panel">
@@ -160,8 +160,8 @@
       </section>
     </div>
     <section v-if="duration>0" class="timeline-dock">
-      <div class="dock-top"><strong>Línea de tiempo</strong><div class="options"><q-btn flat dense color="deep-orange" icon="content_cut" label="Recorte" no-caps @click="activeTool='trim'"/><q-btn flat dense icon="add" label="Añadir selección" no-caps :disable="working||clips.length>=12||end-start<.5||queuedDuration+end-start>300" @click="addClip"/><q-btn flat dense icon="call_split" label="Dividir" no-caps :disable="working||current-start<.5||end-current<.5||clips.length>10||queuedDuration+end-start>300" @click="splitClip"/></div></div>
-      <div class="dock-scroll">        <div class="timeline-head"><strong>Fragmento seleccionado</strong><span>{{format(end-start)}} de {{format(duration)}}</span></div>
+      <div class="dock-top"><strong>Línea de tiempo</strong><div class="timeline-zoom"><q-btn flat round dense icon="remove" aria-label="Reducir línea de tiempo" :disable="timelineZoom<=1" @click="timelineZoom=Math.max(1,timelineZoom-.5)"/><span>{{Math.round(timelineZoom*100)}}%</span><q-btn flat round dense icon="add" aria-label="Ampliar línea de tiempo" :disable="timelineZoom>=4" @click="timelineZoom=Math.min(4,timelineZoom+.5)"/></div><div class="options"><q-btn flat dense color="deep-orange" icon="content_cut" label="Recorte" no-caps @click="activeTool='trim'"/><q-btn flat dense icon="add" label="Añadir selección" no-caps :disable="working||clips.length>=12||end-start<.5||queuedDuration+end-start>300" @click="addClip"/><q-btn flat dense icon="call_split" label="Dividir" no-caps :disable="working||current-start<.5||end-current<.5||clips.length>10||queuedDuration+end-start>300" @click="splitClip"/></div></div>
+      <div class="dock-scroll"><div :style="{width:(timelineZoom*100)+'%'}">        <div class="timeline-head"><strong>Fragmento seleccionado</strong><span>{{format(end-start)}} de {{format(duration)}}</span></div>
         <div class="timeline" @click="seekTimeline"><div class="selected" :style="{left:(start/duration*100)+'%',width:((end-start)/duration*100)+'%'}"/><div class="cursor" :style="{left:(current/duration*100)+'%'}"/></div>
         <q-range dark color="deep-orange" :model-value="{min:start,max:end}" :min="0" :max="duration" :step=".1" :disable="working" @update:model-value="changeRange"/>
           <div class="track-board" v-if="totalDuration>0">
@@ -177,6 +177,7 @@
             <p class="note">Representación de las pistas de salida. Edita sus ajustes en los controles correspondientes.</p>
           </div>
 </div>
+      </div>
     </section>
     <div v-if="working||result" class="export-tray">      <div v-if="working" class="progress"><q-linear-progress :value="progress" color="deep-orange" :indeterminate="stage==='Descargando original'"/><div class="progress-label"><span>{{stage}} · {{Math.round(progress*100)}}%</span><q-btn flat color="deep-orange" label="Cancelar" no-caps @click="cancel"/></div></div>
       <div v-if="result" class="result"><div class="timeline-head"><h3>Resultado de la edición</h3><q-btn flat round dense icon="close" aria-label="Cerrar resultado" @click="clearResult"/></div><video :src="resultUrl" controls playsinline preload="metadata"/><p>{{result.type}} · {{(result.size/1048576).toFixed(2)}} MiB. Revisa la reproducción y el audio antes de guardar.</p><div class="options"><q-btn outline color="deep-orange" icon="download" label="Descargar copia" no-caps :disable="working" @click="download"/><q-btn v-if="editingClipId" unelevated color="deep-orange" icon="check" label="Aplicar y volver al montaje" no-caps :disable="working" @click="applyClipResult"/><q-btn unelevated color="deep-orange" icon="save" label="Usar como nuevo borrador" no-caps :disable="working" @click="useResult"/></div><p class="note">El resultado se enviará al formulario de nueva publicación. No se subirá hasta que pulses Guardar borrador.</p></div>
@@ -191,7 +192,7 @@ import {readWaveform,recordVoice,sequenceWaveform,additionalWaveform} from '../s
 import {drawComposition,outputSize,hitLayer,drawLayerSelection,layerActive,syncSecondary} from '../services/sensacionesComposition'
 import {mediaUrl} from '../services/sensacionesMedia'
 import {canTrim,renderTrim} from '../services/sensacionesTrim'
-import {speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers} from '../services/sensacionesProject'
+import {speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers,transitionOptions,transitionAt,editorHistoryPush} from '../services/sensacionesProject'
 const props=defineProps({item:Object,initialFile:Object,maxBytes:{type:Number,default:262144000}})
 const emit=defineEmits(['close','result'])
 const supported=canTrim(),montageOpen=ref(false),montageInitialized=ref(false),montageRef=ref(null),montageCount=ref(0),montageInitialFile=ref(null),editingClipId=ref(null)
@@ -422,6 +423,29 @@ watch([captions,totalDuration],()=>{captionsChecked.value=''})
 const originalTimelineWave=computed(()=>sequenceWaveform(originalWave.value,clips.value.length?clips.value:[{start:start.value,end:end.value}]))
 const extraTimelineWave=computed(()=>additionalWaveform(extraWave.value,totalDuration.value,musicLoop.value))
 const projectRefs={sceneKeys,speed,captions,height,silent,volume,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,titleAnimation,logoOpacity,musicVolume,musicLoop,titleX,titleY,titleSize,captionX,captionY,captionSize}
+const timelineZoom=ref(1),undoStack=ref([]),redoStack=ref([]),historyBaseline=ref('')
+let historyTimer=null,historyApplying=false
+const imageSignature=computed(()=>JSON.stringify(layers.value.filter(l=>l.type==='image').map(l=>[l.id,l.data]).sort((a,b)=>a[0].localeCompare(b[0]))))
+const historySnapshot=computed(()=>JSON.stringify({start:start.value,end:end.value,clips:clips.value,layers:layers.value.map(({data,...layer})=>layer),effects:effects.value,settings:Object.fromEntries(Object.entries(projectRefs).map(([k,v])=>[k,v.value]))}))
+const undoReady=computed(()=>undoStack.value.length>0||!!historyBaseline.value&&historySnapshot.value!==historyBaseline.value)
+function resetEditHistory(){clearTimeout(historyTimer);undoStack.value=[];redoStack.value=[];historyBaseline.value=historySnapshot.value}
+function flushEditHistory(){clearTimeout(historyTimer);if(historyApplying||!duration.value)return;const now=historySnapshot.value;if(historyBaseline.value&&now!==historyBaseline.value){undoStack.value=editorHistoryPush(undoStack.value,historyBaseline.value);redoStack.value=[]}historyBaseline.value=now}
+function applyEditSnapshot(snapshot){
+  historyApplying=true;stopSelection();clearTimeout(historyTimer)
+  const state=JSON.parse(snapshot),images=new Map(layers.value.filter(l=>l.type==='image').map(l=>[l.id,l.data]))
+  start.value=state.start;end.value=state.end;clips.value=state.clips;effects.value=state.effects
+  layers.value=state.layers.map(l=>l.type==='image'?{...l,data:images.get(l.id)}:l)
+  for(const [k,v] of Object.entries(projectRefs))v.value=state.settings[k]
+  if(!layers.value.some(l=>l.id===selectedLayerId.value))selectedLayerId.value=null
+  activeKeyTime.value=null;sceneSelected.value=null;historyBaseline.value=historySnapshot.value;clearResult()
+  nextTick(()=>{historyApplying=false;renderMonitor()})
+}
+function undoEdit(){if(working.value||voiceActive.value||montageOpen.value||historyApplying)return;flushEditHistory();if(!undoStack.value.length)return;redoStack.value=editorHistoryPush(redoStack.value,historySnapshot.value);const snapshot=undoStack.value.at(-1);undoStack.value=undoStack.value.slice(0,-1);applyEditSnapshot(snapshot)}
+function redoEdit(){if(working.value||voiceActive.value||montageOpen.value||historyApplying)return;flushEditHistory();if(!redoStack.value.length)return;undoStack.value=editorHistoryPush(undoStack.value,historySnapshot.value);const snapshot=redoStack.value.at(-1);redoStack.value=redoStack.value.slice(0,-1);applyEditSnapshot(snapshot)}
+watch(historySnapshot,()=>{if(historyApplying||!duration.value)return;clearTimeout(historyTimer);historyTimer=setTimeout(flushEditHistory,350)})
+watch([source,duration,musicFile,logoFile,secondaryFile,imageSignature],resetEditHistory,{flush:'post'})
+function editKeyboard(e){if(montageOpen.value||working.value||voiceActive.value||e.target?.closest('input,textarea,[contenteditable]')||!(e.ctrlKey||e.metaKey))return;if(e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redoEdit():undoEdit()}else if(e.key.toLowerCase()==='y'){e.preventDefault();redoEdit()}}
+onMounted(()=>{resetEditHistory();window.addEventListener('keydown',editKeyboard)})
 function saveProject(){
   try{
     const settings={selection:{start:start.value,end:end.value},clips:clips.value,layers:layers.value,effects:effects.value,...Object.fromEntries(Object.entries(projectRefs).map(([k,v])=>[k,v.value]))}
@@ -528,16 +552,16 @@ function renderMonitor(){
   const hinted=clipHint!==null&&sequence[clipHint]&&v.currentTime>=sequence[clipHint].start&&v.currentTime<=sequence[clipHint].end?clipHint:null
   for(const [index,clip] of sequence.entries()){
     if((hinted===null||hinted===index)&&v.currentTime>=clip.start&&v.currentTime<=clip.end){
-      const delta=v.currentTime-clip.start,length=clip.end-clip.start,edge=Math.min(.5,length/3)
+      const delta=v.currentTime-clip.start,length=clip.end-clip.start
       at=(offset+delta)/speed.value
-      if(transition.value==='fade'&&edge>0)fade=1-Math.max(0,Math.min(1,delta/edge,(clip.end-v.currentTime)/edge))
+      fade=transitionAt(transition.value,delta/speed.value,length/speed.value)
       break
     }
     offset+=clip.end-clip.start
   }
   monitorTime=Math.min(totalDuration.value,at);outputClock.value=monitorTime
   syncSecondary(secondaryNode,effects.value.pip,monitorTime,playing.value&&!working.value,()=>{error.value='No se pudo reproducir el segundo video.'})
-  drawComposition(ctx,v,{...layerOptions(),fit:fit.value,filter:filter.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,cues:trackCues.value,titleAnimation:titleAnimation.value,logoOpacity:logoOpacity.value},monitorLogo,fade,monitorTime,totalDuration.value)
+  drawComposition(ctx,v,{...layerOptions(),transition:transition.value,fit:fit.value,filter:filter.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,cues:trackCues.value,titleAnimation:titleAnimation.value,logoOpacity:logoOpacity.value},monitorLogo,fade,monitorTime,totalDuration.value)
   if(!working.value&&activeTool.value==='layers'&&selectedLayer.value&&layerActive(selectedLayer.value,monitorTime))drawLayerSelection(ctx,animatedLayer(selectedLayer.value,monitorTime),layerImages.get(selectedLayerId.value))
   if(activeTool.value==='effects'&&!working.value){const e=effects.value[movingEffect.value];if(e.enabled){ctx.save();ctx.strokeStyle='#ff985c';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(e.x*w-10,e.y*h);ctx.lineTo(e.x*w+10,e.y*h);ctx.moveTo(e.x*w,e.y*h-10);ctx.lineTo(e.x*w,e.y*h+10);ctx.stroke();ctx.restore()}}
   if(drag&&snapEnabled.value&&!working.value){ctx.save();ctx.strokeStyle='#40d6e6';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();if(guides.value.x!==null){ctx.moveTo(guides.value.x*w,0);ctx.lineTo(guides.value.x*w,h)}if(guides.value.y!==null){ctx.moveTo(0,guides.value.y*h);ctx.lineTo(w,guides.value.y*h)}ctx.stroke();ctx.restore()}
@@ -574,7 +598,7 @@ watch([showOriginal,height,formatMode,fit,filter,brightness,contrast,saturation,
 watch([speed,silent,volume],syncAudio)
 watch(logoFile,async file=>{const id=++logoRevision;monitorLogo?.close();monitorLogo=null;if(file){try{const bitmap=await createImageBitmap(file);if(disposed||id!==logoRevision){bitmap.close();return}if(bitmap.width*bitmap.height>16000000){bitmap.close();error.value='Logotipo demasiado grande.';return}monitorLogo=bitmap}catch{error.value='No se pudo abrir el logotipo.'}}renderMonitor()})
 onMounted(()=>{monitorFrame=requestAnimationFrame(monitorLoop)})
-onBeforeUnmount(()=>{disposed=true;cancelVoice();clearVoicePreview();++waveRevision;++logoRevision;cancelAnimationFrame(monitorFrame);monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);clearResult()})
+onBeforeUnmount(()=>{clearTimeout(historyTimer);window.removeEventListener('keydown',editKeyboard);disposed=true;cancelVoice();clearVoicePreview();++waveRevision;++logoRevision;cancelAnimationFrame(monitorFrame);monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);clearResult()})
 </script>
 <style scoped>
 .editor{width:min(100%,980px);max-width:980px!important;background:#16161c;color:#fff;border:1px solid #ffffff20}.editor-header{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:24px}.eyebrow{color:#ff9b6a;font-size:11px;font-weight:800;letter-spacing:.18em}.editor h2{font-size:30px;line-height:1.1;margin:10px 0}.editor h3{font-size:20px;line-height:1.2}.editor p{color:#bab9c0;line-height:1.6;margin:8px 0}.editor-content{display:grid;gap:14px;padding:0 24px 24px}.editor video{display:block;width:100%;max-height:52vh;background:black;border-radius:10px}.source,.timeline-head,.progress-label{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.timeline{position:relative;height:32px;border:1px solid #45434b;background:repeating-linear-gradient(90deg,#292930 0 19px,#3a3940 19px 20px);border-radius:6px;overflow:hidden}.selected{position:absolute;top:0;bottom:0;background:#ff681e55;border:2px solid #ff681e}.cursor{position:absolute;top:0;bottom:0;width:2px;background:#fff}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.options{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.options .q-select{min-width:200px;flex:1}.volume{display:flex;align-items:center;gap:16px}.volume .q-slider{flex:1}.note{font-size:12px}.result{background:#222229;padding:16px;border-radius:12px;display:grid;gap:12px}.progress{display:grid;gap:6px}@media(max-width:600px){.editor-header,.editor-content{padding:16px}.controls{grid-template-columns:1fr}.volume{flex-direction:column;align-items:stretch}}
@@ -591,4 +615,5 @@ onBeforeUnmount(()=>{disposed=true;cancelVoice();clearVoicePreview();++waveRevis
 .audio-wave{width:100%;background:#111116;border:1px solid #ffffff16;border-radius:6px;display:block}.audio-tools{margin-top:8px}
 .wave-track svg{width:100%;height:100%;display:block}.wave-track{overflow:hidden}
 .preset-grid,.look-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.preset-grid button,.look-grid button,.intro-grid button{display:grid;gap:6px;justify-items:center;background:#23232a;border:1px solid #ffffff18;border-radius:8px;padding:9px;color:#eee;font-size:11px;cursor:pointer}.preset-grid button:hover,.look-grid button:hover,.intro-grid button:hover{border-color:#ff985c}.preset-grid button:disabled,.look-grid button:disabled,.intro-grid button:disabled{opacity:.45;cursor:default}.look-swatch{display:block;width:100%;aspect-ratio:16/9;border-radius:4px;background:linear-gradient(150deg,#4a7180,#e4a96f 48%,#253b37 49%,#13282b)}.look-cinema{filter:sepia(.45) contrast(1.2)}.look-night{filter:hue-rotate(35deg) brightness(.65)}.look-mono{filter:grayscale(1)}.look-vivid{filter:saturate(1.8)}.look-soft{filter:contrast(.75) brightness(1.18)}.intro-grid{display:grid;gap:10px}.intro-grid button{justify-items:stretch;text-align:left}.intro-thumb{display:grid;align-content:center;justify-items:center;gap:5px;text-align:center;aspect-ratio:16/8;background:radial-gradient(ellipse at 70% 20%,#673a28,#121217 75%);font-weight:800;border-radius:5px;padding:5px}.intro-thumb small{font-size:8px;letter-spacing:1px;color:#fff}.intro-grid button>span:last-child{color:#ff985c}.track-scene{height:100%;background:#554967;border-radius:4px}.scene-marker{position:absolute;top:50%;transform:translate(-50%,-50%);border:0;background:none;color:#ffd19d;cursor:pointer;padding:0 3px;font-size:13px;z-index:2}
+.timeline-zoom{display:flex;align-items:center;gap:4px;color:#c2c2c9;font-size:11px}.timeline-zoom .q-btn{color:#ff985c}.dock-scroll>div{min-width:100%}
 </style>
