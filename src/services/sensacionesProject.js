@@ -347,7 +347,7 @@ export function pasteClipSettings(clips,id,settings,mode='visual'){
 export function cleanSoundtrack(raw={}){
  const a=raw?.attachment
  const attachment=a&&typeof a.name==='string'&&a.name.length<=255&&Number.isFinite(a.size)&&a.size>0&&a.size<=20971520?{name:a.name,size:a.size}:null
- return {attachment,volume:clamp(raw?.volume,0,1,.25),loop:raw?.loop!==false,fadeIn:clamp(raw?.fadeIn,0,5,0),fadeOut:clamp(raw?.fadeOut,0,5,0)}
+ return {attachment,volume:clamp(raw?.volume,0,1,.25),loop:raw?.loop!==false,fadeIn:clamp(raw?.fadeIn,0,5,0),fadeOut:clamp(raw?.fadeOut,0,5,0),offset:clamp(raw?.offset,0,300,0),sourceStart:clamp(raw?.sourceStart,0,86400,0),sourceEnd:Number.isFinite(raw?.sourceEnd)?clamp(raw.sourceEnd,0,86400,0):null}
 }
 export function soundtrackGain(settings,time,duration){
  const s=cleanSoundtrack(settings)
@@ -357,4 +357,20 @@ export function soundtrackGain(settings,time,duration){
 export function soundtrackPosition(time,duration,loop){
  if(!Number.isFinite(time)||time<0||!Number.isFinite(duration)||duration<=0)return null
  return loop?time%duration:time<duration?time:null
+}
+
+export function soundtrackWindow(settings,sourceDuration,montageDuration){
+ const s=cleanSoundtrack(settings)
+ if(!Number.isFinite(sourceDuration)||sourceDuration<=0||!Number.isFinite(montageDuration)||montageDuration<=0)return null
+ const start=Math.min(s.sourceStart,sourceDuration),end=Math.min(sourceDuration,s.sourceEnd??sourceDuration),offset=Math.min(montageDuration,s.offset)
+ const length=end-start,available=montageDuration-offset
+ if(length<.05||available<=0)return null
+ return {start,end,offset,length,outputLength:s.loop?available:Math.min(length,available)}
+}
+export function soundtrackState(settings,time,sourceDuration,montageDuration){
+ const s=cleanSoundtrack(settings),w=soundtrackWindow(s,sourceDuration,montageDuration)
+ if(!w||!Number.isFinite(time))return {position:null,gain:0}
+ const local=time-w.offset
+ if(local<0||local>=w.outputLength)return {position:null,gain:0}
+ return {position:w.start+soundtrackPosition(local,w.length,s.loop),gain:soundtrackGain(s,local,w.outputLength)}
 }
