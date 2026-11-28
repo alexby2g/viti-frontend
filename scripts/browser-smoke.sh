@@ -35,7 +35,7 @@ curl --fail --silent --show-error "$BASE_URL/" >/dev/null
 
 # La ruta raíz es el portafolio público de Sensaciones desde la integración.
 # Se comprueba contenido real renderizado, sin iniciar sesión ni enviar datos.
-for text in "ARTE · CREATIVIDAD · PRODUCCIÓN" "Explorar videos" "Galería fotográfica" "Proyectos y álbumes" "Servicios profesionales" "Comunidad creativa"; do
+for text in "ARTE · CREATIVIDAD · PRODUCCIÓN" "Galería multimedia" "Fotografías" "Videos" "Galería fotográfica" "Proyectos y álbumes" "Servicios profesionales" "Comunidad creativa" "Conecta con nosotros"; do
   if ! grep -Fq "$text" "$DOM_FILE"; then
     echo "::error title=Browser Smoke::Falta contenido de portada: $text" >&2
     python3 - "$DOM_FILE" <<'PY'
