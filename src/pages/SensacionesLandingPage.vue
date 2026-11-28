@@ -26,13 +26,13 @@ import { api } from '../boot/axios'
 const offlinePreview=import.meta.env.VITE_SENSACIONES_OFFLINE_PREVIEW === '1'
 const items=ref([]), page=ref(1), last=ref(1), error=ref(''), loading=ref(false), gallery=ref(null),kind=ref(mode==='photo'?'photo':''),search=ref(''),activePhoto=ref(null),activeVideo=ref(null),galleryView=ref('grid'),featuredItem=ref(null),featuredFailed=ref('')
 function exploreVideos(){kind.value='video';filter();gallery.value?.scrollIntoView({behavior:'smooth'})}
-const photoList=computed(()=>items.value.filter(item=>item.kind==='photo'))
+const photoList=computed(()=>{const photos=items.value.filter(item=>item.kind==='photo');const current=activePhoto.value;return current&&!photos.some(item=>item.id===current.id)?[current,...photos]:photos})
 const photoIndex=computed(()=>photoList.value.findIndex(item=>item.id===activePhoto.value?.id))
 const featuredImage=computed(()=>mediaUrl(featuredItem.value?.kind==='video'?featuredItem.value.poster_url:featuredItem.value?.url))
 const featured=computed(()=>featuredImage.value&&featuredImage.value!==featuredFailed.value?featuredItem.value:null)
 function openPhoto(item){activePhoto.value=item}
 function stepPhoto(delta){const next=photoList.value[photoIndex.value+delta];if(next)openPhoto(next)}
-function openFeatured(){const item=featured.value;if(!item)return;if(item.kind==='video')activeVideo.value=item;else if(photoList.value.some(p=>p.id===item.id))openPhoto(item);else{kind.value='';search.value='';page.value=1;load().then(()=>{const photo=photoList.value.find(p=>p.id===item.id);if(photo)openPhoto(photo)})}}
+function openFeatured(){const item=featured.value;if(!item)return;if(item.kind==='video')activeVideo.value=item;else openPhoto(item)}
 function clearSearch(){search.value='';filter()}
 function resetFilters(){search.value='';kind.value=mode==='photo'?'photo':'';filter()}
 function filter(){page.value=1;return load()}
@@ -46,7 +46,7 @@ async function load(){
     const {data}=await api.get('/sensaciones/media',{params:{page:page.value,kind:kind.value||undefined,q:search.value||undefined}})
     if(!alive||revision!==requestRevision)return
     if(!Array.isArray(data?.data))throw new Error('Catálogo no disponible')
-    items.value=data.data;last.value=Math.max(1,Number(data.last_page)||1)
+    items.value=data.data.filter(item=>item&&['photo','video'].includes(item.kind)&&mediaUrl(item.url));last.value=Math.max(1,Number(data.last_page)||1)
     if(mode==='home'&&!kind.value&&!search.value&&page.value===1&&!featuredItem.value)featuredItem.value=items.value.find(item=>mediaUrl(item.kind==='video'?item.poster_url:item.url))||null
   }catch{if(alive&&revision===requestRevision){items.value=[];error.value='El portafolio está en preparación. Vuelve pronto para conocer nuestras producciones.'}}
   finally{if(alive&&revision===requestRevision)loading.value=false}
@@ -60,7 +60,7 @@ const whatsapp=service=>'https://wa.me/'+settings.value.whatsapp+'?text='+encode
 let alive=true
 const previousTitle=document.title
 let descriptionNode=null,previousDescription=null,createdDescription=false
-async function loadSettings(){try{const {data}=await api.get('/sensaciones/settings');if(!alive)return;if(!data||typeof data!=='object'||Array.isArray(data)||typeof data.background!=='string'||!/^#[0-9a-f]{6}$/i.test(data.background))return;settings.value={...settings.value,...data,services:Array.isArray(data.services)?data.services:settings.value.services};document.title=data.seo_title||previousTitle;descriptionNode=document.querySelector('meta[name="description"]');if(!descriptionNode){descriptionNode=document.createElement('meta');descriptionNode.name='description';document.head.append(descriptionNode);createdDescription=true}else previousDescription=descriptionNode.getAttribute('content');descriptionNode.content=data.seo_description}catch{/* el catálogo conserva su propio estado de error */}}
+async function loadSettings(){try{const {data}=await api.get('/sensaciones/settings');if(!alive)return;if(!data||typeof data!=='object'||Array.isArray(data)||typeof data.background!=='string'||!/^#[0-9a-f]{6}$/i.test(data.background))return;settings.value={...settings.value,...data,services:Array.isArray(data.services)?data.services:settings.value.services};document.title=data.seo_title||previousTitle;descriptionNode=document.querySelector('meta[name="description"]');if(!descriptionNode){descriptionNode=document.createElement('meta');descriptionNode.name='description';document.head.append(descriptionNode);createdDescription=true}else previousDescription=descriptionNode.getAttribute('content');descriptionNode.content=typeof data.seo_description==='string'?data.seo_description:(previousDescription||'')}catch{/* el catálogo conserva su propio estado de error */}}
 onMounted(()=>{if(offlinePreview){document.title='Sensaciones Digital | Vista previa'}else{if(mode==='home'||mode==='photo')load();loadSettings()}})
 onBeforeUnmount(()=>{alive=false;document.title=previousTitle;if(createdDescription)descriptionNode?.remove();else if(descriptionNode){if(previousDescription===null)descriptionNode.removeAttribute('content');else descriptionNode.content=previousDescription}})
 </script>
