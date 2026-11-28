@@ -143,6 +143,8 @@ export function normalizeMontage(input){
     if(!Number.isFinite(c.duration)||!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end>c.duration+.02||c.end-c.start<.5)throw new Error('Recorte de clip inválido.')
     return {file:c.file,duration:c.duration,start:c.start,end:Math.min(c.duration,c.end),...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)}
   })
+  const embedded=clips.reduce((n,c)=>n+(c.look?.layers||[]).reduce((a,l)=>a+(l.type==='image'?l.data.length:0),0),0)
+  if(embedded>montageImageBudget)throw new Error('Las imágenes de todos los clips superan el presupuesto de 8 MiB de datos incorporados. Quita o reduce stickers.')
   const total=clips.reduce((n,c)=>n+clipOutputDuration(c),0)
   if(total>300.001)throw new Error('El montaje no puede superar cinco minutos.')
   return clips
@@ -294,11 +296,11 @@ export function makeFreezeClip(c,time,id){
 
 export function cleanClipLook(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
- return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,['normal','cinema','warm','mono','vivid'],'normal'),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04)}
+ return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,['normal','cinema','warm','mono','vivid'],'normal'),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04),layers:cleanLayers(raw.layers),sceneKeys:cleanSceneKeys(raw.sceneKeys,raw)}
 }
 export function clipCompositionOptions(base,clip){
  const look=cleanClipLook(clip?.look)
- return look?{...base,...look,sceneKeys:[]}:base
+ return look?{...base,...look}:base
 }
 
 export function updateClipLook(clips,id,look,range=null){
@@ -315,3 +317,7 @@ export function updateClipLook(clips,id,look,range=null){
  normalizeMontage(result)
  return result
 }
+
+// Bound embedded image data across the full sequence, not only per clip.
+export const montageImageBudget=8*1024*1024
+export const montageProjectFileLimit=16*1024*1024
