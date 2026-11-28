@@ -1,6 +1,6 @@
 // Browser-local editing. The original is never modified.
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime} from './sensacionesComposition'
-import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain} from './sensacionesProject'
+import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands} from './sensacionesProject'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
@@ -34,7 +34,11 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       audio=new Audio()
       await audio.resume()
       const input=audio.createMediaElementSource(video),dest=audio.createMediaStreamDestination();gain=audio.createGain()
-      gain.gain.value=silent?0:Math.max(0,Math.min(1,volume));input.connect(gain);gain.connect(dest)
+      gain.gain.value=silent?0:Math.max(0,Math.min(1,volume));input.connect(gain);let tail=gain
+      const eq=cleanEqualizer(options.equalizer)
+      for(const band of eqBands){if(!eq[band.key])continue;const node=audio.createBiquadFilter();node.type=band.type;node.frequency.value=Math.min(band.frequency,audio.sampleRate*.45);node.Q.value=.8;node.gain.value=eq[band.key];tail.connect(node);tail=node}
+      if(Object.values(eq).some(v=>v>0)){const limiter=audio.createDynamicsCompressor();limiter.threshold.value=-3;limiter.knee.value=6;limiter.ratio.value=12;limiter.attack.value=.003;limiter.release.value=.15;tail.connect(limiter);tail=limiter}
+      tail.connect(dest)
       if(musicFile){
         music=document.createElement('audio');music.loop=musicLoop;music.preload='auto';musicUrl=URL.createObjectURL(musicFile)
         const track=audio.createMediaElementSource(music),mix=audio.createGain();mix.gain.value=Math.max(0,Math.min(1,musicVolume));track.connect(mix);mix.connect(dest)
@@ -71,7 +75,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     }
     if(logoFile){logo=await createImageBitmap(logoFile);if(!logo.width||!logo.height||logo.width*logo.height>16000000)throw new Error('Logotipo demasiado grande.')}
     if(music)await waitEvent(music,'loadeddata',()=>{music.src=musicUrl},signal)
-    ;[canvas.width,canvas.height]=outputSize(video.videoWidth,video.videoHeight,maxHeight,options.format)
+    ;[canvas.width,canvas.height]=outputSize(...orientationDimensions(video.videoWidth,video.videoHeight,options.orientation),maxHeight,options.format)
     const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,video,options,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,outputDuration)
     const visual=canvas.captureStream(30)
     if(stream)visual.getAudioTracks().forEach(t=>t.stop())
