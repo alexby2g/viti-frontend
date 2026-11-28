@@ -47,6 +47,33 @@ export async function recordVoice({signal,onTick=()=>{},maxSeconds=300}={}){
       const start=performance.now()
       timer=setInterval(()=>{const seconds=(performance.now()-start)/1000;onTick(seconds);if(seconds>=maxSeconds)finish()},100)
     })
-    return {done,stop:()=>finish(),cancel:()=>finish(true)}
+    return {done:done.finally(()=>{clearInterval(timer);signal?.removeEventListener('abort',abort);stream.getTracks().forEach(t=>t.stop())}),stop:()=>finish?.(),cancel:()=>finish?.(true)}
   }catch(e){clearInterval(timer);signal?.removeEventListener('abort',abort);stream.getTracks().forEach(t=>t.stop());throw e}
+}
+
+export function sequenceWaveform(wave,segments,bins=120){
+  if(!wave?.peaks?.length||!Number.isFinite(wave.duration)||wave.duration<=0||!segments?.length)return []
+  const length=segments.reduce((sum,c)=>sum+Math.max(0,c.end-c.start),0)
+  if(length<=0)return []
+  const count=Math.max(1,Math.min(300,Math.floor(bins)||120))
+  return Array.from({length:count},(_,i)=>{
+    let t=(i+.5)/count*length
+    for(const c of segments){
+      const duration=Math.max(0,c.end-c.start)
+      if(t<duration){const src=c.start+t,index=Math.floor(src/wave.duration*wave.peaks.length);return wave.peaks[Math.max(0,Math.min(wave.peaks.length-1,index))]||0}
+      t-=duration
+    }
+    return 0
+  })
+}
+
+export function additionalWaveform(wave,duration,loop,bins=120){
+  if(!wave?.peaks?.length||!Number.isFinite(wave.duration)||wave.duration<=0||!Number.isFinite(duration)||duration<=0)return []
+  const count=Math.max(1,Math.min(300,Math.floor(bins)||120))
+  return Array.from({length:count},(_,i)=>{
+    let t=(i+.5)*duration/count
+    if(!loop&&t>=wave.duration)return 0
+    if(loop)t%=wave.duration
+    return wave.peaks[Math.min(wave.peaks.length-1,Math.floor(t/wave.duration*wave.peaks.length))]||0
+  })
 }
