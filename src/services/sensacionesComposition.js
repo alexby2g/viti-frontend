@@ -1,4 +1,4 @@
-import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt} from './sensacionesProject'
+import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions} from './sensacionesProject'
 // Shared canvas compositor. All inputs are local files; no remote fonts or assets.
 export function outputSize(width,height,quality,format){
   const limit=quality===1080?1080:720
@@ -26,9 +26,14 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
   ctx.fillStyle='#000';ctx.fillRect(0,0,w,h)
   const vw=video.videoWidth,vh=video.videoHeight
   if(vw&&vh){
-    const [dx,dy,dw,dh]=cameraGeometry(w,h,vw,vh,options)
+    const orientation=cleanOrientation(options.orientation),[rw,rh]=orientationDimensions(vw,vh,orientation)
+    const [dx,dy,dw,dh]=cameraGeometry(w,h,rw,rh,options)
     ctx.filter='brightness('+bound(options.brightness,0.5,1.5,1)+') contrast('+bound(options.contrast,.5,1.5,1)+') saturate('+bound(options.saturation,0,2,1)+') hue-rotate('+bound(options.hue,-180,180,0)+'deg)'+(presets[options.filter]||'')
-    ctx.drawImage(video,dx,dy,dw,dh)
+    if(orientation.rotation||orientation.mirrorX||orientation.mirrorY){
+      ctx.save();ctx.translate(dx+dw/2,dy+dh/2);ctx.scale(orientation.mirrorX?-1:1,orientation.mirrorY?-1:1);ctx.rotate(orientation.rotation*Math.PI/180)
+      const turned=orientation.rotation===90||orientation.rotation===270,sw=turned?dh:dw,sh=turned?dw:dh
+      ctx.drawImage(video,-sw/2,-sh/2,sw,sh);ctx.restore()
+    }else ctx.drawImage(video,dx,dy,dw,dh)
     ctx.filter='none'
   }
   drawVideoEffects(ctx,options.effects,options.secondaryVideo,time)
