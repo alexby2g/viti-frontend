@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackGain,soundtrackPosition,soundtrackWindow,soundtrackState}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackGain,soundtrackPosition,soundtrackWindow,soundtrackState,renderedClipReplacement}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -481,4 +481,20 @@ test('audio placement survives project recovery and legacy soundtrack starts fro
  const restored=restoreMontageProject(montageProject([c],{soundtrack}),[c]).settings.soundtrack
  assert.equal(restored.offset,2);assert.equal(restored.sourceStart,1);assert.equal(restored.sourceEnd,3)
  assert.deepEqual(soundtrackState({},2,10,10),{position:2,gain:.25})
+})
+
+test('integrated editor preserves per-clip audio fades and saves speed and volume directly',()=>{
+ const a={id:'a',file:{name:'a.mp4',size:200,type:'video/mp4'},duration:8,start:0,end:8,speed:1,volume:.8,fadeIn:1,fadeOut:2}
+ const edited=updateClipLook([a],'a',{title:'Hola'},{start:1,end:5},{speed:2,volume:.5})[0]
+ assert.equal(edited.speed,2);assert.equal(edited.volume,.5);assert.equal(edited.fadeIn,1);assert.equal(edited.fadeOut,2);assert.equal(clipOutputDuration(edited),2)
+ assert.equal(a.speed,1);assert.equal(a.volume,.8);assert.equal(a.start,0)
+})
+test('rendered replacements do not apply baked gain or speed twice',()=>{
+ const clip={id:'a',file:{name:'original.mp4',size:200,type:'video/mp4'},duration:8,start:1,end:5,speed:2,volume:.5,fadeIn:.5,fadeOut:1,look:cleanClipLook({title:'Original'})}
+ const asset={file:{name:'edited.mp4',size:300,type:'video/mp4'},duration:2,url:'blob:edited'}
+ const next=renderedClipReplacement(clip,asset)
+ assert.equal(next.id,'a');assert.equal(next.file,asset.file);assert.equal(next.start,0);assert.equal(next.end,2)
+ assert.equal(next.speed,1);assert.equal(next.volume,1);assert.equal(next.look,null)
+ assert.equal(next.fadeIn,.5);assert.equal(next.fadeOut,1);assert.equal(clip.speed,2)
+ assert.equal(clipOutputDuration(normalizeMontage([next])[0]),2)
 })
