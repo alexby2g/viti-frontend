@@ -141,7 +141,7 @@ export function normalizeMontage(input){
   const clips=input.map(c=>{
     if(!c||!c.file||!Number.isFinite(c.file.size)||c.file.size<=0||c.file.size>262144000||!['video/mp4','video/webm'].includes(c.file.type))throw new Error('Cada archivo debe ser MP4 o WebM y pesar hasta 250 MiB.')
     if(!Number.isFinite(c.duration)||!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end>c.duration+.02||c.end-c.start<.5)throw new Error('Recorte de clip inválido.')
-    return {file:c.file,duration:c.duration,start:c.start,end:Math.min(c.duration,c.end),...clipAudioSettings(c),...freezeSettings(c)}
+    return {file:c.file,duration:c.duration,start:c.start,end:Math.min(c.duration,c.end),...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)}
   })
   const total=clips.reduce((n,c)=>n+clipOutputDuration(c),0)
   if(total>300.001)throw new Error('El montaje no puede superar cinco minutos.')
@@ -158,7 +158,7 @@ export function resizeMontageClip(clip,key,value){
 
 export function montageProject(clips,settings={}){
   const valid=normalizeMontage(clips)
-  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c)})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true}}
+  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true}}
 }
 export function restoreMontageProject(raw,available){
   if(raw?.format!=='sensaciones-montage-v1'||!Array.isArray(raw.clips)||!raw.clips.length||raw.clips.length>12)throw new Error('Proyecto de montaje inválido.')
@@ -166,7 +166,7 @@ export function restoreMontageProject(raw,available){
     if(!c||typeof c.name!=='string'||!Number.isFinite(c.duration))throw new Error('Referencia de archivo inválida.')
     const match=available.find(a=>a.file.name===c.name&&a.file.size===c.size&&a.file.type===c.type&&Math.abs(a.duration-c.duration)<.1)
     if(!match)throw new Error('Importa primero el archivo original: '+c.name.slice(0,150))
-    return {...match,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c)}
+    return {...match,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)}
   })
   normalizeMontage(clips)
   return {clips,settings:montageProject(clips,raw.settings||{}).settings}
@@ -290,4 +290,13 @@ export function freezeSettings(c={}){
 export function makeFreezeClip(c,time,id){
  if(!c||c.kind==='freeze'||!Number.isFinite(time)||!Number.isFinite(c.duration)||c.duration<.5)return null
  return {...c,id,...freezeSettings({...c,kind:'freeze',freezeAt:time,holdSeconds:3}),...clipAudioSettings({volume:0})}
+}
+
+export function cleanClipLook(raw){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
+ return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,['normal','cinema','warm','mono','vivid'],'normal')}
+}
+export function clipCompositionOptions(base,clip){
+ const look=cleanClipLook(clip?.look)
+ return look?{...base,...look,sceneKeys:[]}:base
 }
