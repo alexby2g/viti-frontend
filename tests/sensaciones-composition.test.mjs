@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -383,4 +383,30 @@ test('clip trim and title changes remain independent and undoable',()=>{
  assert.equal(restored[0].look.titleAnimation,'fade')
  assert.equal(restored[0].start,2)
  assert.equal(restored[1].look,null)
+})
+
+test('per-clip text and image layers retain animation and independent timing',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},a={id:'a',file,duration:8,start:0,end:8},b={...a,id:'b'}
+ const image={id:'sticker1',type:'image',data:'data:image/png;base64,AAAA',start:0,end:4,enter:'fade'}
+ const textLayer={id:'title1',type:'text',text:'Hola',start:1,end:3,x:.2}
+ const look={layers:[image,textLayer],sceneKeys:[{time:0,cameraZoom:1},{time:4,cameraZoom:2}]}
+ const next=updateClipLook([a,b],'a',look)
+ assert.equal(next[0].look.layers.length,2)
+ assert.equal(next[0].look.layers[0].data,image.data)
+ assert.equal(next[0].look.layers[1].x,.2)
+ assert.equal(next[1],b)
+ const saved=montageProject(next),restored=restoreMontageProject(JSON.parse(JSON.stringify(saved)),[a]).clips
+ assert.equal(restored[0].look.layers[0].enter,'fade')
+ assert.equal(restored[0].look.sceneKeys[1].cameraZoom,2)
+ assert.equal(restored[1].look,null)
+ const opts=clipCompositionOptions({},restored[0])
+ assert.equal(opts.layers[1].text,'Hola');assert.equal(sceneAt(opts.sceneKeys,2).cameraZoom,1.5)
+})
+test('montage rejects excessive embedded images without mutating original clips',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},a={id:'a',file,duration:8,start:0,end:8}
+ const data='data:image/png;base64,'+'A'.repeat(1200000)
+ const layers=Array.from({length:8},(_,i)=>({id:'i'+i,type:'image',data,start:0,end:4}))
+ assert.ok(data.length*layers.length>montageImageBudget)
+ assert.throws(()=>updateClipLook([a],'a',{layers}))
+ assert.equal(a.look,undefined)
 })
