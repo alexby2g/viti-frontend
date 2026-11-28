@@ -1,10 +1,10 @@
 <template>
   <q-card dark class="editor pro-workspace workflow-editor">
     <header class="editor-header">
-      <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB 6.2</div><h2>Editor de video</h2></div>
+      <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB 6.6</div><h2>Editor de video</h2></div>
       <div class="head-actions"><q-btn flat dense icon="undo" aria-label="Deshacer edición" :disable="working||voiceActive||!undoReady" @click="undoEdit"/><q-btn flat dense icon="redo" aria-label="Rehacer edición" :disable="working||voiceActive||!redoStack.length" @click="redoEdit"/><q-btn v-if="voiceActive" color="negative" dense icon="stop" :label="'Mic · '+format(voiceSeconds)" no-caps @click="stopVoice"/><q-btn v-if="montageCount" flat color="deep-orange" icon="arrow_back" :label="'Volver al montaje ( '+montageCount+' )'" no-caps :disable="working" @click="openMontage"/><span v-if="duration" class="head-time">{{format(totalDuration)}} de salida</span><q-btn flat color="grey-4" icon="save" label="Proyecto" no-caps :disable="!duration||working" @click="activeTool='project'"/><q-btn unelevated color="deep-orange" icon="movie" label="Exportar" no-caps :disable="working||!supported||!duration||totalDuration<.5||totalDuration>300" @click="generate"/><q-btn flat round icon="close" aria-label="Cerrar editor" :disable="working" @click="$emit('close')"/></div>
     </header>
-    <div v-if="editingClipId||montageCount" class="workflow-strip"><q-icon name="video_library"/><span>{{editingClipId?'Editando clip · guarda recorte, textos, stickers y animaciones directamente o exporta una copia con todos los efectos':'Montaje disponible · vuelve a la secuencia en cualquier momento'}}</span><q-btn v-if="editingClipId" unelevated dense color="deep-orange" icon="check" label="Guardar ajustes del clip" no-caps :disable="working||voiceActive||!duration" @click="applyVisualSettings"/><q-btn v-if="editingClipId&&result" flat dense color="deep-orange" icon="check" label="Aplicar copia completa" no-caps :disable="working" @click="applyClipResult"/></div><nav class="tool-tabs" aria-label="Herramientas de edición"><button v-for="tool in tools" :key="tool.id" :class="{active:activeTool===tool.id}" :aria-pressed="activeTool===tool.id" @click="activeTool=tool.id"><q-icon :name="tool.icon" size="20px"/>{{tool.label}}</button><button :disabled="working" @click="openMontage"><q-icon name="video_library" size="20px"/>Montaje múltiple</button></nav>
+    <div v-if="editingClipId||montageCount" class="workflow-strip"><q-icon name="video_library"/><span>{{editingClipId?'Editando clip · guarda recorte, textos, stickers, animaciones y sonido directamente o exporta una copia con todos los efectos':'Montaje disponible · vuelve a la secuencia en cualquier momento'}}</span><q-btn v-if="editingClipId" unelevated dense color="deep-orange" icon="check" label="Guardar ajustes del clip" no-caps :disable="working||voiceActive||!duration" @click="applyVisualSettings"/><q-btn v-if="editingClipId&&result" flat dense color="deep-orange" icon="check" label="Aplicar copia completa" no-caps :disable="working" @click="applyClipResult"/></div><nav class="tool-tabs" aria-label="Herramientas de edición"><button v-for="tool in tools" :key="tool.id" :class="{active:activeTool===tool.id}" :aria-pressed="activeTool===tool.id" @click="activeTool=tool.id"><q-icon :name="tool.icon" size="20px"/>{{tool.label}}</button><button :disabled="working" @click="openMontage"><q-icon name="video_library" size="20px"/>Montaje múltiple</button></nav>
     <q-banner v-if="error" dense class="bg-negative text-white editor-error">{{error}}<template #action><q-btn flat round dense icon="close" aria-label="Cerrar aviso" @click="error=''"/></template></q-banner>
     <div class="work-grid adjustable-grid" :style="{'--inspector-width':inspectorWidth+'px'}">
       <aside ref="inspector" class="inspector">
@@ -132,7 +132,7 @@
         <div v-if="duration>0" v-show="activeTool==='audio'" class="tool-panel"><h3>Audio original</h3><section class="camera-panel"><h4>Ecualizador de 3 bandas</h4><div class="eq-presets"><q-btn v-for="p in eqPresets" :key="p.label" outline dense color="deep-orange" :label="p.label" no-caps :disable="working||silent" @click="equalizer=cleanEqualizer(p.value)"/></div><div class="eq-grid"><div v-for="band in eqBands" :key="band.key" class="eq-band"><strong>{{equalizer[band.key]}} dB</strong><q-slider vertical reverse dark v-model="equalizer[band.key]" :min="-12" :max="12" :step="1" color="deep-orange" :disable="working||silent"/><span>{{band.label}}</span><small>{{band.frequency}} Hz</small></div></div><p class="note">Se aplica al audio original al exportar. La pista adicional permanece independiente. Pulsa reproducir para escuchar los ajustes en directo. La música adicional se mezcla al exportar.</p></section><q-toggle dark v-model="silent" label="Silenciar audio original" :disable="working"/>        <div v-if="!silent" class="volume"><span>Volumen de salida: {{Math.round(volume*100)}}%</span><q-slider dark v-model="volume" :min="0" :max="1" :step=".05" color="deep-orange" :disable="working"/></div>
         <section class="lab-panel">
           <h3>Música de fondo</h3>
-          <q-file dark outlined v-model="musicFile" label="Música o narración (hasta 20 MiB)" accept=".mp3,.wav,.m4a,.ogg,.webm,.aac" :max-file-size="20971520" clearable :disable="working" @rejected="error='Archivo de audio no admitido o demasiado grande.'"/>
+          <q-file dark outlined v-model="musicFile" label="Música o narración (hasta 20 MiB)" accept=".mp3,.wav,.m4a,.ogg,.webm,.aac" :max-file-size="20971520" clearable :disable="working||voiceActive" @rejected="error='Archivo de audio no admitido o demasiado grande.'"/>
           <div v-if="musicFile" class="volume"><span>Volumen de música: {{Math.round(musicVolume*100)}}%</span><q-slider dark v-model="musicVolume" :min="0" :max="1" :step=".05" color="deep-orange" :disable="working"/></div>
           <p class="note">Usa música propia o con licencia. Puedes activar o desactivar la repetición. El control Silenciar audio original silencia el sonido original, no la música.</p>
         </section>
@@ -203,11 +203,11 @@ function editMontage(file){if(!file||working.value)return;if(source.value&&!wind
 async function editSelectedClip(clip){
   if(!clip?.file||working.value)return
   if(editingClipId.value===clip.id&&source.value===clip.file&&duration.value){montageOpen.value=false;activeTool.value='color';return}
-  if(source.value&&!window.confirm('¿Editar este clip? Se cargarán su recorte, capas, cámara animada y correcciones visuales guardadas. Los ajustes de audio y composición avanzada no forman parte de este guardado. Tu montaje y originales no se modificarán.'))return
+  if(source.value&&!window.confirm('¿Editar este clip? Se cargarán su recorte, capas, cámara animada, velocidad, volumen y correcciones visuales guardadas. Se restablecerán las herramientas avanzadas que no se guardan por clip (SRT, música, logotipo, ecualizador y composición). Tu montaje y originales no se modificarán.'))return
   montageOpen.value=false;working.value=true;stage.value='Preparando capas del clip';progress.value=0
   const restored=new Map();let adopted=false
   try{const look=cleanClipLook(clip.look||{});for(const layer of look.layers)if(layer.type==='image')restored.set(layer.id,await decodeLayer(layer.data));if(disposed)return
-    selectLocal(clip.file);editingClipId.value=clip.id;pendingClipRange={start:clip.start,end:clip.end};restoreClipLook(look);speed.value=clip.speed||1
+    selectLocal(clip.file);editingClipId.value=clip.id;pendingClipRange={start:clip.start,end:clip.end};restoreClipLook(look);speed.value=clip.speed||1;volume.value=clip.volume??1;silent.value=false;captions.value='';musicFile.value=null;musicVolume.value=.25;musicLoop.value=true;logoFile.value=null;logoOpacity.value=.8;equalizer.value=cleanEqualizer();releaseSecondary();secondaryName.value='';effects.value=cleanEffects();transition.value='cut'
     clearLayers();for(const [id,bitmap] of restored)layerImages.set(id,bitmap);layers.value=look.layers;adopted=true
     if(duration.value>0&&source.value===clip.file){applyPendingRange();activeTool.value='color'}
   }catch(e){if(!disposed){error.value=e.message||'No se pudieron abrir las capas del clip.';montageOpen.value=false}}finally{if(!adopted)for(const bitmap of restored.values())bitmap.close();working.value=false}
@@ -219,9 +219,9 @@ function restoreClipLook(raw){
 }
 function applyVisualSettings(){
  if(!editingClipId.value||working.value||voiceActive.value||!duration.value)return
- if(!window.confirm('¿Guardar el recorte, títulos, capas, stickers, cámara animada y corrección visual? Los fragmentos adicionales, SRT, cambios de velocidad o audio y composición avanzada requieren Exportar y aplicar.'))return
+ if(!window.confirm('¿Guardar el recorte, títulos, capas, stickers, cámara animada, velocidad, volumen y corrección visual? Los fragmentos adicionales, SRT, ecualizador, música y composición avanzada requieren Exportar y aplicar.'))return
  const look=cleanClipLook({...baseScene(),orientation:orientation.value,fit:fit.value,filter:filter.value,title:overlayTitle.value,subtitle:subtitle.value,titleAnimation:titleAnimation.value,titleX:titleX.value,titleY:titleY.value,titleSize:titleSize.value,captionX:captionX.value,captionY:captionY.value,captionSize:captionSize.value,layers:layers.value,sceneKeys:sceneKeys.value})
- try{if(!montageRef.value?.applyClipLook(editingClipId.value,look,{start:start.value,end:end.value}))throw new Error('El clip ya no está disponible.')}catch(e){error.value=e.message;return}
+ try{if(!montageRef.value?.applyClipLook(editingClipId.value,look,{start:start.value,end:end.value},{speed:speed.value,volume:silent.value?0:volume.value}))throw new Error('El clip ya no está disponible.')}catch(e){error.value=e.message;return}
  stopSelection();secondaryNode?.pause();editingClipId.value=null;montageOpen.value=true
 }
 function applyPendingRange(){if(!pendingClipRange||!duration.value)return;const range=pendingClipRange;pendingClipRange=null;start.value=Math.max(0,Math.min(duration.value-.5,range.start));end.value=Math.min(duration.value,Math.max(start.value+.5,range.end));nextTick(()=>seekSource(start.value))}
@@ -485,7 +485,7 @@ function saveProject(){
   }catch(e){error.value=e.message||'No se pudo guardar el proyecto.'}
 }
 async function openProject(file){
-  if(!file||working.value)return
+  if(!file||working.value||voiceActive.value)return
   working.value=true;stage.value='Abriendo proyecto';progress.value=0
   const restored=new Map();let adopted=false
   try{
