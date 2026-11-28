@@ -1,6 +1,6 @@
 // Browser-local editing. The original is never modified.
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime} from './sensacionesComposition'
-import {speedValues,normalizeMontage} from './sensacionesProject'
+import {speedValues,normalizeMontage,transitionAt} from './sensacionesProject'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
@@ -69,7 +69,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(logoFile){logo=await createImageBitmap(logoFile);if(!logo.width||!logo.height||logo.width*logo.height>16000000)throw new Error('Logotipo demasiado grande.')}
     if(music)await waitEvent(music,'loadeddata',()=>{music.src=musicUrl},signal)
     ;[canvas.width,canvas.height]=outputSize(video.videoWidth,video.videoHeight,maxHeight,options.format)
-    const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,video,options,logo,options.transition==='fade'?1:0,0,outputDuration)
+    const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,video,options,logo,transitionAt(options.transition,0,(clips[0].end-clips[0].start)/speed),0,outputDuration)
     const visual=canvas.captureStream(30)
     if(stream)visual.getAudioTracks().forEach(t=>t.stop())
     const combined=new MediaStream([...visual.getVideoTracks(),...(stream?.getAudioTracks()||[])])
@@ -96,7 +96,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         onProgress(1);resolve(new File(chunks,'sensaciones-edicion.'+(type==='video/mp4'?'mp4':'webm'),{type}))
       }
       const draw=()=>{if(finished)return
-        if(!seeking){const clip=clips[index],length=clip.end-clip.start,edge=Math.min(.5,length/3),fade=options.transition==='fade'?1-Math.max(0,Math.min(1,(video.currentTime-clip.start)/edge,(clip.end-video.currentTime)/edge)):0
+        if(!seeking){const clip=clips[index],length=clip.end-clip.start,fade=transitionAt(options.transition,(video.currentTime-clip.start)/speed,length/speed)
           const time=(elapsed+Math.max(0,video.currentTime-clip.start))/speed
           try{syncSecondary(secondary,options.effects?.pip,time,true,()=>stop(new Error('No se pudo reproducir el segundo video.')));drawComposition(ctx,video,options,logo,fade,time,outputDuration)}catch(e){stop(e);return}}
         raf=requestAnimationFrame(draw)
@@ -111,7 +111,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
           const target=secondaryTime(secondary,options.effects?.pip,elapsed/speed)
           if(target!==null&&Math.abs(secondary.currentTime-target)>.025)await waitEvent(secondary,'seeked',()=>{secondary.currentTime=target},signal)
           lastTime=video.currentTime;lastAdvance=performance.now()
-          drawComposition(ctx,video,options,logo,options.transition==='fade'?1:0,elapsed/speed,outputDuration)
+          drawComposition(ctx,video,options,logo,transitionAt(options.transition,0,(clips[index].end-clips[index].start)/speed),elapsed/speed,outputDuration)
           await waitEvent(recorder,'resume',()=>recorder.resume(),signal)
           if(finished)return
           await video.play();if(music&&!music.ended)await music.play()
