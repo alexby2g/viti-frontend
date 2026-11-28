@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackGain,soundtrackPosition,soundtrackWindow,soundtrackState,renderedClipReplacement}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -189,4 +189,312 @@ test('montage project restores multiple source ranges, duplicate clips and outpu
   assert.equal(restored.settings.silent,true)
   assert.throws(()=>restoreMontageProject(raw,[a]))
   assert.throws(()=>restoreMontageProject({...raw,clips:[{...raw.clips[0],end:99}]},[a,b]))
+})
+
+const audioSource=await readFile(new URL('../src/services/sensacionesAudio.js',import.meta.url),'utf8')
+const {peakEnvelope,sequenceWaveform,additionalWaveform}=await import('data:text/javascript;base64,'+Buffer.from(audioSource).toString('base64'))
+test('audio peaks reflect channel amplitudes rather than invented waveform',()=>{
+  assert.deepEqual(peakEnvelope([new Float32Array([0,.25,-.5,1]),new Float32Array([0,.5,0,.25])],2),[.5,1])
+  assert.deepEqual(peakEnvelope([],2),[])
+})
+test('timeline waveform follows selected and reordered source ranges',()=>{
+  const wave={duration:4,peaks:[.1,.2,.3,.4]}
+  assert.deepEqual(sequenceWaveform(wave,[{start:2,end:4},{start:0,end:2}],4),[.3,.4,.1,.2])
+})
+test('narration stays silent after ending while optional music repeats',()=>{
+  const wave={duration:2,peaks:[.25,.75]}
+  assert.deepEqual(additionalWaveform(wave,4,false,4),[.25,.75,0,0])
+  assert.deepEqual(additionalWaveform(wave,4,true,4),[.25,.75,.25,.75])
+})
+
+test('animated camera and color interpolate and preserve neutral projects',()=>{
+ const keys=cleanSceneKeys([{time:4,cameraZoom:2,cameraX:1,hue:80},{time:0,cameraZoom:1,cameraX:-1,hue:0}])
+ assert.equal(sceneAt(keys,2).cameraZoom,1.5)
+ assert.equal(sceneAt(keys,2).cameraX,0)
+ assert.equal(sceneAt(keys,2).hue,40)
+ assert.equal(sceneAt(keys,1).cameraZoom,1.15625)
+ assert.equal(sceneAt([],3,{cameraZoom:1.7}).cameraZoom,1.7)
+ assert.equal(sceneAt(keys,9).cameraZoom,2)
+ assert.throws(()=>cleanSceneKeys([{time:1},{time:1}]))
+ assert.throws(()=>cleanSceneKeys([{time:301}]))
+})
+test('intro templates add editable timed layers and keep colors bounded',()=>{
+ let id=0
+ const layers=introLayers('brand',2,()=>String(++id))
+ assert.equal(layers.length,2)
+ assert.equal(layers[0].text,'SENSACIONES')
+ assert.equal(layers[0].end,2)
+ assert.equal(layers[1].enter,'fade')
+ assert.equal(introLayers('unknown',4,()=>String(++id)).length,0)
+ assert.equal(lookPresets.length,6)
+ assert.equal(introLayers('social',30,()=>String(++id))[0].end,5)
+})
+test('old project without scene keyframes loads normally',()=>{
+ const raw={format:'sensaciones-video-lab-v1',source:{name:'a.mp4',size:10,duration:8},settings:{selection:{start:0,end:4},clips:[]}}
+ assert.deepEqual(projectSettings(raw).sceneKeys,[])
+ raw.settings.sceneKeys=[{time:0,cameraZoom:2},{time:4,cameraZoom:5}]
+ assert.equal(projectSettings(raw).sceneKeys[1].cameraZoom,3)
+})
+
+test('transition envelope is bounded in output time',()=>{
+ assert.equal(transitionAt('cut',0,4),0)
+ assert.equal(transitionAt('flash',0,4),1)
+ assert.equal(transitionAt('flash',.25,4),.5)
+ assert.equal(transitionAt('shutter',2,4),0)
+ assert.equal(transitionAt('shutter',4,4),1)
+ assert.equal(transitionAt('invalid',0,4),0)
+ assert.equal(transitionAt('fade',.1,.3),0)
+})
+test('white flash and horizontal shutter draw distinct transition frames',()=>{
+ const calls=[],ctx={canvas:{width:800,height:400},save(){},restore(){},fillRect(...r){calls.push([this.fillStyle,...r])},drawImage(){}}
+ drawComposition(ctx,{videoWidth:800,videoHeight:400},{transition:'flash'},null,.5)
+ assert.deepEqual(calls.at(-1),['rgba(255,255,255,0.5)',0,0,800,400])
+ drawComposition(ctx,{videoWidth:800,videoHeight:400},{transition:'shutter'},null,.5)
+ assert.deepEqual(calls.slice(-2),[['#000',0,0,800,100],['#000',0,300,800,100]])
+})
+test('bounded undo history and timeline zoom',()=>{
+ let history=[]
+ for(let i=0;i<30;i++)history=editorHistoryPush(history,String(i))
+ assert.equal(history.length,20);assert.equal(history[0],'10')
+ assert.equal(editorHistoryPush(history,'29'),history)
+ assert.equal(timelineScale(9),4);assert.equal(timelineScale(0),1)
+})
+test('new transition settings round trip through montage and editor projects',()=>{
+ const file={name:'a.mp4',type:'video/mp4',size:1024}
+ const clip={file,duration:4,start:0,end:4}
+ const project=montageProject([clip],{transition:'shutter'})
+ assert.equal(restoreMontageProject(project,[clip]).settings.transition,'shutter')
+ const raw={format:'sensaciones-video-lab-v1',source:{name:file.name,size:file.size,duration:4},settings:{selection:{start:0,end:4},clips:[],transition:'flash'}}
+ assert.equal(projectSettings(raw).transition,'flash')
+})
+
+test('individual clip speed determines output duration and timeline seeking',()=>{
+ const clips=[{start:2,end:6,speed:2},{start:10,end:14,speed:.5}]
+ assert.equal(clipOutputDuration(clips[0]),2)
+ assert.equal(clipOutputDuration(clips[1]),8)
+ assert.deepEqual(montagePosition(clips,1),{index:0,sourceTime:4})
+ assert.deepEqual(montagePosition(clips,2),{index:1,sourceTime:10})
+ assert.deepEqual(montagePosition(clips,6),{index:1,sourceTime:12})
+ assert.deepEqual(montagePosition(clips,99),{index:1,sourceTime:14})
+ assert.equal(montagePosition([],0),null)
+})
+test('per-clip audio fades use output seconds and remain bounded',()=>{
+ const c={start:0,end:8,speed:2,volume:.8,fadeIn:1,fadeOut:1}
+ assert.equal(clipGain(c,0),0)
+ assert.equal(clipGain(c,1),.4)
+ assert.equal(clipGain(c,4),.8)
+ assert.equal(clipGain(c,7),.4)
+ assert.equal(clipGain(c,8),0)
+ assert.deepEqual(clipAudioSettings({speed:5,volume:9,fadeIn:-1,fadeOut:10}),{speed:1,volume:1,fadeIn:0,fadeOut:3})
+ assert.equal(clipGain({start:0,end:4},2),1)
+})
+test('montage speed and sound round trip and old projects keep neutral values',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},clip={file,duration:8,start:0,end:8,speed:2,volume:.4,fadeIn:.5,fadeOut:1}
+ const saved=montageProject([clip])
+ const restored=restoreMontageProject(saved,[{file,duration:8,start:0,end:8}]).clips[0]
+ assert.deepEqual(clipAudioSettings(restored),{speed:2,volume:.4,fadeIn:.5,fadeOut:1})
+ const old={...saved,clips:[{name:file.name,size:file.size,type:file.type,duration:8,start:0,end:8}]}
+ assert.deepEqual(clipAudioSettings(restoreMontageProject(old,[clip]).clips[0]),{speed:1,volume:1,fadeIn:0,fadeOut:0})
+ assert.throws(()=>normalizeMontage([{...clip,duration:200,end:200,speed:.5}]))
+ assert.equal(clipOutputDuration(normalizeMontage([{...clip,duration:400,end:400,speed:2}])[0]),200)
+})
+
+test('orientation swaps dimensions at quarter turns and validates old project defaults',()=>{
+ assert.deepEqual(orientationDimensions(1920,1080,{rotation:90}),[1080,1920])
+ assert.deepEqual(orientationDimensions(1920,1080,{rotation:270}),[1080,1920])
+ assert.deepEqual(orientationDimensions(1920,1080,{rotation:180}),[1920,1080])
+ assert.deepEqual(cleanOrientation({rotation:45,mirrorX:true,mirrorY:'true'}),{rotation:0,mirrorX:true,mirrorY:false})
+ const raw={format:'sensaciones-video-lab-v1',source:{name:'a.mp4',size:100,duration:4},settings:{selection:{start:0,end:4},clips:[]}}
+ assert.deepEqual(projectSettings(raw).orientation,{rotation:0,mirrorX:false,mirrorY:false})
+ assert.deepEqual(projectSettings(raw).equalizer,{bass:0,mid:0,treble:0})
+})
+test('rotated video is centered and mirrored in output coordinates without changing text layers',()=>{
+ const ops=[],ctx={canvas:{width:400,height:800},save(){ops.push(['save'])},restore(){ops.push(['restore'])},fillRect(){},translate(...a){ops.push(['translate',...a])},scale(...a){ops.push(['scale',...a])},rotate(...a){ops.push(['rotate',...a])},drawImage(v,...a){ops.push(['draw',...a])}}
+ drawComposition(ctx,{videoWidth:800,videoHeight:400},{orientation:{rotation:90,mirrorX:true}})
+ assert.deepEqual(ops.find(x=>x[0]==='translate'),['translate',200,400])
+ assert.deepEqual(ops.find(x=>x[0]==='scale'),['scale',-1,1])
+ assert.deepEqual(ops.find(x=>x[0]==='rotate'),['rotate',Math.PI/2])
+ assert.deepEqual(ops.find(x=>x[0]==='draw'),['draw',-400,-200,800,400])
+})
+test('equalizer validates three bands, limits gain and restores project settings',()=>{
+ assert.deepEqual(cleanEqualizer({bass:20,mid:-20,treble:'5'}),{bass:12,mid:-12,treble:0})
+ assert.deepEqual(eqBands.map(b=>b.frequency),[120,1000,6000])
+ const raw={format:'sensaciones-video-lab-v1',source:{name:'a.mp4',size:100,duration:4},settings:{selection:{start:0,end:4},clips:[],orientation:{rotation:270,mirrorY:true},equalizer:{bass:5,mid:-2,treble:3}}}
+ const saved=projectSettings(JSON.parse(JSON.stringify(raw)))
+ assert.deepEqual(saved.orientation,{rotation:270,mirrorX:false,mirrorY:true})
+ assert.deepEqual(saved.equalizer,{bass:5,mid:-2,treble:3})
+})
+
+test('freeze is an independent silent clip with a bounded duration and fixed source time',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},video={id:'a',file,duration:12,start:2,end:8,speed:2,volume:1}
+ const fixed=makeFreezeClip(video,5,'b')
+ assert.equal(fixed.kind,'freeze');assert.equal(fixed.freezeAt,5);assert.equal(fixed.id,'b')
+ assert.equal(clipOutputDuration(fixed),3);assert.equal(clipGain(fixed,5),0)
+ assert.equal(video.kind,undefined)
+ assert.deepEqual(montagePosition([video,fixed,video],4.5),{index:1,sourceTime:5,holdTime:1.5})
+ assert.deepEqual(montagePosition([video,fixed,video],6),{index:2,sourceTime:2})
+ assert.equal(resizeMontageClip(fixed,'end',10),fixed)
+ assert.equal(makeFreezeClip(fixed,5,'c'),null)
+})
+test('frozen frames round trip through portable projects with legacy neutral defaults',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},video={file,duration:8,start:0,end:8}
+ const fixed=makeFreezeClip(video,3.25,'b')
+ const project=montageProject([video,{...fixed,holdSeconds:7}])
+ const restored=restoreMontageProject(JSON.parse(JSON.stringify(project)),[video]).clips
+ assert.equal(restored[0].kind,'video')
+ assert.equal(restored[1].freezeAt,3.25);assert.equal(restored[1].holdSeconds,7)
+ assert.equal(clipGain(restored[1],3.25),0)
+ assert.deepEqual(freezeSettings({kind:'freeze',duration:8,freezeAt:50,holdSeconds:99}),{kind:'freeze',freezeAt:7.96,holdSeconds:10})
+ assert.throws(()=>normalizeMontage([{...video,duration:300,end:300},fixed]))
+})
+
+test('non-destructive clip looks persist independently and preserve shared output settings',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},base={file,duration:8,start:0,end:8}
+ const look=cleanClipLook({brightness:1.2,cameraZoom:2,filter:'warm',orientation:{rotation:90,mirrorX:true}})
+ const saved=montageProject([{...base,look},{...base,look:null}])
+ const restored=restoreMontageProject(JSON.parse(JSON.stringify(saved)),[base]).clips
+ assert.deepEqual(restored[0].look,look);assert.equal(restored[1].look,null)
+ const shared={format:'wide',transition:'fade',fit:'contain'}
+ assert.equal(clipCompositionOptions(shared,restored[0]).format,'wide')
+ assert.equal(clipCompositionOptions(shared,restored[0]).orientation.rotation,90)
+ assert.equal(clipCompositionOptions(shared,restored[0]).brightness,1.2)
+ assert.equal(clipCompositionOptions(shared,restored[1]),shared)
+ assert.equal(clipCompositionOptions(shared,restored[0]).transition,'fade')
+ assert.equal(cleanClipLook({cameraZoom:99}).cameraZoom,3)
+ assert.equal(cleanClipLook(null),null)
+})
+test('frozen frames inherit non-destructive visual corrections',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},clip={file,duration:8,start:0,end:8,look:cleanClipLook({filter:'mono'})}
+ const frozen=makeFreezeClip(clip,2,'fixed')
+ assert.equal(normalizeMontage([frozen])[0].look.filter,'mono')
+ assert.equal(clipOutputDuration(frozen),3)
+})
+
+test('clip trim and title changes remain independent and undoable',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},a={id:'a',file,duration:10,start:0,end:10},b={...a,id:'b'}
+ const next=updateClipLook([a,b],'a',{title:'Sensaciones',subtitle:'Presentación',titleAnimation:'fade',titleX:.3},{start:2,end:6})
+ assert.equal(a.start,0);assert.equal(next[0].start,2);assert.equal(next[0].end,6);assert.equal(next[1],b)
+ assert.equal(next[0].look.title,'Sensaciones')
+ assert.equal(next[0].look.titleX,.3)
+ assert.throws(()=>updateClipLook([a,b],'a',null,{start:9,end:11}))
+ assert.throws(()=>updateClipLook([a,b],'missing',null))
+ const saved=montageProject(next),restored=restoreMontageProject(saved,[a]).clips
+ assert.equal(restored[0].look.subtitle,'Presentación')
+ assert.equal(restored[0].look.titleAnimation,'fade')
+ assert.equal(restored[0].start,2)
+ assert.equal(restored[1].look,null)
+})
+
+test('per-clip text and image layers retain animation and independent timing',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},a={id:'a',file,duration:8,start:0,end:8},b={...a,id:'b'}
+ const image={id:'sticker1',type:'image',data:'data:image/png;base64,AAAA',start:0,end:4,enter:'fade'}
+ const textLayer={id:'title1',type:'text',text:'Hola',start:1,end:3,x:.2}
+ const look={layers:[image,textLayer],sceneKeys:[{time:0,cameraZoom:1},{time:4,cameraZoom:2}]}
+ const next=updateClipLook([a,b],'a',look)
+ assert.equal(next[0].look.layers.length,2)
+ assert.equal(next[0].look.layers[0].data,image.data)
+ assert.equal(next[0].look.layers[1].x,.2)
+ assert.equal(next[1],b)
+ const saved=montageProject(next),restored=restoreMontageProject(JSON.parse(JSON.stringify(saved)),[a]).clips
+ assert.equal(restored[0].look.layers[0].enter,'fade')
+ assert.equal(restored[0].look.sceneKeys[1].cameraZoom,2)
+ assert.equal(restored[1].look,null)
+ const opts=clipCompositionOptions({},restored[0])
+ assert.equal(opts.layers[1].text,'Hola');assert.equal(sceneAt(opts.sceneKeys,2).cameraZoom,1.5)
+})
+test('montage rejects excessive embedded images without mutating original clips',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},a={id:'a',file,duration:8,start:0,end:8}
+ const data='data:image/png;base64,'+'A'.repeat(1200000)
+ const layers=Array.from({length:8},(_,i)=>({id:'i'+i,type:'image',data,start:0,end:4}))
+ assert.ok(data.length*layers.length>montageImageBudget)
+ assert.throws(()=>updateClipLook([a],'a',{layers}))
+ assert.equal(a.look,undefined)
+})
+
+test('duplicate retains source reference but isolates visual settings and respects sequence limits',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},a={id:'a',file,duration:10,start:1,end:5,look:cleanClipLook({title:'Original',layers:[{id:'t',type:'text',text:'Hola',start:0,end:2}]})}
+ const next=duplicateMontageClip([a],'a','b')
+ assert.equal(next.length,2);assert.equal(next[0],a);assert.equal(next[1].file,file);assert.equal(next[1].id,'b')
+ next[1].look.layers[0].text='Cambio';assert.equal(a.look.layers[0].text,'Hola')
+ assert.throws(()=>duplicateMontageClip([a],'a','a'))
+ assert.throws(()=>duplicateMontageClip(Array.from({length:12},(_,i)=>({...a,id:String(i)})),'0','new'))
+})
+test('paste visual and audio settings independently without changing the target source or range',()=>{
+ const a={id:'a',file:{name:'a.mp4',size:100,type:'video/mp4'},duration:8,start:0,end:4,speed:2,volume:.4,fadeIn:1,look:cleanClipLook({title:'Look',cameraZoom:2})}
+ const b={id:'b',file:{name:'b.mp4',size:200,type:'video/mp4'},duration:10,start:2,end:6,speed:1,volume:.8}
+ const copied=copyClipSettings(a),visual=pasteClipSettings([a,b],'b',copied,'visual')[1]
+ assert.equal(visual.file,b.file);assert.equal(visual.start,2);assert.equal(visual.end,6);assert.equal(visual.speed,1);assert.equal(visual.volume,.8);assert.equal(visual.look.title,'Look')
+ const audio=pasteClipSettings([a,b],'b',copied,'audio')[1]
+ assert.equal(audio.look,undefined);assert.equal(audio.speed,2);assert.equal(audio.volume,.4);assert.equal(audio.fadeIn,1)
+ assert.equal(pasteClipSettings([a,b],'b',copied,'all')[1].look.cameraZoom,2)
+ assert.equal(b.look,undefined)
+ assert.throws(()=>pasteClipSettings([a,{...b,kind:'freeze',freezeAt:3,holdSeconds:2}],'b',copied,'all'))
+})
+
+test('soundtrack settings persist without embedding audio and old projects keep defaults',()=>{
+ const file={name:'clip.mp4',size:200,type:'video/mp4'},c={file,duration:8,start:0,end:8}
+ const settings={attachment:{name:'music.mp3',size:1024,data:'ignored'},volume:.6,loop:false,fadeIn:1,fadeOut:2}
+ const project=montageProject([c],{soundtrack:settings})
+ const restored=restoreMontageProject(JSON.parse(JSON.stringify(project)),[c])
+ assert.deepEqual(restored.settings.soundtrack,{attachment:{name:'music.mp3',size:1024},volume:.6,loop:false,fadeIn:1,fadeOut:2,offset:0,sourceStart:0,sourceEnd:null})
+ assert.deepEqual(montageProject([c]).settings.soundtrack,cleanSoundtrack())
+ assert.equal(cleanSoundtrack({attachment:{name:'bad.mp3',size:999999999}}).attachment,null)
+})
+test('soundtrack gain follows montage time with overlapping fades',()=>{
+ const a={volume:.8,fadeIn:2,fadeOut:2}
+ assert.equal(soundtrackGain(a,0,10),0)
+ assert.equal(soundtrackGain(a,1,10),.4)
+ assert.equal(soundtrackGain(a,5,10),.8)
+ assert.equal(soundtrackGain(a,9,10),.4)
+ assert.equal(soundtrackGain(a,10,10),0)
+ assert.equal(soundtrackGain(a,1,2),.4)
+ assert.equal(soundtrackGain(a,-1,10),0)
+})
+test('soundtrack looping and one-shot playback map to the correct audio time',()=>{
+ assert.equal(soundtrackPosition(7,4,true),3)
+ assert.equal(soundtrackPosition(4,4,true),0)
+ assert.equal(soundtrackPosition(3,4,false),3)
+ assert.equal(soundtrackPosition(4,4,false),null)
+ assert.equal(soundtrackPosition(7,0,true),null)
+})
+
+test('positioned soundtrack stays silent before its offset and after its trimmed range',()=>{
+ const s={offset:3,sourceStart:5,sourceEnd:9,loop:false,volume:.8,fadeIn:1,fadeOut:1}
+ assert.deepEqual(soundtrackWindow(s,20,12),{start:5,end:9,offset:3,length:4,outputLength:4})
+ assert.deepEqual(soundtrackState(s,2,20,12),{position:null,gain:0})
+ assert.deepEqual(soundtrackState(s,3.5,20,12),{position:5.5,gain:.4})
+ assert.deepEqual(soundtrackState(s,5,20,12),{position:7,gain:.8})
+ assert.deepEqual(soundtrackState(s,6.5,20,12),{position:8.5,gain:.4})
+ assert.deepEqual(soundtrackState(s,7,20,12),{position:null,gain:0})
+})
+test('trimmed loop restarts within source interval, clipped to final montage',()=>{
+ const s={offset:2,sourceStart:3,sourceEnd:5,loop:true,volume:1}
+ assert.deepEqual(soundtrackState(s,4.5,8,9),{position:3.5,gain:1})
+ assert.equal(soundtrackWindow(s,8,9).outputLength,7)
+ assert.deepEqual(soundtrackState(s,9,8,9),{position:null,gain:0})
+ assert.equal(soundtrackWindow({...s,sourceEnd:2},8,9),null)
+ assert.equal(soundtrackWindow({...s,offset:9},8,9),null)
+})
+test('audio placement survives project recovery and legacy soundtrack starts from zero',()=>{
+ const c={file:{name:'a.mp4',size:100,type:'video/mp4'},duration:10,start:0,end:10}
+ const soundtrack={attachment:{name:'voice.wav',size:1024},offset:2,sourceStart:1,sourceEnd:3,loop:false}
+ const restored=restoreMontageProject(montageProject([c],{soundtrack}),[c]).settings.soundtrack
+ assert.equal(restored.offset,2);assert.equal(restored.sourceStart,1);assert.equal(restored.sourceEnd,3)
+ assert.deepEqual(soundtrackState({},2,10,10),{position:2,gain:.25})
+})
+
+test('integrated editor preserves per-clip audio fades and saves speed and volume directly',()=>{
+ const a={id:'a',file:{name:'a.mp4',size:200,type:'video/mp4'},duration:8,start:0,end:8,speed:1,volume:.8,fadeIn:1,fadeOut:2}
+ const edited=updateClipLook([a],'a',{title:'Hola'},{start:1,end:5},{speed:2,volume:.5})[0]
+ assert.equal(edited.speed,2);assert.equal(edited.volume,.5);assert.equal(edited.fadeIn,1);assert.equal(edited.fadeOut,2);assert.equal(clipOutputDuration(edited),2)
+ assert.equal(a.speed,1);assert.equal(a.volume,.8);assert.equal(a.start,0)
+})
+test('rendered replacements do not apply baked gain or speed twice',()=>{
+ const clip={id:'a',file:{name:'original.mp4',size:200,type:'video/mp4'},duration:8,start:1,end:5,speed:2,volume:.5,fadeIn:.5,fadeOut:1,look:cleanClipLook({title:'Original'})}
+ const asset={file:{name:'edited.mp4',size:300,type:'video/mp4'},duration:2,url:'blob:edited'}
+ const next=renderedClipReplacement(clip,asset)
+ assert.equal(next.id,'a');assert.equal(next.file,asset.file);assert.equal(next.start,0);assert.equal(next.end,2)
+ assert.equal(next.speed,1);assert.equal(next.volume,1);assert.equal(next.look,null)
+ assert.equal(next.fadeIn,.5);assert.equal(next.fadeOut,1);assert.equal(clip.speed,2)
+ assert.equal(clipOutputDuration(normalizeMontage([next])[0]),2)
 })

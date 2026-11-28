@@ -12,12 +12,12 @@ if [[ -z "$CHROME_BIN" ]]; then
   exit 1
 fi
 
-python3 -m http.server "$PORT" --directory dist/spa >"$HTTP_LOG" 2>&1 &
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory dist/spa >"$HTTP_LOG" 2>&1 &
 SERVER_PID=$!
 trap 'kill "$SERVER_PID" >/dev/null 2>&1 || true' EXIT
 
 for _ in $(seq 1 30); do
-  if curl --fail --silent --show-error "$BASE_URL/" >/dev/null; then
+  if curl --fail --silent "$BASE_URL/" >/dev/null; then
     break
   fi
   sleep 0.5
@@ -33,19 +33,23 @@ curl --fail --silent --show-error "$BASE_URL/" >/dev/null
   --virtual-time-budget=7000 \
   --dump-dom "$BASE_URL/" >"$DOM_FILE"
 
-# Verificar textos visibles del formulario actual. El código de seguridad solo
-# aparece después de comprobar las credenciales y no debe exigirse al cargar.
-grep -Fq "Acceso a la plataforma" "$DOM_FILE"
-grep -Fq "Bienvenido a VITI" "$DOM_FILE"
-grep -Fq "Continuar con Google" "$DOM_FILE"
-grep -Fq "Celular o usuario" "$DOM_FILE"
-grep -Fq "Entrar a VITI" "$DOM_FILE"
-grep -Fq "Crear cuenta gratis" "$DOM_FILE"
-grep -Fq "Plataforma de sistemas y proyectos" "$DOM_FILE"
-
+# La ruta raíz es el portafolio público de Sensaciones desde la integración.
+# Se comprueba contenido real renderizado, sin iniciar sesión ni enviar datos.
+for text in "ARTE · CREATIVIDAD · PRODUCCIÓN" "Explorar videos" "Galería fotográfica" "Proyectos y álbumes" "Servicios profesionales" "Comunidad creativa"; do
+  if ! grep -Fq "$text" "$DOM_FILE"; then
+    echo "::error title=Browser Smoke::Falta contenido de portada: $text" >&2
+    python3 - "$DOM_FILE" <<'PY'
+import re,sys,html
+s=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+s=re.sub(r'<(script|style)\b[^>]*>.*?</\1>', ' ', s, flags=re.I|re.S)
+print(html.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', s)))[:1000])
+PY
+    tail -n 30 "$HTTP_LOG" >&2 || true
+    exit 1
+  fi
+done
 if grep -Fq '<div id="q-app"></div>' "$DOM_FILE"; then
   echo "La aplicación no llegó a renderizar contenido dentro de #q-app."
   exit 1
 fi
-
-echo "Smoke E2E OK: VITI compiló, abrió en Chrome headless y renderizó la pantalla de acceso actual."
+echo "Smoke E2E OK: Sensaciones compiló y renderizó su portada pública en Chrome."

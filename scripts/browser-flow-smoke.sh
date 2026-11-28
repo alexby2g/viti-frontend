@@ -78,19 +78,24 @@ check_page(){
   if grep -Fq '<div id="q-app"></div>' "$file"; then fail_smoke "Vue no renderizó $name | $(page_summary "$file") | consola=$(console_summary "$console")"; fi
 }
 
-check_page viti-landing "$BASE/viti" \
-  "VITI · SOLUCIONES DIGITALES" \
-  "Cómo funciona" \
-  "Solicitar evaluación" \
-  "Ver precios" \
-  "Iniciar sesión"
+check_page sensaciones-landing "$BASE/viti" \
+  "ARTE · CREATIVIDAD · PRODUCCIÓN" \
+  "Explorar videos" \
+  "Proyectos y álbumes" \
+  "Servicios profesionales"
 
 check_page public-request "$BASE/solicitud" \
-  "Cuéntanos lo esencial." \
-  "VITI organiza el resto." \
-  "PASO 1 DE 3" \
-  "¿Qué necesitas resolver?" \
-  "Negocio, institución o proyecto"
+  "Crea tu cuenta en pocos pasos." \
+  "Celular *" \
+  "Mi celular también tiene WhatsApp" \
+  "Mi negocio atiende desde otro WhatsApp"
+
+check_page login "$BASE/login" \
+  "Acceso a la plataforma" \
+  "Bienvenido a Sensaciones" \
+  "Celular o usuario" \
+  "Entrar a Sensaciones" \
+  "Crear cuenta gratis"
 
 check_page admin-request "$BASE/solicitudes/501" \
   "Solicitud autenticada E2E" \
@@ -105,4 +110,4 @@ check_page client-apps "$BASE/mi-aplicaciones" \
   "Aplicación lista para trabajar" \
   "Próximos sistemas"
 
-echo "Flow E2E OK: presentación VITI, solicitud pública inicial, panel administrativo y cliente multiempresa renderizan con contexto explícito en Chrome headless."
+echo "Flow E2E OK: portafolio Sensaciones, registro público, acceso, panel administrativo y cliente multiempresa renderizan con contexto explícito en Chrome headless."

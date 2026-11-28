@@ -44,7 +44,7 @@ export function projectSettings(raw){
   const total=clips.length?clips.reduce((n,c)=>n+c.end-c.start,0):selection.end-selection.start
   if(clips.length&&total>300)throw new Error('Secuencia demasiado larga.')
   const captions=cleanText(s.captions,65536);parseSrt(captions)
-  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,['cut','fade'],'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,['normal','cinema','warm','mono','vivid'],'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects)}
+  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,['normal','cinema','warm','mono','vivid'],'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
 }
 
 export const layerLimit=12
@@ -141,9 +141,11 @@ export function normalizeMontage(input){
   const clips=input.map(c=>{
     if(!c||!c.file||!Number.isFinite(c.file.size)||c.file.size<=0||c.file.size>262144000||!['video/mp4','video/webm'].includes(c.file.type))throw new Error('Cada archivo debe ser MP4 o WebM y pesar hasta 250 MiB.')
     if(!Number.isFinite(c.duration)||!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end>c.duration+.02||c.end-c.start<.5)throw new Error('Recorte de clip inválido.')
-    return {file:c.file,duration:c.duration,start:c.start,end:Math.min(c.duration,c.end)}
+    return {file:c.file,duration:c.duration,start:c.start,end:Math.min(c.duration,c.end),...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)}
   })
-  const total=clips.reduce((n,c)=>n+c.end-c.start,0)
+  const embedded=clips.reduce((n,c)=>n+(c.look?.layers||[]).reduce((a,l)=>a+(l.type==='image'?l.data.length:0),0),0)
+  if(embedded>montageImageBudget)throw new Error('Las imágenes de todos los clips superan el presupuesto de 8 MiB de datos incorporados. Quita o reduce stickers.')
+  const total=clips.reduce((n,c)=>n+clipOutputDuration(c),0)
   if(total>300.001)throw new Error('El montaje no puede superar cinco minutos.')
   return clips
 }
@@ -152,13 +154,13 @@ export function moveMontage(clips,from,to){
   const next=[...clips];const [clip]=next.splice(from,1);next.splice(to,0,clip);return next
 }
 export function resizeMontageClip(clip,key,value){
-  if(!['start','end'].includes(key)||!Number.isFinite(value))return clip
+  if(clip.kind==='freeze'||!['start','end'].includes(key)||!Number.isFinite(value))return clip
   return {...clip,[key]:key==='start'?Math.max(0,Math.min(clip.end-.5,value)):Math.min(clip.duration,Math.max(clip.start+.5,value))}
 }
 
 export function montageProject(clips,settings={}){
   const valid=normalizeMontage(clips)
-  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,['cut','fade'],'cut'),silent:settings.silent===true}}
+  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true,soundtrack:cleanSoundtrack(settings.soundtrack)}}
 }
 export function restoreMontageProject(raw,available){
   if(raw?.format!=='sensaciones-montage-v1'||!Array.isArray(raw.clips)||!raw.clips.length||raw.clips.length>12)throw new Error('Proyecto de montaje inválido.')
@@ -166,8 +168,215 @@ export function restoreMontageProject(raw,available){
     if(!c||typeof c.name!=='string'||!Number.isFinite(c.duration))throw new Error('Referencia de archivo inválida.')
     const match=available.find(a=>a.file.name===c.name&&a.file.size===c.size&&a.file.type===c.type&&Math.abs(a.duration-c.duration)<.1)
     if(!match)throw new Error('Importa primero el archivo original: '+c.name.slice(0,150))
-    return {...match,start:c.start,end:c.end}
+    return {...match,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)}
   })
   normalizeMontage(clips)
   return {clips,settings:montageProject(clips,raw.settings||{}).settings}
+}
+
+export const sceneFields=[
+ {key:'cameraZoom',label:'Zoom',min:1,max:3,default:1},
+ {key:'cameraX',label:'Desplazamiento X',min:-1,max:1,default:0},
+ {key:'cameraY',label:'Desplazamiento Y',min:-1,max:1,default:0},
+ {key:'brightness',label:'Brillo',min:.5,max:1.5,default:1},
+ {key:'contrast',label:'Contraste',min:.5,max:1.5,default:1},
+ {key:'saturation',label:'Saturación',min:0,max:2,default:1},
+ {key:'hue',label:'Matiz',min:-180,max:180,default:0}
+]
+export function scenePose(raw={},fallback={}){
+ return Object.fromEntries(sceneFields.map(f=>[f.key,clamp(raw?.[f.key],f.min,f.max,clamp(fallback?.[f.key],f.min,f.max,f.default))]))
+}
+export function cleanSceneKeys(raw,base={}){
+ if(raw==null)return []
+ if(!Array.isArray(raw)||raw.length>24)throw new Error('Máximo 24 fotogramas de cámara y color.')
+ const seen=new Set()
+ return raw.map(k=>{
+   if(!k||!Number.isFinite(k.time)||k.time<0||k.time>300)throw new Error('Tiempo de cámara inválido.')
+   const time=Math.round(k.time*1000)/1000
+   if(seen.has(time))throw new Error('Fotogramas de cámara duplicados.')
+   seen.add(time);return {time,...scenePose(k,base)}
+ }).sort((a,b)=>a.time-b.time)
+}
+export function sceneAt(keys,time,base={}){
+ if(!keys?.length)return scenePose(base)
+ const first=keys[0],last=keys[keys.length-1]
+ if(time<=first.time)return scenePose(first,base)
+ if(time>=last.time)return scenePose(last,base)
+ const i=keys.findIndex(k=>k.time>=time),a=keys[i-1],b=keys[i],t=(time-a.time)/(b.time-a.time)
+ const smooth=t*t*(3-2*t)
+ return Object.fromEntries(sceneFields.map(f=>[f.key,a[f.key]+(b[f.key]-a[f.key])*smooth]))
+}
+export const lookPresets=[
+ {id:'neutral',name:'Natural',filter:'normal',brightness:1,contrast:1,saturation:1,hue:0},
+ {id:'cinema',name:'Cine cálido',filter:'warm',brightness:.96,contrast:1.13,saturation:.86,hue:-5},
+ {id:'night',name:'Noche azul',filter:'normal',brightness:.78,contrast:1.18,saturation:.75,hue:12},
+ {id:'mono',name:'Blanco y negro',filter:'mono',brightness:1.03,contrast:1.2,saturation:0,hue:0},
+ {id:'vivid',name:'Color intenso',filter:'vivid',brightness:1.05,contrast:1.07,saturation:1.18,hue:0},
+ {id:'soft',name:'Retrato suave',filter:'normal',brightness:1.1,contrast:.88,saturation:.87,hue:0}
+]
+export const introPresets=[
+ {id:'brand',name:'Identidad Sensaciones',title:'SENSACIONES',subtitle:'AUDIOVISUALES DIGITAL',position:.5,color:'#ff985c'},
+ {id:'story',name:'Historia cinematográfica',title:'UNA NUEVA HISTORIA',subtitle:'Una producción de Sensaciones',position:.65,color:'#ffffff'},
+ {id:'social',name:'Presentación social',title:'NUEVO VIDEO',subtitle:'Dale vida a tu creatividad',position:.25,color:'#ff681e'}
+]
+export function introLayers(id,duration,makeId){
+ const p=introPresets.find(x=>x.id===id)
+ if(!p||!Number.isFinite(duration)||duration<.5)return []
+ const end=Math.min(5,duration)
+ const common={type:'text',x:.5,rotation:0,opacity:1,start:0,end,enter:'fade',exit:'fade',animationSeconds:.5,keyframes:[],font:'sans-serif',background:false,bold:true,outline:true}
+ return cleanLayers([{...common,id:makeId(),name:'Título de plantilla',text:p.title,y:p.position,size:.085,color:p.color},{...common,id:makeId(),name:'Subtítulo de plantilla',text:p.subtitle,y:p.position+.12,size:.037,color:'#ffffff',bold:false}])
+}
+
+export const transitionModes=['cut','fade','flash','shutter']
+export const transitionOptions=[{label:'Corte directo',value:'cut'},{label:'Fundido a negro',value:'fade'},{label:'Destello blanco',value:'flash'},{label:'Cortinilla horizontal',value:'shutter'}]
+export function transitionAt(mode,localTime,length){
+ if(!transitionModes.includes(mode)||mode==='cut'||!Number.isFinite(length)||length<=0)return 0
+ const edge=Math.min(.5,length/3)
+ return 1-Math.max(0,Math.min(1,localTime/edge,(length-localTime)/edge))
+}
+export function editorHistoryPush(past,snapshot,limit=20){
+ if(past.at(-1)===snapshot)return past
+ return [...past.slice(-(limit-1)),snapshot]
+}
+export function timelineScale(zoom){
+ return Math.max(1,Math.min(4,Number.isFinite(zoom)?zoom:1))
+}
+
+export function clipAudioSettings(c={}){
+ return {speed:choice(c.speed,speedValues,1),volume:clamp(c.volume,0,1,1),fadeIn:clamp(c.fadeIn,0,3,0),fadeOut:clamp(c.fadeOut,0,3,0)}
+}
+export function clipOutputDuration(c,globalSpeed=1){return c.kind==='freeze'?freezeSettings(c).holdSeconds/globalSpeed:Math.max(0,c.end-c.start)/(globalSpeed*clipAudioSettings(c).speed)}
+export function clipGain(c,sourceTime,globalSpeed=1){
+ if(c.kind==='freeze')return 0
+ const s=clipAudioSettings(c),length=clipOutputDuration(c,globalSpeed),t=Math.max(0,Math.min(length,(sourceTime-c.start)/(s.speed*globalSpeed)))
+ const a=Math.min(s.fadeIn,length),b=Math.min(s.fadeOut,length)
+ return s.volume*Math.min(1,a?t/a:1,b?(length-t)/b:1)
+}
+export function montagePosition(clips,time){
+ if(!clips.length)return null
+ let t=Math.max(0,Number.isFinite(time)?time:0)
+ for(let i=0;i<clips.length;i++){
+  const c=clips[i],len=clipOutputDuration(c)
+  if(t<len||i===clips.length-1)return c.kind==='freeze'?{index:i,sourceTime:freezeSettings(c).freezeAt,holdTime:Math.min(len,t)}:{index:i,sourceTime:c.start+Math.min(len,t)*clipAudioSettings(c).speed}
+  t-=len
+ }
+}
+
+export function cleanOrientation(raw={}){
+ return {rotation:choice(raw?.rotation,[0,90,180,270],0),mirrorX:raw?.mirrorX===true,mirrorY:raw?.mirrorY===true}
+}
+export const eqBands=[
+ {key:'bass',label:'Graves',type:'lowshelf',frequency:120},
+ {key:'mid',label:'Medios',type:'peaking',frequency:1000},
+ {key:'treble',label:'Agudos',type:'highshelf',frequency:6000}
+]
+export function cleanEqualizer(raw={}){
+ return Object.fromEntries(eqBands.map(b=>[b.key,clamp(raw?.[b.key],-12,12,0)]))
+}
+export const eqPresets=[
+ {label:'Plano',value:{bass:0,mid:0,treble:0}},
+ {label:'Voz clara',value:{bass:-4,mid:4,treble:2}},
+ {label:'Graves suaves',value:{bass:5,mid:-1,treble:0}},
+ {label:'Brillo',value:{bass:0,mid:1,treble:5}}
+]
+export function orientationDimensions(width,height,raw={}){
+ const {rotation}=cleanOrientation(raw)
+ return rotation===90||rotation===270?[height,width]:[width,height]
+}
+
+export function freezeSettings(c={}){
+ if(c.kind!=='freeze')return {kind:'video'}
+ const d=Number.isFinite(c.duration)?Math.max(0,c.duration):Math.max(0,c.end||0)
+ return {kind:'freeze',freezeAt:clamp(c.freezeAt,0,Math.max(0,d-.04),Math.min(Math.max(0,d-.04),c.start||0)),holdSeconds:clamp(c.holdSeconds,.5,10,3)}
+}
+export function makeFreezeClip(c,time,id){
+ if(!c||c.kind==='freeze'||!Number.isFinite(time)||!Number.isFinite(c.duration)||c.duration<.5)return null
+ return {...c,id,...freezeSettings({...c,kind:'freeze',freezeAt:time,holdSeconds:3}),...clipAudioSettings({volume:0})}
+}
+
+export function cleanClipLook(raw){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
+ return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,['normal','cinema','warm','mono','vivid'],'normal'),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04),layers:cleanLayers(raw.layers),sceneKeys:cleanSceneKeys(raw.sceneKeys,raw)}
+}
+export function clipCompositionOptions(base,clip){
+ const look=cleanClipLook(clip?.look)
+ return look?{...base,...look}:base
+}
+
+export function updateClipLook(clips,id,look,range=null,audio=null){
+ const index=clips.findIndex(c=>c.id===id)
+ if(index<0)throw new Error('El clip ya no está disponible.')
+ const clip=clips[index]
+ if(clip.kind==='freeze'&&range)throw new Error('No se puede recortar un fotograma fijo.')
+ const next={...clip,look:cleanClipLook(look),...(audio&&clip.kind!=='freeze'?clipAudioSettings({...clip,...audio}):{})}
+ if(range){
+   if(!Number.isFinite(range.start)||!Number.isFinite(range.end)||range.start<0||range.end>clip.duration||range.end-range.start<.5)throw new Error('Recorte inválido.')
+   next.start=range.start;next.end=range.end
+ }
+ const result=clips.map((c,i)=>i===index?next:c)
+ normalizeMontage(result)
+ return result
+}
+
+// Bound embedded image data across the full sequence, not only per clip.
+export const montageImageBudget=8*1024*1024
+export const montageProjectFileLimit=16*1024*1024
+
+export function duplicateMontageClip(clips,id,newId){
+ const index=clips.findIndex(c=>c.id===id)
+ if(index<0||!newId||clips.some(c=>c.id===newId))throw new Error('No se pudo duplicar el clip.')
+ const source=clips[index],copy={...source,id:newId,look:cleanClipLook(source.look)}
+ const next=[...clips.slice(0,index+1),copy,...clips.slice(index+1)]
+ normalizeMontage(next)
+ return next
+}
+export function copyClipSettings(clip){
+ if(!clip)throw new Error('Selecciona un clip.')
+ return {look:cleanClipLook(clip.look),audio:clipAudioSettings(clip)}
+}
+export function pasteClipSettings(clips,id,settings,mode='visual'){
+ if(!settings||!['visual','audio','all'].includes(mode))throw new Error('No hay ajustes para pegar.')
+ const target=clips.find(c=>c.id===id)
+ if(!target)throw new Error('Selecciona un clip.')
+ if(target.kind==='freeze'&&mode!=='visual')throw new Error('Un fotograma fijo no tiene audio ni velocidad.')
+ const next=clips.map(c=>c.id!==id?c:{...c,...(mode!=='audio'?{look:cleanClipLook(settings.look)}:{}),...(mode!=='visual'?clipAudioSettings(settings.audio):{})})
+ normalizeMontage(next)
+ return next
+}
+
+export function cleanSoundtrack(raw={}){
+ const a=raw?.attachment
+ const attachment=a&&typeof a.name==='string'&&a.name.length<=255&&Number.isFinite(a.size)&&a.size>0&&a.size<=20971520?{name:a.name,size:a.size}:null
+ return {attachment,volume:clamp(raw?.volume,0,1,.25),loop:raw?.loop!==false,fadeIn:clamp(raw?.fadeIn,0,5,0),fadeOut:clamp(raw?.fadeOut,0,5,0),offset:clamp(raw?.offset,0,300,0),sourceStart:clamp(raw?.sourceStart,0,86400,0),sourceEnd:Number.isFinite(raw?.sourceEnd)?clamp(raw.sourceEnd,0,86400,0):null}
+}
+export function soundtrackGain(settings,time,duration){
+ const s=cleanSoundtrack(settings)
+ if(!Number.isFinite(duration)||duration<=0||!Number.isFinite(time)||time<0||time>=duration)return 0
+ return s.volume*Math.min(1,s.fadeIn?time/Math.min(s.fadeIn,duration):1,s.fadeOut?(duration-time)/Math.min(s.fadeOut,duration):1)
+}
+export function soundtrackPosition(time,duration,loop){
+ if(!Number.isFinite(time)||time<0||!Number.isFinite(duration)||duration<=0)return null
+ return loop?time%duration:time<duration?time:null
+}
+
+export function soundtrackWindow(settings,sourceDuration,montageDuration){
+ const s=cleanSoundtrack(settings)
+ if(!Number.isFinite(sourceDuration)||sourceDuration<=0||!Number.isFinite(montageDuration)||montageDuration<=0)return null
+ const start=Math.min(s.sourceStart,sourceDuration),end=Math.min(sourceDuration,s.sourceEnd??sourceDuration),offset=Math.min(montageDuration,s.offset)
+ const length=end-start,available=montageDuration-offset
+ if(length<.05||available<=0)return null
+ return {start,end,offset,length,outputLength:s.loop?available:Math.min(length,available)}
+}
+export function soundtrackState(settings,time,sourceDuration,montageDuration){
+ const s=cleanSoundtrack(settings),w=soundtrackWindow(s,sourceDuration,montageDuration)
+ if(!w||!Number.isFinite(time))return {position:null,gain:0}
+ const local=time-w.offset
+ if(local<0||local>=w.outputLength)return {position:null,gain:0}
+ return {position:w.start+soundtrackPosition(local,w.length,s.loop),gain:soundtrackGain(s,local,w.outputLength)}
+}
+
+// A rendered copy already contains the editor's speed, gain and visual effects.
+// Keep montage-only audio fades, but do not bake the speed/gain twice.
+export function renderedClipReplacement(clip,asset){
+ return {...clip,...asset,id:clip.id,start:0,end:asset.duration,speed:1,volume:1,kind:'video',look:null}
 }

@@ -1,4 +1,4 @@
-import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels} from './sensacionesProject'
+import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions} from './sensacionesProject'
 // Shared canvas compositor. All inputs are local files; no remote fonts or assets.
 export function outputSize(width,height,quality,format){
   const limit=quality===1080?1080:720
@@ -20,14 +20,20 @@ export function normalizeSegments(segments,duration){
 const bound=(n,min,max,fallback)=>Number.isFinite(Number(n))?Math.max(min,Math.min(max,Number(n))):fallback
 const presets={normal:'',cinema:' contrast(1.12) saturate(0.82)',warm:' sepia(0.22) saturate(1.15)',mono:' grayscale(1)',vivid:' saturate(1.35) contrast(1.05)'}
 export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,duration=0){
+  if(options.sceneKeys?.length)options={...options,...sceneAt(options.sceneKeys,time,options)}
   const w=ctx.canvas.width,h=ctx.canvas.height
   ctx.save()
   ctx.fillStyle='#000';ctx.fillRect(0,0,w,h)
   const vw=video.videoWidth,vh=video.videoHeight
   if(vw&&vh){
-    const [dx,dy,dw,dh]=cameraGeometry(w,h,vw,vh,options)
+    const orientation=cleanOrientation(options.orientation),[rw,rh]=orientationDimensions(vw,vh,orientation)
+    const [dx,dy,dw,dh]=cameraGeometry(w,h,rw,rh,options)
     ctx.filter='brightness('+bound(options.brightness,0.5,1.5,1)+') contrast('+bound(options.contrast,.5,1.5,1)+') saturate('+bound(options.saturation,0,2,1)+') hue-rotate('+bound(options.hue,-180,180,0)+'deg)'+(presets[options.filter]||'')
-    ctx.drawImage(video,dx,dy,dw,dh)
+    if(orientation.rotation||orientation.mirrorX||orientation.mirrorY){
+      ctx.save();ctx.translate(dx+dw/2,dy+dh/2);ctx.scale(orientation.mirrorX?-1:1,orientation.mirrorY?-1:1);ctx.rotate(orientation.rotation*Math.PI/180)
+      const turned=orientation.rotation===90||orientation.rotation===270,sw=turned?dh:dw,sh=turned?dw:dh
+      ctx.drawImage(video,-sw/2,-sh/2,sw,sh);ctx.restore()
+    }else ctx.drawImage(video,dx,dy,dw,dh)
     ctx.filter='none'
   }
   drawVideoEffects(ctx,options.effects,options.secondaryVideo,time)
@@ -52,7 +58,11 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
   textLine(options.cues?.length?captionAt(options.cues,time):options.subtitle,h*bound(options.captionY,0,1,.84),bound(options.captionSize,.02,.3,.04),w*bound(options.captionX,0,1,.5))
   if(logo){const scale=Math.min(w*.20/logo.width,h*.14/logo.height);const lw=logo.width*scale,lh=logo.height*scale;ctx.globalAlpha=bound(options.logoOpacity,0.1,1,.8);ctx.drawImage(logo,w-lw-base*.035,base*.035,lw,lh);ctx.globalAlpha=1}
   drawLayers(ctx,options.layers,options.layerImages,time)
-  if(fade>0){ctx.fillStyle='rgba(0,0,0,'+bound(fade,0,1,0)+')';ctx.fillRect(0,0,w,h)}
+  if(fade>0){
+    const amount=bound(fade,0,1,0)
+    if(options.transition==='shutter'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h*amount/2);ctx.fillRect(0,h-h*amount/2,w,h*amount/2)}
+    else {ctx.fillStyle=(options.transition==='flash'?'rgba(255,255,255,':'rgba(0,0,0,')+amount+')';ctx.fillRect(0,0,w,h)}
+  }
   ctx.restore()
 }
 
@@ -172,4 +182,27 @@ export function cameraGeometry(w,h,vw,vh,options={}){
   const dx=(w-dw)/2+bound(options.cameraX,-1,1,0)*Math.max(0,(dw-w)/2)
   const dy=(h-dh)/2+bound(options.cameraY,-1,1,0)*Math.max(0,(dh-h)/2)
   return [dx,dy,dw,dh]
+}
+
+// Decode only the active clip's images. Each caller owns and releases its map.
+export function releaseClipImages(images){for(const bitmap of new Set(images.values()))bitmap.close();images.clear()}
+export async function decodeClipImages(layers=[],signal){
+ const images=new Map(),unique=new Map()
+ try{
+  for(const layer of layers){
+   if(signal?.aborted)throw new Error('Preparación cancelada.')
+   if(layer.type!=='image')continue
+   let bitmap=unique.get(layer.data)
+   if(!bitmap){
+    const [header,payload]=layer.data.split(','),type=header.slice(5,-7)
+    const bytes=Uint8Array.from(atob(payload),c=>c.charCodeAt(0))
+    bitmap=await createImageBitmap(new Blob([bytes],{type}))
+    if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>4000000){bitmap.close();throw new Error('Imagen de capa demasiado grande: máximo 4 megapíxeles.')}
+    unique.set(layer.data,bitmap)
+   }
+   images.set(layer.id,bitmap)
+   if(signal?.aborted)throw new Error('Preparación cancelada.')
+  }
+  return images
+ }catch(e){releaseClipImages(images);throw e}
 }
