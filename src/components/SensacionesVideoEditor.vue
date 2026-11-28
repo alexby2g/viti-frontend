@@ -129,7 +129,7 @@
           </section>
           <q-btn flat color="deep-orange" label="Restablecer composición" no-caps :disable="working" @click="resetEffects"/>
         </div>
-        <div v-if="duration>0" v-show="activeTool==='audio'" class="tool-panel"><h3>Audio original</h3><section class="camera-panel"><h4>Ecualizador de 3 bandas</h4><div class="eq-presets"><q-btn v-for="p in eqPresets" :key="p.label" outline dense color="deep-orange" :label="p.label" no-caps :disable="working||silent" @click="equalizer=cleanEqualizer(p.value)"/></div><div class="eq-grid"><div v-for="band in eqBands" :key="band.key" class="eq-band"><strong>{{equalizer[band.key]}} dB</strong><q-slider vertical reverse dark v-model="equalizer[band.key]" :min="-12" :max="12" :step="1" color="deep-orange" :disable="working||silent"/><span>{{band.label}}</span><small>{{band.frequency}} Hz</small></div></div><p class="note">Se aplica al audio original al exportar. La pista adicional permanece independiente. La escucha del ecualizador requiere exportar.</p></section><q-toggle dark v-model="silent" label="Silenciar audio original" :disable="working"/>        <div v-if="!silent" class="volume"><span>Volumen de salida: {{Math.round(volume*100)}}%</span><q-slider dark v-model="volume" :min="0" :max="1" :step=".05" color="deep-orange" :disable="working"/></div>
+        <div v-if="duration>0" v-show="activeTool==='audio'" class="tool-panel"><h3>Audio original</h3><section class="camera-panel"><h4>Ecualizador de 3 bandas</h4><div class="eq-presets"><q-btn v-for="p in eqPresets" :key="p.label" outline dense color="deep-orange" :label="p.label" no-caps :disable="working||silent" @click="equalizer=cleanEqualizer(p.value)"/></div><div class="eq-grid"><div v-for="band in eqBands" :key="band.key" class="eq-band"><strong>{{equalizer[band.key]}} dB</strong><q-slider vertical reverse dark v-model="equalizer[band.key]" :min="-12" :max="12" :step="1" color="deep-orange" :disable="working||silent"/><span>{{band.label}}</span><small>{{band.frequency}} Hz</small></div></div><p class="note">Se aplica al audio original al exportar. La pista adicional permanece independiente. Pulsa reproducir para escuchar los ajustes en directo. La música adicional se mezcla al exportar.</p></section><q-toggle dark v-model="silent" label="Silenciar audio original" :disable="working"/>        <div v-if="!silent" class="volume"><span>Volumen de salida: {{Math.round(volume*100)}}%</span><q-slider dark v-model="volume" :min="0" :max="1" :step=".05" color="deep-orange" :disable="working"/></div>
         <section class="lab-panel">
           <h3>Música de fondo</h3>
           <q-file dark outlined v-model="musicFile" label="Música o narración (hasta 20 MiB)" accept=".mp3,.wav,.m4a,.ogg,.webm,.aac" :max-file-size="20971520" clearable :disable="working" @rejected="error='Archivo de audio no admitido o demasiado grande.'"/>
@@ -188,7 +188,7 @@
 <script setup>
 import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
 import SensacionesMontage from './SensacionesMontage.vue'
-import {readWaveform,recordVoice,sequenceWaveform,additionalWaveform} from '../services/sensacionesAudio'
+import {readWaveform,recordVoice,sequenceWaveform,additionalWaveform,createPreviewEqualizer} from '../services/sensacionesAudio'
 import {drawComposition,outputSize,hitLayer,drawLayerSelection,layerActive,syncSecondary} from '../services/sensacionesComposition'
 import {mediaUrl} from '../services/sensacionesMedia'
 import {canTrim,renderTrim} from '../services/sensacionesTrim'
@@ -516,7 +516,7 @@ function setEnd(n){if(!Number.isFinite(n))return;stopSelection();end.value=Math.
 function changeRange(r){stopSelection();if(r.max-r.min<.5)return;const movedStart=Math.abs(r.min-start.value)>.001;start.value=r.min;end.value=r.max;if(preview.value)preview.value.currentTime=movedStart?r.min:r.max;clearResult()}
 function reset(){stopSelection();start.value=0;end.value=duration.value;if(preview.value)preview.value.currentTime=0;clearResult()}
 function updateTime(){if(!preview.value)return;current.value=preview.value.currentTime;if(selectionPlaying&&current.value>=end.value){stopSelection();preview.value.currentTime=end.value}}
-async function playSelection(){if(!preview.value)return;preview.value.currentTime=start.value;preview.value.playbackRate=speed.value;selectionPlaying=true;try{await preview.value.play()}catch{selectionPlaying=false;error.value='No se pudo reproducir la selección.'}}
+async function playSelection(){if(!preview.value)return;preview.value.currentTime=start.value;preview.value.playbackRate=speed.value;selectionPlaying=true;try{const v=preview.value,eq=enablePreviewEq();await eq;if(preview.value!==v)return;await v.play()}catch{selectionPlaying=false;error.value='No se pudo reproducir la selección.'}}
 function cancel(){controller?.abort()}
 async function loadRemote(){
   if(working.value)return
@@ -556,9 +556,18 @@ function useResult(){if(result.value)emit('result',result.value)}
 onMounted(()=>{if(props.initialFile)selectLocal(props.initialFile)})
 watch([speed,titleAnimation,captions,height,silent,volume,clips,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,overlayTitle,subtitle,logoFile,logoOpacity,musicFile,musicVolume,musicLoop,cameraZoom,cameraX,cameraY],clearResult)
 let monitorTime=0,clipHint=null,drag=null,monitorFrame=0,monitorLogo=null,logoRevision=0,disposed=false
+let previewEq=null,eqUnavailableVideo=null
+function releasePreviewEq(){const graph=previewEq;previewEq=null;graph?.dispose()}
+async function enablePreviewEq(){
+ const v=preview.value;if(!v||eqUnavailableVideo===v)return
+ if(previewEq&&previewEq.video!==v)releasePreviewEq()
+ try{if(!previewEq)previewEq=createPreviewEqualizer(v,eqBands,equalizer.value);await previewEq.resume()}catch{eqUnavailableVideo=v;error.value='No se pudo activar la escucha del ecualizador. Los ajustes se aplicarán al exportar.'}
+}
 function syncAudio(){const v=preview.value;if(v){v.muted=silent.value;v.volume=volume.value;v.playbackRate=speed.value;v.preservesPitch=true}}
+watch(equalizer,value=>{previewEq?.update(value)},{deep:true})
+watch(preview,v=>{if(previewEq&&previewEq.video!==v)releasePreviewEq();if(eqUnavailableVideo!==v)eqUnavailableVideo=null})
 function seekSource(value){if(!preview.value||!Number.isFinite(value))return;clipHint=null;selectionPlaying=false;preview.value.currentTime=Math.max(0,Math.min(duration.value,value));current.value=preview.value.currentTime}
-async function togglePlayback(){const v=preview.value;if(!v)return;if(!v.paused){stopSelection();return}selectionPlaying=false;syncAudio();try{await v.play()}catch{error.value='No se pudo iniciar la reproducción.'}}
+async function togglePlayback(){const v=preview.value;if(!v)return;if(!v.paused){stopSelection();return}selectionPlaying=false;syncAudio();try{await enablePreviewEq();if(preview.value!==v)return;await v.play()}catch{error.value='No se pudo iniciar la reproducción.'}}
 function seekTimeline(event){if(working.value)return;const rect=event.currentTarget.getBoundingClientRect();seekSource((event.clientX-rect.left)/rect.width*duration.value)}
 function jumpClip(index){const clip=(clips.value.length?clips.value:[{start:start.value,end:end.value}])[index];if(clip){stopSelection();seekSource(clip.start);clipHint=index}}
 watch(activeTool,()=>nextTick(()=>{if(inspector.value)inspector.value.scrollTop=0}))
@@ -636,7 +645,7 @@ watch([showOriginal,height,formatMode,fit,filter,brightness,contrast,saturation,
 watch([speed,silent,volume],syncAudio)
 watch(logoFile,async file=>{const id=++logoRevision;monitorLogo?.close();monitorLogo=null;if(file){try{const bitmap=await createImageBitmap(file);if(disposed||id!==logoRevision){bitmap.close();return}if(bitmap.width*bitmap.height>16000000){bitmap.close();error.value='Logotipo demasiado grande.';return}monitorLogo=bitmap}catch{error.value='No se pudo abrir el logotipo.'}}renderMonitor()})
 onMounted(()=>{monitorFrame=requestAnimationFrame(monitorLoop)})
-onBeforeUnmount(()=>{clearTimeout(historyTimer);window.removeEventListener('keydown',editKeyboard);disposed=true;cancelVoice();clearVoicePreview();++waveRevision;++logoRevision;cancelAnimationFrame(monitorFrame);monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);clearResult()})
+onBeforeUnmount(()=>{releasePreviewEq();clearTimeout(historyTimer);window.removeEventListener('keydown',editKeyboard);disposed=true;cancelVoice();clearVoicePreview();++waveRevision;++logoRevision;cancelAnimationFrame(monitorFrame);monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);clearResult()})
 </script>
 <style scoped>
 .editor{width:min(100%,980px);max-width:980px!important;background:#16161c;color:#fff;border:1px solid #ffffff20}.editor-header{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:24px}.eyebrow{color:#ff9b6a;font-size:11px;font-weight:800;letter-spacing:.18em}.editor h2{font-size:30px;line-height:1.1;margin:10px 0}.editor h3{font-size:20px;line-height:1.2}.editor p{color:#bab9c0;line-height:1.6;margin:8px 0}.editor-content{display:grid;gap:14px;padding:0 24px 24px}.editor video{display:block;width:100%;max-height:52vh;background:black;border-radius:10px}.source,.timeline-head,.progress-label{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.timeline{position:relative;height:32px;border:1px solid #45434b;background:repeating-linear-gradient(90deg,#292930 0 19px,#3a3940 19px 20px);border-radius:6px;overflow:hidden}.selected{position:absolute;top:0;bottom:0;background:#ff681e55;border:2px solid #ff681e}.cursor{position:absolute;top:0;bottom:0;width:2px;background:#fff}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.options{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.options .q-select{min-width:200px;flex:1}.volume{display:flex;align-items:center;gap:16px}.volume .q-slider{flex:1}.note{font-size:12px}.result{background:#222229;padding:16px;border-radius:12px;display:grid;gap:12px}.progress{display:grid;gap:6px}@media(max-width:600px){.editor-header,.editor-content{padding:16px}.controls{grid-template-columns:1fr}.volume{flex-direction:column;align-items:stretch}}
