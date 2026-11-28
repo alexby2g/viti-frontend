@@ -1,36 +1,88 @@
 <template>
-<main class="settings"><router-link to="/sensaciones/studio">← Studio</router-link><h1>Marca, servicios y SEO</h1><p>Personaliza la presentación pública del estudio.</p>
-<q-banner v-if="error" class="bg-negative text-white q-mb-md">{{error}}</q-banner><q-banner v-if="saved" class="bg-positive text-white q-mb-md">Configuración guardada.</q-banner>
-<q-spinner v-if="loading" color="deep-orange" size="40px"/>
-<q-form v-else-if="form" class="form" @submit="save">
-<q-input dark outlined v-model="form.brand" label="Nombre de marca" maxlength="100" required/>
-<q-input dark outlined v-model="form.headline" label="Título de portada" maxlength="180" required/>
-<q-input dark outlined v-model="form.tagline" label="Descripción" maxlength="500" type="textarea" required/>
-<div class="colors"><label v-for="c in colors" :key="c.key">{{c.label}} <input type="color" v-model="form[c.key]"/> {{form[c.key]}}</label></div>
-<q-select dark outlined v-model="form.logo_id" :options="photos" emit-value map-options clearable label="Logotipo (imagen publicada)"/>
-<q-select dark outlined v-model="form.intro_id" :options="videos" emit-value map-options clearable label="Video de presentación (publicado)"/>
-<p>Sube y publica tus archivos primero desde Studio.</p><q-toggle dark v-model="form.watermark" label="Aplicar marca de agua a fotografías públicas"/><p>Requiere GD habilitado en el servidor. Límite provisional: fotos de 6 megapíxeles y logotipo de 1 megapíxel. Los originales no se modifican.</p>
-<q-input dark outlined v-model="form.whatsapp" label="WhatsApp internacional, solo números (ej. 591…)" maxlength="15"/>
-<q-input dark outlined v-model="form.seo_title" label="Título SEO" maxlength="70" required/>
-<q-input dark outlined v-model="form.seo_description" label="Descripción SEO" maxlength="160" type="textarea" required/>
-<h2>Servicios profesionales</h2>
-<div v-for="(service,i) in form.services" :key="i" class="service">
-<q-input dark outlined v-model="service.title" label="Servicio" maxlength="100" required/>
-<q-input dark outlined v-model="service.description" label="Descripción" maxlength="500" type="textarea" required/>
-<q-btn flat color="orange" label="Quitar servicio" @click="form.services.splice(i,1)"/></div>
-<q-btn outline color="deep-orange" label="Añadir servicio" :disable="form.services.length>=12" @click="form.services.push({title:'',description:''})"/>
-<q-btn color="deep-orange" label="Guardar configuración" type="submit" :loading="busy"/>
-</q-form></main>
+<main class="settings">
+  <header class="settings-header"><div><router-link to="/sensaciones/studio">← Volver a Studio</router-link><span class="eyebrow">SENSACIONES / IDENTIDAD VISUAL</span><h1>Personaliza tu estudio.</h1><p>Define cómo se presenta tu marca en la galería pública.</p></div><q-btn outline color="grey-4" icon="open_in_new" label="Ver galería" no-caps to="/" target="_blank"/></header>
+  <q-banner v-if="error" class="bg-negative text-white q-mb-md">{{error}}</q-banner>
+  <q-banner v-if="saved&&!dirty" class="bg-positive text-white q-mb-md">Configuración guardada.</q-banner>
+  <q-banner v-if="mediaNotice" class="bg-grey-9 text-white q-mb-md">{{mediaNotice}}</q-banner>
+  <div v-if="loading" class="loading"><q-spinner color="deep-orange" size="40px"/><p>Cargando identidad del estudio…</p></div>
+  <q-form v-else-if="form" class="form" @submit="save">
+    <div class="settings-layout">
+      <div class="settings-fields">
+        <section id="identidad" class="panel"><div class="panel-heading"><q-icon name="branding_watermark"/><div><span class="eyebrow">01 / IDENTIDAD</span><h2>Nombre y bienvenida</h2></div></div>
+          <q-input dark outlined v-model="form.brand" label="Nombre de marca" maxlength="100" required :disable="busy"/>
+          <q-input dark outlined v-model="form.headline" label="Título de portada" maxlength="180" required :disable="busy"/>
+          <q-input dark outlined v-model="form.tagline" label="Descripción" maxlength="500" type="textarea" autogrow required :disable="busy"/>
+          <q-select dark outlined v-model="form.logo_id" :options="photos" emit-value map-options clearable label="Logotipo (imagen publicada)" :disable="busy"/>
+          <q-select dark outlined v-model="form.intro_id" :options="videos" emit-value map-options clearable label="Video de presentación (publicado)" :disable="busy"/>
+          <p>Sube y publica tus archivos primero desde Studio. El video aparecerá como acceso discreto en la bienvenida.</p>
+        </section>
+        <section id="apariencia" class="panel"><div class="panel-heading"><q-icon name="palette"/><div><span class="eyebrow">02 / APARIENCIA</span><h2>Paleta de colores</h2></div></div>
+          <div class="presets"><button v-for="preset in palettes" :key="preset.name" type="button" class="preset" :disabled="busy" @click="applyPalette(preset)"><span class="swatches"><i v-for="key in ['primary','secondary','background']" :key="key" :style="{background:preset[key]}"/></span><strong>{{preset.name}}</strong></button></div>
+          <div class="colors"><label v-for="c in colors" :key="c.key">{{c.label}}<input type="color" :value="safeColor(form[c.key],c.fallback)" :disabled="busy" @input="form[c.key]=$event.target.value"/><code>{{form[c.key]}}</code></label></div>
+          <q-toggle dark v-model="form.watermark" label="Aplicar marca de agua a fotografías públicas" :disable="busy"/><p>Requiere GD habilitado en el servidor. Límite provisional: fotos de 6 megapíxeles y logotipo de 1 megapíxel. Los originales no se modifican.</p>
+        </section>
+        <section id="contacto" class="panel"><div class="panel-heading"><q-icon name="forum"/><div><span class="eyebrow">03 / CONTACTO</span><h2>Redes y atención</h2></div></div>
+          <q-input dark outlined v-model="form.whatsapp" label="WhatsApp internacional, solo números (ej. 591…)" maxlength="15" :disable="busy" :rules="[validWhatsapp]" lazy-rules/>
+          <p>WhatsApp se guarda en la configuración del estudio. Las otras redes se configuran actualmente mediante variables públicas del frontend.</p>
+          <div class="social-status" v-for="social in socials" :key="social.label"><q-icon :name="social.icon" size="22px"/><span>{{social.label}}<small>{{social.configured?'Configurado en frontend':'Sin configurar'}}</small></span><q-icon :name="social.configured?'check_circle':'info_outline'" :color="social.configured?'positive':'grey-5'"/></div>
+          <p class="note">No se guardan enlaces inventados. Instagram, TikTok, Facebook y correo aparecerán solo al configurar sus direcciones reales.</p>
+        </section>
+        <section id="servicios" class="panel"><div class="panel-heading"><q-icon name="camera_alt"/><div><span class="eyebrow">04 / SERVICIOS</span><h2>Servicios profesionales</h2></div><span class="count">{{form.services.length}} / 12</span></div>
+          <p>Estos servicios están en su propia página; no saturan la galería principal.</p>
+          <div v-for="(service,i) in form.services" :key="i" class="service"><div class="service-head"><strong>Servicio {{i+1}}</strong><q-btn flat round dense icon="arrow_upward" aria-label="Subir servicio" :disable="busy||i===0" @click="moveService(i,-1)"/><q-btn flat round dense icon="arrow_downward" aria-label="Bajar servicio" :disable="busy||i===form.services.length-1" @click="moveService(i,1)"/><q-btn flat round dense color="orange-4" icon="delete_outline" aria-label="Quitar servicio" :disable="busy" @click="removeService(i)"/></div>
+            <q-input dark outlined v-model="service.title" label="Servicio" maxlength="100" required :disable="busy"/>
+            <q-input dark outlined v-model="service.description" label="Descripción" maxlength="500" type="textarea" required :disable="busy"/>
+          </div>
+          <q-btn outline color="deep-orange" icon="add" label="Añadir servicio" no-caps :disable="busy||form.services.length>=12" @click="form.services.push({title:'',description:''})"/>
+        </section>
+        <section id="seo" class="panel"><div class="panel-heading"><q-icon name="travel_explore"/><div><span class="eyebrow">05 / VISIBILIDAD</span><h2>SEO y presentación</h2></div></div>
+          <q-input dark outlined v-model="form.seo_title" label="Título SEO" maxlength="70" counter required :disable="busy"/>
+          <q-input dark outlined v-model="form.seo_description" label="Descripción SEO" maxlength="160" counter type="textarea" required :disable="busy"/>
+          <div class="seo-preview"><span>Ejemplo de resultado de búsqueda</span><strong>{{form.seo_title||form.brand}}</strong><p>{{form.seo_description}}</p></div>
+        </section>
+      </div>
+      <aside class="preview-panel"><div class="preview-head"><span class="eyebrow">VISTA PREVIA LOCAL</span><q-btn-toggle v-model="previewMode" :options="[{value:'desktop',icon:'desktop_windows'},{value:'mobile',icon:'smartphone'}]" color="grey-9" toggle-color="deep-orange" text-color="white" unelevated dense aria-label="Tamaño de vista previa"/></div>
+        <div class="preview-wrap"><div class="preview-site" :class="{mobile:previewMode==='mobile'}" :style="previewStyle"><div class="preview-nav"><img v-if="logoPreview" :src="logoPreview" alt="Logotipo seleccionado"/><strong v-else>{{form.brand}}</strong><q-icon name="menu" size="20px"/></div><div class="preview-welcome"><span>BIENVENIDOS</span><h3>{{form.headline}}</h3><p>{{form.tagline}}</p><small v-if="form.intro_id"><q-icon name="play_circle_outline"/> Video de presentación</small></div><div class="preview-gallery"><strong>Galería multimedia</strong><div class="sample-grid" aria-label="Ejemplo de distribución de galería"><div v-for="n in 9" :key="n"><q-icon :name="n%3===0?'movie':'image'" size="24px"/></div></div></div><div class="preview-footer"><q-icon v-if="form.whatsapp&&validWhatsapp(form.whatsapp)===true" name="chat" size="21px"/><q-icon v-for="social in socials.filter(s=>s.configured)" :key="social.label" :name="social.icon" size="21px"/><small>{{form.brand}}</small></div></div></div>
+        <p class="note">Vista ilustrativa, no publica los cambios ni utiliza trabajos de ejemplo como si fueran reales.</p>
+        <div class="section-nav"><a v-for="link in sections" :key="link.id" :href="'#'+link.id">{{link.label}} <q-icon name="chevron_right"/></a></div>
+      </aside>
+    </div>
+    <div class="save-bar"><div><strong>{{dirty?'Cambios sin guardar':'Configuración actual'}}</strong><small>{{dirty?'Guarda para aplicar la identidad al sitio público.':'Los cambios de vista previa no modifican los archivos.'}}</small></div><q-btn flat no-caps label="Restablecer" :disable="!dirty||busy" @click="restore"/><q-btn color="deep-orange" icon="save" label="Guardar configuración" type="submit" :loading="busy" :disable="!dirty" no-caps/></div>
+  </q-form>
+  <q-btn v-else outline color="deep-orange" icon="refresh" label="Reintentar" no-caps @click="load"/>
+</main>
 </template>
 <script setup>
 import {ref,computed,onMounted} from 'vue'
+import {onBeforeRouteLeave} from 'vue-router'
 import {api,initCsrf} from '../boot/axios'
-const form=ref(null),media=ref([]),error=ref(''),saved=ref(false),loading=ref(true),busy=ref(false)
-const colors=[{key:'primary',label:'Principal'},{key:'secondary',label:'Secundario'},{key:'background',label:'Fondo'}]
+import {mediaUrl} from '../services/sensacionesMedia'
+const form=ref(null),media=ref([]),error=ref(''),saved=ref(false),loading=ref(true),busy=ref(false),mediaNotice=ref(''),baseline=ref(''),previewMode=ref('desktop')
+const colors=[{key:'primary',label:'Principal',fallback:'#FF681E'},{key:'secondary',label:'Secundario',fallback:'#980B20'},{key:'background',label:'Fondo',fallback:'#101014'}]
+const palettes=[{name:'Cinemática',primary:'#FF681E',secondary:'#980B20',background:'#101014'},{name:'Editorial clara',primary:'#A94821',secondary:'#706050',background:'#F6F4F0'},{name:'Monocromática',primary:'#C9C9C9',secondary:'#777777',background:'#151515'},{name:'Océano',primary:'#62B4C5',secondary:'#27536B',background:'#101C26'}]
+const sections=[{id:'identidad',label:'Identidad'},{id:'apariencia',label:'Apariencia'},{id:'contacto',label:'Contacto'},{id:'servicios',label:'Servicios'},{id:'seo',label:'SEO'}]
+function socialUrl(raw,domain){try{const u=new URL(raw);return u.protocol==='https:'&&(u.hostname===domain||u.hostname==='www.'+domain)&&!u.username&&!u.password}catch{return false}}
+const socials=[{label:'Correo',icon:'mail_outline',configured:/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(String(import.meta.env.VITE_SENSACIONES_EMAIL||'').trim())},{label:'Instagram',icon:'photo_camera',configured:socialUrl(import.meta.env.VITE_SENSACIONES_INSTAGRAM,'instagram.com')},{label:'TikTok',icon:'music_note',configured:socialUrl(import.meta.env.VITE_SENSACIONES_TIKTOK,'tiktok.com')},{label:'Facebook',icon:'facebook',configured:socialUrl(import.meta.env.VITE_SENSACIONES_FACEBOOK,'facebook.com')}]
 const options=kind=>media.value.filter(x=>x.kind===kind&&x.published).map(x=>({label:x.title,value:x.id}))
 const photos=computed(()=>options('photo')),videos=computed(()=>options('video'))
-function fail(e){error.value=e.response?.data?.message||'No se pudo completar la operación.'}
-onMounted(async()=>{try{form.value=(await api.get('/sensaciones/studio/settings')).data;let p=1,r;do{r=(await api.get('/sensaciones/studio/media',{params:{page:p++}})).data;media.value.push(...r.data)}while(p<=r.last_page&&p<=15);if(r.last_page>15)error.value='El selector muestra los 360 archivos más recientes.'}catch(e){fail(e)}finally{loading.value=false}})
-async function save(){if(busy.value)return;busy.value=true;error.value='';saved.value=false;try{await initCsrf();form.value=(await api.put('/sensaciones/studio/settings',{...form.value,whatsapp:form.value.whatsapp||null})).data;saved.value=true}catch(e){fail(e)}finally{busy.value=false}}
+const dirty=computed(()=>!!form.value&&JSON.stringify(form.value)!==baseline.value)
+const logoPreview=computed(()=>mediaUrl(media.value.find(m=>m.id===form.value?.logo_id)?.url))
+function safeColor(value,fallback){return typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value:fallback}
+function inkFor(hex){const h=hex.slice(1),rgb=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179?'#111111':'#f5f4f2'}
+const previewStyle=computed(()=>{const bg=safeColor(form.value?.background,'#101014');return {'--preview-bg':bg,'--preview-ink':inkFor(bg),'--preview-accent':safeColor(form.value?.primary,'#FF681E')}})
+function applyPalette(preset){if(busy.value)return;for(const {key} of colors)form.value[key]=preset[key]}
+function validWhatsapp(value){return !value||/^\d{7,15}$/.test(String(value))||'Usa de 7 a 15 dígitos sin espacios ni signos.'}
+function moveService(i,delta){if(busy.value)return;const a=form.value.services,j=i+delta;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]]}
+function removeService(i){if(!busy.value&&window.confirm('¿Quitar este servicio de la configuración?'))form.value.services.splice(i,1)}
+function acceptSettings(data){form.value={...data,services:Array.isArray(data.services)?data.services:[]};baseline.value=JSON.stringify(form.value)}
+function restore(){if(!busy.value&&baseline.value&&window.confirm('¿Descartar los cambios sin guardar?')){form.value=JSON.parse(baseline.value);saved.value=false;error.value=''}}
+function fail(e){error.value=e.response?.data?.message||e.message||'No se pudo completar la operación.'}
+async function load(){loading.value=true;error.value='';mediaNotice.value='';try{const {data}=await api.get('/sensaciones/studio/settings');if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('No se pudo cargar la configuración.');acceptSettings(data);let p=1,r;const all=[];do{r=(await api.get('/sensaciones/studio/media',{params:{page:p++}})).data;all.push(...r.data)}while(p<=r.last_page&&p<=15);media.value=all;if(r.last_page>15)mediaNotice.value='El selector muestra los 360 archivos más recientes; las referencias ya guardadas se conservan.'}catch(e){fail(e)}finally{loading.value=false}}
+async function save(){if(busy.value||!dirty.value)return;busy.value=true;error.value='';saved.value=false;try{await initCsrf();const {data}=await api.put('/sensaciones/studio/settings',{...form.value,whatsapp:form.value.whatsapp||null});acceptSettings(data);saved.value=true}catch(e){fail(e)}finally{busy.value=false}}
+onMounted(load)
+onBeforeRouteLeave(()=>!dirty.value&&!busy.value||(!busy.value&&window.confirm('Tienes cambios de identidad sin guardar. ¿Salir de esta página?')))
 </script>
-<style scoped>.settings{background:#101014;color:#fff;min-height:100vh;padding:32px clamp(18px,6vw,80px)}.settings a{color:#ff8d52}.settings h1{font-size:clamp(30px,5vw,54px);line-height:1.15}.settings h2{font-size:24px}.form{display:grid;gap:16px;max-width:750px}.colors{display:flex;flex-wrap:wrap;gap:18px}.colors label{display:grid;gap:8px}.colors input{width:90px;height:42px}.service{display:grid;gap:10px;background:#222229;padding:15px;border-radius:12px}.settings p{color:#bbb}</style>
+<style scoped>
+.settings{background:#101014;color:#f5f4f2;min-height:100vh;padding:24px clamp(16px,4vw,50px) 60px;max-width:1550px;margin:auto}.settings a{color:#ffb28b}.settings-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:25px;padding-bottom:20px;border-bottom:1px solid #ffffff18}.settings-header a{display:block;margin-bottom:12px;font-size:13px}.settings-header h1{font-size:clamp(30px,4.5vw,48px);letter-spacing:-.04em;line-height:1.1;margin:8px 0}.settings p{color:#b9b9c3;line-height:1.55;overflow-wrap:anywhere}.eyebrow{font-size:10px;font-weight:800;letter-spacing:.15em;color:#ffb28b}.settings-layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(290px,1fr);gap:20px;align-items:start}.settings-fields{display:grid;gap:18px;min-width:0}.panel,.preview-panel{padding:clamp(14px,2.4vw,23px);background:#1b1b22;border:1px solid #ffffff15;border-radius:14px;min-width:0}.panel{display:grid;gap:15px;scroll-margin-top:20px}.panel p{margin:0;font-size:13px}.panel-heading{display:flex;align-items:center;gap:12px;margin-bottom:5px}.panel-heading>.q-icon{font-size:28px;color:#ff985c}.panel-heading h2{font-size:21px;line-height:1.2;margin:5px 0}.count{margin-left:auto;color:#aaa;font-size:12px}.presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.preset{display:grid;gap:8px;text-align:left;padding:12px;background:#25252c;color:#eee;border:1px solid #ffffff18;border-radius:8px;cursor:pointer;font:inherit;font-size:12px}.preset:hover{border-color:#ff985c}.swatches{display:flex;gap:4px}.swatches i{width:25px;height:22px;border:1px solid #ffffff33;border-radius:4px}.colors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.colors label{display:grid;gap:7px;font-size:12px}.colors input{width:100%;height:42px;border:1px solid #ffffff33;background:#151519;border-radius:6px;cursor:pointer}.colors code{font-size:11px;color:#bbb}.social-status{display:flex;align-items:center;gap:12px;padding:11px;border-radius:8px;background:#25252c}.social-status>span{flex:1}.social-status small{display:block;font-size:11px;color:#bbb}.service{display:grid;gap:10px;padding:12px;background:#25252c;border-radius:9px}.service-head{display:flex;align-items:center;gap:4px}.service-head strong{flex:1;font-size:13px}.seo-preview{padding:14px;border-radius:8px;background:#f6f5f3;color:#27272a;display:grid;gap:6px}.seo-preview span{font-size:10px;color:#666}.seo-preview strong{color:#25498f;overflow-wrap:anywhere;font-size:16px}.seo-preview p{color:#444;font-size:12px;margin:0}.preview-panel{position:sticky;top:18px}.preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}.preview-wrap{background:#111116;border-radius:10px;padding:10px;display:flex;justify-content:center}.preview-site{width:100%;background:var(--preview-bg);color:var(--preview-ink);border:1px solid #8884;border-radius:6px;overflow:hidden;transition:max-width .18s;max-width:100%;font-size:12px}.preview-site.mobile{max-width:220px}.preview-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px;border-bottom:1px solid #8883}.preview-nav strong{font-size:10px;overflow-wrap:anywhere}.preview-nav img{max-width:115px;max-height:30px;object-fit:contain}.preview-welcome{text-align:center;padding:23px 13px}.preview-welcome span{font-size:8px;font-weight:bold;letter-spacing:.12em;color:var(--preview-accent)}.preview-welcome h3{font-size:clamp(15px,2vw,24px);line-height:1.1;margin:9px 0;overflow-wrap:anywhere}.preview-welcome p{font-size:11px;margin:0;line-height:1.5;color:inherit;opacity:.8}.preview-welcome small{display:block;margin-top:10px;color:var(--preview-accent)}.preview-gallery{padding:0 10px 14px}.preview-gallery strong{font-size:12px}.sample-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:9px}.sample-grid>div{aspect-ratio:1;background:color-mix(in srgb,var(--preview-bg) 70%,var(--preview-ink));display:grid;place-items:center;color:var(--preview-ink);opacity:.6}.preview-footer{padding:13px;display:flex;justify-content:center;flex-wrap:wrap;gap:8px;border-top:1px solid #8883}.preview-footer small{flex-basis:100%;text-align:center;font-size:9px;opacity:.8;overflow-wrap:anywhere}.preview-panel .note{font-size:11px}.section-nav{display:grid;gap:5px}.section-nav a{display:flex;justify-content:space-between;padding:9px 10px;background:#25252c;border-radius:6px;color:#ddd;text-decoration:none;font-size:12px}.save-bar{position:sticky;bottom:0;margin-top:18px;z-index:10;display:flex;align-items:center;gap:12px;padding:14px;background:#202027;border:1px solid #ffffff22;border-radius:12px;box-shadow:0 -6px 22px #0003;flex-wrap:wrap}.save-bar>div{flex:1;min-width:150px}.save-bar small{display:block;color:#bbb;font-size:11px;margin-top:3px}.loading{display:grid;justify-items:center;padding:40px}.preset:focus-visible,.section-nav a:focus-visible{outline:2px solid #ff985c;outline-offset:3px}
+@media(max-width:950px){.settings-layout{grid-template-columns:1fr}.preview-panel{position:static}.preview-site{max-width:480px}.preview-panel .section-nav{display:none}}@media(max-width:480px){.save-bar{gap:6px;padding:9px}.save-bar .q-btn{font-size:11px}.save-bar>div{flex-basis:100%}.colors{gap:6px}.panel-heading h2{font-size:18px}}
+</style>
