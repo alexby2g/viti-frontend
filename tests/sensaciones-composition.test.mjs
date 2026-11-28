@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -323,4 +323,27 @@ test('equalizer validates three bands, limits gain and restores project settings
  const saved=projectSettings(JSON.parse(JSON.stringify(raw)))
  assert.deepEqual(saved.orientation,{rotation:270,mirrorX:false,mirrorY:true})
  assert.deepEqual(saved.equalizer,{bass:5,mid:-2,treble:3})
+})
+
+test('freeze is an independent silent clip with a bounded duration and fixed source time',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},video={id:'a',file,duration:12,start:2,end:8,speed:2,volume:1}
+ const fixed=makeFreezeClip(video,5,'b')
+ assert.equal(fixed.kind,'freeze');assert.equal(fixed.freezeAt,5);assert.equal(fixed.id,'b')
+ assert.equal(clipOutputDuration(fixed),3);assert.equal(clipGain(fixed,5),0)
+ assert.equal(video.kind,undefined)
+ assert.deepEqual(montagePosition([video,fixed,video],4.5),{index:1,sourceTime:5,holdTime:1.5})
+ assert.deepEqual(montagePosition([video,fixed,video],6),{index:2,sourceTime:2})
+ assert.equal(resizeMontageClip(fixed,'end',10),fixed)
+ assert.equal(makeFreezeClip(fixed,5,'c'),null)
+})
+test('frozen frames round trip through portable projects with legacy neutral defaults',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},video={file,duration:8,start:0,end:8}
+ const fixed=makeFreezeClip(video,3.25,'b')
+ const project=montageProject([video,{...fixed,holdSeconds:7}])
+ const restored=restoreMontageProject(JSON.parse(JSON.stringify(project)),[video]).clips
+ assert.equal(restored[0].kind,'video')
+ assert.equal(restored[1].freezeAt,3.25);assert.equal(restored[1].holdSeconds,7)
+ assert.equal(clipGain(restored[1],3.25),0)
+ assert.deepEqual(freezeSettings({kind:'freeze',duration:8,freezeAt:50,holdSeconds:99}),{kind:'freeze',freezeAt:7.96,holdSeconds:10})
+ assert.throws(()=>normalizeMontage([{...video,duration:300,end:300},fixed]))
 })
