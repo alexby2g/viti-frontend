@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackGain,soundtrackPosition}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -429,4 +429,31 @@ test('paste visual and audio settings independently without changing the target 
  assert.equal(pasteClipSettings([a,b],'b',copied,'all')[1].look.cameraZoom,2)
  assert.equal(b.look,undefined)
  assert.throws(()=>pasteClipSettings([a,{...b,kind:'freeze',freezeAt:3,holdSeconds:2}],'b',copied,'all'))
+})
+
+test('soundtrack settings persist without embedding audio and old projects keep defaults',()=>{
+ const file={name:'clip.mp4',size:200,type:'video/mp4'},c={file,duration:8,start:0,end:8}
+ const settings={attachment:{name:'music.mp3',size:1024,data:'ignored'},volume:.6,loop:false,fadeIn:1,fadeOut:2}
+ const project=montageProject([c],{soundtrack:settings})
+ const restored=restoreMontageProject(JSON.parse(JSON.stringify(project)),[c])
+ assert.deepEqual(restored.settings.soundtrack,{attachment:{name:'music.mp3',size:1024},volume:.6,loop:false,fadeIn:1,fadeOut:2})
+ assert.deepEqual(montageProject([c]).settings.soundtrack,cleanSoundtrack())
+ assert.equal(cleanSoundtrack({attachment:{name:'bad.mp3',size:999999999}}).attachment,null)
+})
+test('soundtrack gain follows montage time with overlapping fades',()=>{
+ const a={volume:.8,fadeIn:2,fadeOut:2}
+ assert.equal(soundtrackGain(a,0,10),0)
+ assert.equal(soundtrackGain(a,1,10),.4)
+ assert.equal(soundtrackGain(a,5,10),.8)
+ assert.equal(soundtrackGain(a,9,10),.4)
+ assert.equal(soundtrackGain(a,10,10),0)
+ assert.equal(soundtrackGain(a,1,2),.4)
+ assert.equal(soundtrackGain(a,-1,10),0)
+})
+test('soundtrack looping and one-shot playback map to the correct audio time',()=>{
+ assert.equal(soundtrackPosition(7,4,true),3)
+ assert.equal(soundtrackPosition(4,4,true),0)
+ assert.equal(soundtrackPosition(3,4,false),3)
+ assert.equal(soundtrackPosition(4,4,false),null)
+ assert.equal(soundtrackPosition(7,0,true),null)
 })
