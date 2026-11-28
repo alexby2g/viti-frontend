@@ -19,7 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Video Lab unit tests
-        run: node --test tests/sensaciones-composition.test.mjs
+        run: node --test tests/sensaciones-composition.test.mjs tests/sensaciones-community.test.mjs
       - name: Lint
         run: npm run lint -- --max-warnings=50
       - name: Quasar production build
