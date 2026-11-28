@@ -43,7 +43,7 @@
 </template>
 <script setup>
 import {ref,computed,onBeforeUnmount,onMounted,nextTick,watch} from 'vue'
-import {normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,transitionOptions from '../services/sensacionesProject'
+import {normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,transitionOptions} from '../services/sensacionesProject'
 import {renderTrim} from '../services/sensacionesTrim'
 const props=defineProps({initialFile:Object,active:{type:Boolean,default:true},maxBytes:{type:Number,default:262144000}})
 const emit=defineEmits(['close','edit','edit-clip','result','session'])
