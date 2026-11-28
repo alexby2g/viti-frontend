@@ -294,9 +294,24 @@ export function makeFreezeClip(c,time,id){
 
 export function cleanClipLook(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
- return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,['normal','cinema','warm','mono','vivid'],'normal')}
+ return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,['normal','cinema','warm','mono','vivid'],'normal'),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04)}
 }
 export function clipCompositionOptions(base,clip){
  const look=cleanClipLook(clip?.look)
  return look?{...base,...look,sceneKeys:[]}:base
+}
+
+export function updateClipLook(clips,id,look,range=null){
+ const index=clips.findIndex(c=>c.id===id)
+ if(index<0)throw new Error('El clip ya no está disponible.')
+ const clip=clips[index]
+ if(clip.kind==='freeze'&&range)throw new Error('No se puede recortar un fotograma fijo.')
+ const next={...clip,look:cleanClipLook(look)}
+ if(range){
+   if(!Number.isFinite(range.start)||!Number.isFinite(range.end)||range.start<0||range.end>clip.duration||range.end-range.start<.5)throw new Error('Recorte inválido.')
+   next.start=range.start;next.end=range.end
+ }
+ const result=clips.map((c,i)=>i===index?next:c)
+ normalizeMontage(result)
+ return result
 }
