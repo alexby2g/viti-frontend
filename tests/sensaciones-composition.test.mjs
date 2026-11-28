@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -346,4 +346,26 @@ test('frozen frames round trip through portable projects with legacy neutral def
  assert.equal(clipGain(restored[1],3.25),0)
  assert.deepEqual(freezeSettings({kind:'freeze',duration:8,freezeAt:50,holdSeconds:99}),{kind:'freeze',freezeAt:7.96,holdSeconds:10})
  assert.throws(()=>normalizeMontage([{...video,duration:300,end:300},fixed]))
+})
+
+test('non-destructive clip looks persist independently and preserve shared output settings',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},base={file,duration:8,start:0,end:8}
+ const look=cleanClipLook({brightness:1.2,cameraZoom:2,filter:'warm',orientation:{rotation:90,mirrorX:true}})
+ const saved=montageProject([{...base,look},{...base,look:null}])
+ const restored=restoreMontageProject(JSON.parse(JSON.stringify(saved)),[base]).clips
+ assert.deepEqual(restored[0].look,look);assert.equal(restored[1].look,null)
+ const shared={format:'wide',transition:'fade',fit:'contain'}
+ assert.equal(clipCompositionOptions(shared,restored[0]).format,'wide')
+ assert.equal(clipCompositionOptions(shared,restored[0]).orientation.rotation,90)
+ assert.equal(clipCompositionOptions(shared,restored[0]).brightness,1.2)
+ assert.equal(clipCompositionOptions(shared,restored[1]),shared)
+ assert.equal(clipCompositionOptions(shared,restored[0]).transition,'fade')
+ assert.equal(cleanClipLook({cameraZoom:99}).cameraZoom,3)
+ assert.equal(cleanClipLook(null),null)
+})
+test('frozen frames inherit non-destructive visual corrections',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},clip={file,duration:8,start:0,end:8,look:cleanClipLook({filter:'mono'})}
+ const frozen=makeFreezeClip(clip,2,'fixed')
+ assert.equal(normalizeMontage([frozen])[0].look.filter,'mono')
+ assert.equal(clipOutputDuration(frozen),3)
 })
