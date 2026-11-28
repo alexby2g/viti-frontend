@@ -1,8 +1,9 @@
 <template>
 <header class="sd-header">
   <router-link to="/" class="sd-logo" aria-label="Sensaciones Audiovisuales, inicio"><img :src="logo||'/sensaciones-logo.svg'" alt="Sensaciones Audiovisuales" @error="logo=''"/></router-link>
-  <nav class="sd-desktop" aria-label="Navegación principal"><router-link v-for="n in nav" :key="n.to" :to="n.to">{{n.label}}</router-link></nav>
-  <div class="sd-actions"><template v-if="!offline"><q-btn unelevated color="deep-orange" icon="add" label="Estudio" no-caps to="/sensaciones/studio"/><q-btn flat round icon="account_circle" aria-label="Mi cuenta" to="/login"/></template><q-btn class="sd-mobile" flat round icon="menu" aria-label="Menú"><q-menu><q-list><q-item v-for="n in nav" :key="n.to" clickable :to="n.to" v-close-popup><q-item-section>{{n.label}}</q-item-section></q-item></q-list></q-menu></q-btn></div>
+  <div class="sd-actions">
+    <q-btn flat no-caps :icon="menuOpen?'close':'menu'" label="Menú" aria-label="Abrir navegación" :aria-expanded="menuOpen"><q-menu v-model="menuOpen" anchor="bottom right" self="top right" :offset="[0,12]" class="sd-menu" dark><q-list dark style="min-width:245px;padding:8px"><q-item-label header>EXPLORAR SENSACIONES</q-item-label><q-item v-for="n in nav" :key="n.to" clickable :to="n.to" exact v-close-popup><q-item-section avatar><q-icon :name="n.icon" color="deep-orange-4"/></q-item-section><q-item-section>{{n.label}}</q-item-section></q-item><template v-if="!offline"><q-separator dark spaced/><q-item-label header>ACCESO PRIVADO</q-item-label><q-item clickable to="/sensaciones/studio" v-close-popup><q-item-section avatar><q-icon name="lock" color="deep-orange-4"/></q-item-section><q-item-section>Sensaciones Studio<q-item-label caption>Administración y editor</q-item-label></q-item-section></q-item><q-item clickable to="/login" v-close-popup><q-item-section avatar><q-icon name="account_circle"/></q-item-section><q-item-section>Iniciar sesión</q-item-section></q-item></template></q-list></q-menu></q-btn>
+  </div>
 </header>
 </template>
 <script setup>
@@ -10,10 +11,11 @@ import {ref,onMounted} from 'vue'
 import {api} from '../boot/axios'
 import {mediaUrl} from '../services/sensacionesMedia'
 const offline=import.meta.env.VITE_SENSACIONES_OFFLINE_PREVIEW==='1'
-const logo=ref('')
-const nav=[{label:'Inicio',to:'/'},{label:'Proyectos',to:'/sensaciones/portafolio'},{label:'Antes / después',to:'/sensaciones/antes-despues'},{label:'Fotografías',to:'/sensaciones/fotografias'},{label:'Servicios',to:'/sensaciones/servicios'},{label:'Comunidad',to:'/sensaciones/comunidad'}]
+const logo=ref(''),menuOpen=ref(false)
+const nav=[{label:'Inicio',to:'/',icon:'home'},{label:'Galería fotográfica',to:'/sensaciones/fotografias',icon:'photo_library'},{label:'Proyectos y álbumes',to:'/sensaciones/portafolio',icon:'collections_bookmark'},{label:'Antes y después',to:'/sensaciones/antes-despues',icon:'compare'},{label:'Servicios profesionales',to:'/sensaciones/servicios',icon:'camera_alt'},{label:'Comunidad creativa',to:'/sensaciones/comunidad',icon:'groups'}]
 onMounted(async()=>{if(!offline){try{logo.value=mediaUrl((await api.get('/sensaciones/settings')).data.logo_url)||''}catch{/* recurso de marca incorporado */}}})
 </script>
 <style scoped>
-.sd-header{min-height:76px;padding:12px clamp(16px,4.6vw,76px);display:flex;align-items:center;gap:22px;justify-content:space-between;flex-wrap:wrap;background:#101014;color:#fff;border-bottom:1px solid #ffffff22;position:sticky;top:0;z-index:30}.sd-logo{margin-right:auto;display:block}.sd-logo img{display:block;width:clamp(145px,14vw,214px);height:auto;max-height:66px;object-fit:contain}.sd-desktop{display:flex;align-items:center;gap:20px}.sd-desktop a{color:#fff;text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap}.sd-desktop a:hover,.sd-desktop a.router-link-exact-active{color:#ff985c}.sd-actions{display:flex;align-items:center;gap:9px}.sd-actions .q-btn{border-radius:10px;font-weight:700}.sd-mobile{display:none}@media(max-width:1120px){.sd-desktop{display:none}.sd-mobile{display:inline-flex}}@media(max-width:430px){.sd-header{gap:8px;padding:10px}.sd-actions{gap:2px}.sd-actions .q-btn{font-size:11px}.sd-logo img{width:136px}}
+.sd-header{min-height:76px;padding:12px clamp(16px,5vw,76px);display:flex;align-items:center;gap:18px;justify-content:space-between;background:#101014;color:#fff;border-bottom:1px solid #ffffff12;position:sticky;top:0;z-index:30}.sd-logo{margin-right:auto;display:block}.sd-logo img{display:block;width:clamp(145px,16vw,220px);height:auto;max-height:62px;object-fit:contain}.sd-actions{display:flex;align-items:center}.sd-actions .q-btn{border-radius:8px;font-size:13px;color:#f5f4f2}.sd-logo:focus-visible,.sd-actions .q-btn:focus-visible{outline:2px solid #ff985c;outline-offset:3px}@media(max-width:430px){.sd-header{min-height:60px;gap:8px;padding:10px 15px}.sd-logo img{width:136px}}
 </style>
+<style>.sd-menu{background:#1c1c22!important;border:1px solid #ffffff20;border-radius:12px!important}.sd-menu .q-item{border-radius:7px}.sd-menu .q-router-link--exact-active{background:#ff681e18;color:#ffb28b}.sd-menu .q-item__label--header{font-size:10px;letter-spacing:.12em;color:#a9a9b2}</style>
