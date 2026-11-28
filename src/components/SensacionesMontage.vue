@@ -51,7 +51,7 @@ import {renderTrim} from '../services/sensacionesTrim'
 import {drawComposition,outputSize,decodeClipImages,releaseClipImages} from '../services/sensacionesComposition'
 const props=defineProps({initialFile:Object,active:{type:Boolean,default:true},maxBytes:{type:Number,default:262144000}})
 const emit=defineEmits(['close','edit','edit-clip','result','session'])
-const previewCanvas=ref(null),previewReady=ref(false),previewIssue=ref('');let previewFrame=0,singleHold=false,previewImages=new Map(),previewOptions=null,imageController=null,imageRevision=0
+const previewCanvas=ref(null),previewReady=ref(false),previewIssue=ref('');let previewFrame=0,singleHold=false,previewImages=new Map(),previewOptions=null,imageController=null,imageRevision=0,previewTask=Promise.resolve(),playbackRevision=0
 const library=ref([]),holdClock=ref(0),clips=ref([]),selectedId=ref(null),preview=ref(null),clock=ref(0),busy=ref(false),progress=ref(0),error=ref(''),stage=ref(''),past=ref([]),future=ref([]),result=ref(null),resultUrl=ref('')
 const timelineZoom=ref(1),speedOptions=speedValues.map(value=>({label:value+'×',value}))
 const quality=ref(720),formatMode=ref('wide'),transition=ref('cut'),silent=ref(false)
@@ -77,7 +77,7 @@ function restore(list){pause();pendingHold=0;pendingSeek=null;holdClock.value=0;
 function commit(list){past.value=[...past.value.slice(-19),snapshot()];future.value=[];restore(list)}
 function undo(){if(busy.value||!past.value.length)return;future.value=[snapshot(),...future.value.slice(0,19)];const list=past.value.at(-1);past.value=past.value.slice(0,-1);restore(list)}
 function redo(){if(busy.value||!future.value.length)return;past.value=[...past.value.slice(-19),snapshot()];const list=future.value[0];future.value=future.value.slice(1);restore(list)}
-function pause(){singleHold=false;playingSequence=false;playOnLoad=false;switching=false;clearInterval(holdTimer);holdTimer=null;preview.value?.pause()}
+function pause(){++playbackRevision;singleHold=false;playingSequence=false;playOnLoad=false;switching=false;clearInterval(holdTimer);holdTimer=null;preview.value?.pause()}
 function choose(id){if(busy.value)return;pause();pendingSeek=null;pendingHold=0;selectedId.value=id;nextTick(()=>seekSelected())}
 function seekSelected(){const v=preview.value,c=selected.value;if(v&&c&&v.readyState>=2){const target=c.kind==='freeze'?freezeSettings(c).freezeAt:pendingSeek===null?c.start:Math.max(c.start,Math.min(c.end,pendingSeek));holdClock.value=c.kind==='freeze'?pendingHold:0;pendingHold=0;pendingSeek=null;v.currentTime=target;clock.value=target;syncClipAudio()}}
 function seekMontage(time){if(busy.value||!Number.isFinite(time))return;pause();const pos=montagePosition(clips.value,Math.min(total.value,time));if(!pos)return;pendingSeek=pos.sourceTime;pendingHold=pos.holdTime||0;clock.value=pendingSeek;selectedId.value=clips.value[pos.index].id;nextTick(seekSelected)}
@@ -93,10 +93,10 @@ function captureFrame(){
 }
 function nextClip(){if(!playingSequence||switching)return;clearInterval(holdTimer);holdTimer=null;pendingHold=0;pendingSeek=null;const next=clips.value[selectedIndex.value+1];if(!next){pause();return}switching=true;preview.value?.pause();playOnLoad=true;selectedId.value=next.id}
 async function playAll(){if(busy.value||!clips.value.length)return;pause();playingSequence=true;const first=clips.value[0];if(selectedId.value!==first.id){switching=true;playOnLoad=true;selectedId.value=first.id;return}seekSelected();try{await playCurrent()}catch{pause();error.value='No se pudo iniciar la secuencia.'}}
-async function playCurrent(){const c=selected.value,v=preview.value;if(!c||!v)return;if(c.kind!=='freeze'){await v.play();return}v.pause();const initial=performance.now()-holdClock.value*1000;clearInterval(holdTimer);holdTimer=setInterval(()=>{if((!playingSequence&&!singleHold)||selected.value?.id!==c.id){clearInterval(holdTimer);holdTimer=null;return}holdClock.value=Math.min(c.holdSeconds,(performance.now()-initial)/1000);if(holdClock.value>=c.holdSeconds){if(playingSequence)nextClip();else pause()}},25)}
+async function playCurrent(){const c=selected.value,v=preview.value,rev=playbackRevision;if(!c||!v)return;await previewTask;if(rev!==playbackRevision||!props.active||selected.value?.id!==c.id||preview.value!==v)return;if(!previewReady.value)throw new Error(previewIssue.value||'No se pudieron preparar las capas.');if(c.kind!=='freeze'){await v.play();return}v.pause();const initial=performance.now()-holdClock.value*1000;clearInterval(holdTimer);holdTimer=setInterval(()=>{if((!playingSequence&&!singleHold)||selected.value?.id!==c.id){clearInterval(holdTimer);holdTimer=null;return}holdClock.value=Math.min(c.holdSeconds,(performance.now()-initial)/1000);if(holdClock.value>=c.holdSeconds){if(playingSequence)nextClip();else pause()}},25)}
 async function playSingle(){if(busy.value||!selected.value)return;pause();seekSelected();singleHold=true;try{await playCurrent()}catch{pause();error.value='No se pudo reproducir el clip.'}}
 async function preparePreviewImages(){
- const rev=++imageRevision;imageController?.abort();imageController=new AbortController();const signal=imageController.signal;releaseClipImages(previewImages);previewReady.value=false;previewIssue.value='';previewOptions=null
+ const rev=++imageRevision;imageController?.abort();imageController=new AbortController();const signal=imageController.signal;releaseClipImages(previewImages);previewReady.value=false;previewIssue.value='';previewOptions=null;const canvas=previewCanvas.value;if(canvas){const ctx=canvas.getContext('2d');ctx?.clearRect(0,0,canvas.width,canvas.height)}
  const c=selected.value;if(!props.active||!c||disposed)return
  try{const images=await decodeClipImages(c.look?.layers,signal);if(disposed||rev!==imageRevision||signal.aborted){releaseClipImages(images);return}previewImages=images;previewOptions=clipCompositionOptions({fit:'contain'},c);if(c.look)previewOptions={...previewOptions,layerImages:previewImages};previewReady.value=true;nextTick(renderPreview)}catch(e){if(rev===imageRevision&&!disposed&&!signal.aborted){previewIssue.value=e.message||'No se pudieron preparar los stickers.';pause()}}
 }
@@ -112,7 +112,7 @@ function renderPreview(){
  drawComposition(canvas.getContext('2d',{alpha:false}),v,options,null,transitionAt(transition.value,local,clipOutputDuration(c)),c.look?local:outputClock.value,c.look?clipOutputDuration(c):total.value)
 }
 function previewLoop(){if(disposed)return;previewFrame=requestAnimationFrame(previewLoop);if(props.active&&(!preview.value?.paused||holdTimer))renderPreview()}
-watch([selected,()=>props.active],preparePreviewImages,{flush:'sync'})
+watch([selected,()=>props.active],()=>{previewTask=preparePreviewImages()},{flush:'sync'})
 watch([formatMode,quality,transition,holdClock],()=>nextTick(renderPreview))
 function applyClipLook(id,look,range=null){if(busy.value)return false;try{commit(updateClipLook(clips.value,id,look,range));selectedId.value=id;return true}catch(e){error.value=e.message;throw e}}
 function insertFreeze(){
@@ -155,7 +155,7 @@ async function exportMontage(){if(busy.value)return;pause();clearResult();error.
 function cancel(){controller?.abort()}
 function download(){const a=document.createElement('a');a.href=resultUrl.value;a.download='sensaciones-montaje.'+(result.value.type==='video/mp4'?'mp4':'webm');a.click()}
 function saveMontageProject(){
-  try{const raw=montageProject(clips.value,{quality:quality.value,formatMode:formatMode.value,transition:transition.value,silent:silent.value});const url=URL.createObjectURL(new Blob([JSON.stringify(raw,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='sensaciones-montaje.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);error.value=''}catch(e){error.value=e.message}
+  try{const raw=montageProject(clips.value,{quality:quality.value,formatMode:formatMode.value,transition:transition.value,silent:silent.value});const blob=new Blob([JSON.stringify(raw)],{type:'application/json'});if(blob.size>montageProjectFileLimit)throw new Error('Proyecto demasiado grande.');const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='sensaciones-montaje.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);error.value=''}catch(e){error.value=e.message}
 }
 async function openMontageProject(file){
   if(!file||busy.value)return;busy.value=true;stage.value='Abriendo proyecto';progress.value=0
@@ -163,7 +163,7 @@ async function openMontageProject(file){
 }
 function close(){if(busy.value)return;persistDraft();pause();emit('close')}
 function editSelected(){if(busy.value||!selected.value||selected.value.kind==='freeze')return;pause();emit('edit-clip',{id:selected.value.id,file:selected.value.file,start:selected.value.start,end:selected.value.end,look:selected.value.look||null,speed:selected.value.speed||1})}
-async function replaceClip(id,file){if(busy.value||!clips.value.some(c=>c.id===id))throw new Error('El clip ya no está disponible en el montaje.');pause();busy.value=true;stage.value='Preparando clip editado';controller=new AbortController();let objectUrl='';try{const {duration,thumbnail,width,height}=await probe(file,controller.signal);if(disposed||controller.signal.aborted)throw new Error('Operación cancelada.');objectUrl=URL.createObjectURL(file);urls.add(objectUrl);if(library.value.length>=24)throw new Error('La biblioteca local alcanzó 24 archivos. Guarda tu proyecto antes de comenzar otra sesión.');library.value=[...library.value,{file,url:objectUrl,duration,thumbnail,width,height,start:0,end:duration}];commit(clips.value.map(c=>c.id===id?{...c,file,url:objectUrl,duration,thumbnail,width,height,start:0,end:duration,look:null}:c));selectedId.value=id;error.value='';return true}catch(e){if(objectUrl){URL.revokeObjectURL(objectUrl);urls.delete(objectUrl)}throw e}finally{busy.value=false;controller=null}}
+async function replaceClip(id,file){if(busy.value||!clips.value.some(c=>c.id===id))throw new Error('El clip ya no está disponible en el montaje.');pause();busy.value=true;stage.value='Preparando clip editado';controller=new AbortController();let objectUrl='';try{const {duration,thumbnail,width,height}=await probe(file,controller.signal);if(disposed||controller.signal.aborted)throw new Error('Operación cancelada.');objectUrl=URL.createObjectURL(file);urls.add(objectUrl);if(library.value.length>=24)throw new Error('La biblioteca local alcanzó 24 archivos. Guarda tu proyecto antes de comenzar otra sesión.');library.value=[...library.value,{file,url:objectUrl,duration,thumbnail,width,height,start:0,end:duration}];commit(clips.value.map(c=>c.id===id?{...c,file,url:objectUrl,duration,thumbnail,width,height,start:0,end:duration,speed:1,look:null}:c));selectedId.value=id;error.value='';return true}catch(e){if(objectUrl){URL.revokeObjectURL(objectUrl);urls.delete(objectUrl)}throw e}finally{busy.value=false;controller=null}}
 defineExpose({replaceClip,applyClipLook,hasClip:id=>clips.value.some(c=>c.id===id)})
 function keyboard(e){if(!props.active||resizing||busy.value||e.target?.closest('input,textarea,[contenteditable]')||!(e.ctrlKey||e.metaKey))return;if(e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(e.key.toLowerCase()==='y'){e.preventDefault();redo()}}
 watch([quality,formatMode,transition,silent],clearResult)
