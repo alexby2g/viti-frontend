@@ -51,6 +51,9 @@ test('upload progress handles unknown totals and bounds',()=>{
   assert.equal(uploadFraction({loaded:-1,total:100}),0)
 })
 
-import {publicBrandSettings,nexoraDraft} from '../src/services/nexoraBrand.js'
+import {publicBrandSettings,nexoraDraft,nexoraHeadline,NEXORA_HEADLINE} from '../src/services/nexoraBrand.js'
 test('Nexora public identity supersedes legacy brand and logo without mutation',()=>{const old={brand:'Sensaciones Audiovisuales Digital',logo_url:'/old',seo_title:'Sensaciones',services:[{title:'Foto'}],intro_id:8};const next=publicBrandSettings(old);assert.equal(next.brand,'Nexora Studio');assert.equal(next.logo_url,null);assert.equal(next.intro_id,8);assert.equal(next.services,old.services);assert.equal(old.logo_url,'/old')})
 test('Nexora retains approved custom settings and prepares a non-destructive admin draft',()=>{const data={brand:'Nexora Studio',headline:'Personalizado',logo_url:'/new',logo_id:9,watermark:true,services:[]};assert.equal(publicBrandSettings(data).headline,'Personalizado');const draft=nexoraDraft(data);assert.equal(draft.logo_id,null);assert.equal(draft.watermark,false);assert.equal(data.logo_id,9);assert.equal(draft.services,data.services)})
+
+test('Nexora default headline contains only the brand name',()=>{assert.equal(NEXORA_HEADLINE,'Nexora Studio');assert.equal(nexoraDraft({}).headline,'Nexora Studio');assert.equal(publicBrandSettings({brand:'Anterior'}).headline,'Nexora Studio')})
+test('retired slogans in saved settings are hidden while other custom headings remain',()=>{for(const headline of ['Creatividad sin límites.',' CREATIVIDAD SIN LIMITES! ','Historias que merecen ser vistas.','No solo capturamos momentos. Creamos sensaciones.',''])assert.equal(publicBrandSettings({brand:'Nexora Studio',headline}).headline,'Nexora Studio');assert.equal(nexoraHeadline('Producción audiovisual'),'Producción audiovisual')})

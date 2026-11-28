@@ -21,7 +21,7 @@ const mode=route.meta.portfolioMode||'home'
 import SensacionesPlayer from '../components/SensacionesPlayer.vue'
 import SensacionesCommunity from '../components/SensacionesCommunity.vue'
 import { mediaUrl } from '../services/sensacionesMedia'
-import { publicBrandSettings,NEXORA_MARK } from '../services/nexoraBrand'
+import { publicBrandSettings,NEXORA_MARK,NEXORA_HEADLINE,nexoraHeadline } from '../services/nexoraBrand'
 import { studioWhatsApp, studioEmail, studioSocial } from '../services/sensacionesContact'
 import { api } from '../boot/axios'
 const offlinePreview=import.meta.env.VITE_SENSACIONES_OFFLINE_PREVIEW === '1'
@@ -48,9 +48,9 @@ async function load(){
   }catch{if(alive&&revision===requestRevision){items.value=[];error.value='El portafolio está en preparación. Vuelve pronto para conocer nuestras producciones.'}}
   finally{if(alive&&revision===requestRevision)loading.value=false}
 }
-const settings=ref({brand:'Nexora Studio',headline:'Creatividad sin límites.',tagline:'Video, fotografía y diseño con una mirada propia.',primary:'#FF7800',secondary:'#FFB800',background:'#101014',services:[{title:'Producción audiovisual',description:'Videos, eventos y producciones creativas.'},{title:'Fotografía profesional',description:'Sesiones fotográficas y edición.'},{title:'Publicidad y diseño',description:'Contenido creativo para marcas y empresas.'}]})
+const settings=ref({brand:'Nexora Studio',headline:NEXORA_HEADLINE,tagline:'Video, fotografía y diseño con una mirada propia.',primary:'#FF7800',secondary:'#FFB800',background:'#101014',services:[{title:'Producción audiovisual',description:'Videos, eventos y producciones creativas.'},{title:'Fotografía profesional',description:'Sesiones fotográficas y edición.'},{title:'Publicidad y diseño',description:'Contenido creativo para marcas y empresas.'}]})
 // Mantener la frase original como valor visual predeterminado; respetar otros textos guardados.
-const headline=computed(()=>settings.value.headline==='Historias que merecen ser vistas.'?'Creatividad sin límites.':settings.value.headline)
+const headline=computed(()=>nexoraHeadline(settings.value.headline))
 const tagline=computed(()=>settings.value.tagline==='Fotografía, video y creatividad con una mirada propia.'?'Video, fotografía y diseño con una mirada propia.':settings.value.tagline)
 const ink=computed(()=>{const h=settings.value.background.slice(1);const rgb=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]>.179?'#111111':'#f5f4f2'})
 const whatsapp=service=>studioWhatsApp(settings.value.whatsapp,service,offlinePreview)

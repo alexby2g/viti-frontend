@@ -57,7 +57,7 @@ import {ref,computed,onMounted} from 'vue'
 import {onBeforeRouteLeave} from 'vue-router'
 import {api,initCsrf} from '../boot/axios'
 import {mediaUrl} from '../services/sensacionesMedia'
-import {nexoraDraft,NEXORA_LOGO} from '../services/nexoraBrand'
+import {nexoraDraft,NEXORA_LOGO,isNexora,nexoraHeadline} from '../services/nexoraBrand'
 const form=ref(null),media=ref([]),error=ref(''),saved=ref(false),loading=ref(true),busy=ref(false),mediaNotice=ref(''),baseline=ref(''),previewMode=ref('desktop')
 const colors=[{key:'primary',label:'Principal',fallback:'#FF681E'},{key:'secondary',label:'Secundario',fallback:'#980B20'},{key:'background',label:'Fondo',fallback:'#101014'}]
 const palettes=[{name:'Nexora',primary:'#FF7800',secondary:'#FFB800',background:'#101014'},{name:'Editorial clara',primary:'#A94821',secondary:'#706050',background:'#F6F4F0'},{name:'Monocromática',primary:'#C9C9C9',secondary:'#777777',background:'#151515'},{name:'Océano',primary:'#62B4C5',secondary:'#27536B',background:'#101C26'}]
@@ -76,7 +76,7 @@ function applyPalette(preset){if(busy.value)return;for(const {key} of colors)for
 function validWhatsapp(value){return !value||/^\d{7,15}$/.test(String(value))||'Usa de 7 a 15 dígitos sin espacios ni signos.'}
 function moveService(i,delta){if(busy.value)return;const a=form.value.services,j=i+delta;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]]}
 function removeService(i){if(!busy.value&&window.confirm('¿Quitar este servicio de la configuración?'))form.value.services.splice(i,1)}
-function acceptSettings(data){form.value={...data,services:Array.isArray(data.services)?data.services:[]};baseline.value=JSON.stringify(form.value)}
+function acceptSettings(data){form.value={...data,services:Array.isArray(data.services)?data.services:[]};baseline.value=JSON.stringify(form.value);if(isNexora(form.value.brand))form.value.headline=nexoraHeadline(form.value.headline)}
 function restore(){if(!busy.value&&baseline.value&&window.confirm('¿Descartar los cambios sin guardar?')){form.value=JSON.parse(baseline.value);saved.value=false;error.value=''}}
 function fail(e){error.value=e.response?.data?.message||e.message||'No se pudo completar la operación.'}
 async function load(){loading.value=true;error.value='';mediaNotice.value='';try{const {data}=await api.get('/sensaciones/studio/settings');if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('No se pudo cargar la configuración.');acceptSettings(data);let p=1,r;const all=[];do{r=(await api.get('/sensaciones/studio/media',{params:{page:p++}})).data;all.push(...r.data)}while(p<=r.last_page&&p<=15);media.value=all;if(r.last_page>15)mediaNotice.value='El selector muestra los 360 archivos más recientes; las referencias ya guardadas se conservan.'}catch(e){fail(e)}finally{loading.value=false}}
