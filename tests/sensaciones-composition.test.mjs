@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -234,4 +234,36 @@ test('old project without scene keyframes loads normally',()=>{
  assert.deepEqual(projectSettings(raw).sceneKeys,[])
  raw.settings.sceneKeys=[{time:0,cameraZoom:2},{time:4,cameraZoom:5}]
  assert.equal(projectSettings(raw).sceneKeys[1].cameraZoom,3)
+})
+
+test('transition envelope is bounded in output time',()=>{
+ assert.equal(transitionAt('cut',0,4),0)
+ assert.equal(transitionAt('flash',0,4),1)
+ assert.equal(transitionAt('flash',.25,4),.5)
+ assert.equal(transitionAt('shutter',2,4),0)
+ assert.equal(transitionAt('shutter',4,4),1)
+ assert.equal(transitionAt('invalid',0,4),0)
+ assert.equal(transitionAt('fade',.1,.3),0)
+})
+test('white flash and horizontal shutter draw distinct transition frames',()=>{
+ const calls=[],ctx={canvas:{width:800,height:400},save(){},restore(){},fillRect(...r){calls.push([this.fillStyle,...r])},drawImage(){}}
+ drawComposition(ctx,{videoWidth:800,videoHeight:400},{transition:'flash'},null,.5)
+ assert.deepEqual(calls.at(-1),['rgba(255,255,255,0.5)',0,0,800,400])
+ drawComposition(ctx,{videoWidth:800,videoHeight:400},{transition:'shutter'},null,.5)
+ assert.deepEqual(calls.slice(-2),[['#000',0,0,800,100],['#000',0,300,800,100]])
+})
+test('bounded undo history and timeline zoom',()=>{
+ let history=[]
+ for(let i=0;i<30;i++)history=editorHistoryPush(history,String(i))
+ assert.equal(history.length,20);assert.equal(history[0],'10')
+ assert.equal(editorHistoryPush(history,'29'),history)
+ assert.equal(timelineScale(9),4);assert.equal(timelineScale(0),1)
+})
+test('new transition settings round trip through montage and editor projects',()=>{
+ const file={name:'a.mp4',type:'video/mp4',size:1024}
+ const clip={file,duration:4,start:0,end:4}
+ const project=montageProject([clip],{transition:'shutter'})
+ assert.equal(restoreMontageProject(project,[clip]).settings.transition,'shutter')
+ const raw={format:'sensaciones-video-lab-v1',source:{name:file.name,size:file.size,duration:4},settings:{selection:{start:0,end:4},clips:[],transition:'flash'}}
+ assert.equal(projectSettings(raw).transition,'flash')
 })
