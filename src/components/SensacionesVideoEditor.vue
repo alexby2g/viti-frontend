@@ -123,11 +123,11 @@
         <div v-if="duration>0" v-show="activeTool==='audio'" class="tool-panel"><h3>Audio original</h3><q-toggle dark v-model="silent" label="Silenciar audio original" :disable="working"/>        <div v-if="!silent" class="volume"><span>Volumen de salida: {{Math.round(volume*100)}}%</span><q-slider dark v-model="volume" :min="0" :max="1" :step=".05" color="deep-orange" :disable="working"/></div>
         <section class="lab-panel">
           <h3>Música de fondo</h3>
-          <q-file dark outlined v-model="musicFile" label="Audio propio MP3, WAV, M4A, OGG o WebM (hasta 20 MiB)" accept=".mp3,.wav,.m4a,.ogg,.webm,.aac" :max-file-size="20971520" clearable :disable="working" @rejected="error='Archivo de audio no admitido o demasiado grande.'"/>
+          <q-file dark outlined v-model="musicFile" label="Música o narración (hasta 20 MiB)" accept=".mp3,.wav,.m4a,.ogg,.webm,.aac" :max-file-size="20971520" clearable :disable="working" @rejected="error='Archivo de audio no admitido o demasiado grande.'"/>
           <div v-if="musicFile" class="volume"><span>Volumen de música: {{Math.round(musicVolume*100)}}%</span><q-slider dark v-model="musicVolume" :min="0" :max="1" :step=".05" color="deep-orange" :disable="working"/></div>
           <p class="note">Usa música propia o con licencia. Si es más corta, se repetirá durante la edición. El control Silenciar audio original silencia el sonido original, no la música.</p>
         </section>
-<p class="note">La mezcla de música se comprueba en el archivo exportado.</p></div>
+<section class="lab-panel audio-tools"><h3>Locución y análisis</h3><div class="options"><q-btn outline color="deep-orange" icon="mic" label="Grabar voz" no-caps :disable="working||voiceActive" @click="startVoice"/><q-btn v-if="voiceActive" color="negative" icon="stop" label="Detener" no-caps @click="stopVoice"/><q-btn v-if="voiceActive" flat label="Cancelar" no-caps @click="cancelVoice"/></div><p v-if="voiceActive" role="status">Micrófono · {{format(voiceSeconds)}} / 5:00</p><audio v-if="voiceUrl" :src="voiceUrl" controls style="width:100%"/><q-toggle v-if="musicFile" dark v-model="musicLoop" label="Repetir pista adicional" :disable="working||voiceActive"/><p class="note">La voz se usa como pista adicional desde el inicio del montaje, sin repetición por defecto. No se envía al servidor mientras editas.</p><div class="options"><q-btn flat color="deep-orange" icon="graphic_eq" label="Onda original" no-caps :disable="working||waveBusy||voiceActive" @click="analyzeAudio('source')"/><q-btn flat color="deep-orange" label="Onda adicional" no-caps :disable="working||waveBusy||!musicFile||voiceActive" @click="analyzeAudio('music')"/></div><p v-if="waveStatus" class="note">{{waveStatus}}</p><svg v-if="waveform.length" class="audio-wave" viewBox="0 0 240 64" role="img" aria-label="Forma de onda del audio"><line x1="0" y1="32" x2="240" y2="32" stroke="#686873"/><line v-for="(peak,i) in waveform" :key="i" :x1="i*240/waveform.length+1" :x2="i*240/waveform.length+1" :y1="32-Math.max(.8,peak*30)" :y2="32+Math.max(.8,peak*30)" stroke="#ff985c" stroke-width="1.5"/></svg></section><p class="note">La mezcla de música y voz se comprueba en el archivo exportado.</p></div>
         <div v-if="duration>0" v-show="activeTool==='project'" class="tool-panel">        <section class="lab-panel">
           <h3>Velocidad y proyecto</h3>
           <q-select dark outlined v-model="speed" :options="speedOptions" emit-value map-options label="Velocidad de todo el montaje" :disable="working"/>
@@ -178,6 +178,7 @@
 <script setup>
 import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
 import SensacionesMontage from './SensacionesMontage.vue'
+import {readWaveform,recordVoice} from '../services/sensacionesAudio'
 import {drawComposition,outputSize,hitLayer,drawLayerSelection,layerActive,syncSecondary} from '../services/sensacionesComposition'
 import {mediaUrl} from '../services/sensacionesMedia'
 import {canTrim,renderTrim} from '../services/sensacionesTrim'
@@ -186,7 +187,7 @@ const props=defineProps({item:Object,initialFile:Object,maxBytes:{type:Number,de
 const emit=defineEmits(['close','result'])
 const supported=canTrim(),montageOpen=ref(false),montageInitialized=ref(false),montageRef=ref(null),montageCount=ref(0),montageInitialFile=ref(null),editingClipId=ref(null)
 let pendingClipRange=null
-function openMontage(){if(working.value)return;stopSelection();secondaryNode?.pause();if(!montageInitialized.value){montageInitialFile.value=source.value;montageInitialized.value=true}montageOpen.value=true}
+function openMontage(){if(working.value||voiceActive.value)return;stopSelection();secondaryNode?.pause();if(!montageInitialized.value){montageInitialFile.value=source.value;montageInitialized.value=true}montageOpen.value=true}
 function updateMontageCount(n){montageCount.value=n;if(editingClipId.value&&!montageRef.value?.hasClip(editingClipId.value))editingClipId.value=null}
 function editMontage(file){if(!file||working.value)return;if(source.value&&!window.confirm('¿Usar el montaje generado como nuevo video de origen? Se reemplazarán el origen y los recortes actuales; los demás ajustes se conservarán. La secuencia seguirá disponible.'))return;montageOpen.value=false;selectLocal(file)}
 function editSelectedClip(clip){
@@ -205,7 +206,24 @@ const inspector=ref(null),activeTool=ref('media'),showOriginal=ref(false),monito
 const tools=[{id:'media',label:'Archivos',icon:'folder_open'},{id:'trim',label:'Recortar',icon:'content_cut'},{id:'color',label:'Color y formato',icon:'palette'},{id:'text',label:'Textos y marca',icon:'title'},{id:'layers',label:'Stickers y capas',icon:'layers'},{id:'effects',label:'Composición',icon:'auto_fix_high'},{id:'audio',label:'Audio',icon:'graphic_eq'},{id:'project',label:'Proyecto',icon:'settings'}]
 const clips=ref([]),transition=ref('cut'),formatMode=ref('original'),fit=ref('contain'),filter=ref('normal'),brightness=ref(1),contrast=ref(1),saturation=ref(1)
 const cameraZoom=ref(1),cameraX=ref(0),cameraY=ref(0)
-const overlayTitle=ref(''),subtitle=ref(''),logoFile=ref(null),logoOpacity=ref(.8),musicFile=ref(null),musicVolume=ref(.25)
+const overlayTitle=ref(''),subtitle=ref(''),logoFile=ref(null),logoOpacity=ref(.8),musicFile=ref(null),musicVolume=ref(.25),musicLoop=ref(true)
+const waveform=ref([]),waveStatus=ref(''),waveBusy=ref(false),voiceActive=ref(false),voiceSeconds=ref(0),voiceUrl=ref('')
+let waveRevision=0,voiceSession=null,voiceController=null
+function clearVoicePreview(){if(voiceUrl.value)URL.revokeObjectURL(voiceUrl.value);voiceUrl.value=''}
+async function analyzeAudio(which){
+  const file=which==='music'?musicFile.value:source.value;if(!file)return
+  const rev=++waveRevision;waveBusy.value=true;waveform.value=[];waveStatus.value='Analizando audio local…'
+  try{const result=await readWaveform(file);if(disposed||rev!==waveRevision)return;waveform.value=result.peaks;waveStatus.value=(which==='music'?'Pista adicional':'Audio original')+' · '+format(result.duration)}catch(e){if(!disposed&&rev===waveRevision)waveStatus.value='No se pudo leer la onda de este formato o tamaño. El video sigue editable.'}finally{if(rev===waveRevision)waveBusy.value=false}
+}
+async function startVoice(){
+  if(working.value||voiceActive.value)return
+  if(musicFile.value&&!window.confirm('¿Grabar una narración para reemplazar la pista adicional actual?'))return
+  stopSelection();secondaryNode?.pause();voiceActive.value=true;voiceSeconds.value=0;voiceController=new AbortController();error.value=''
+  try{voiceSession=await recordVoice({signal:voiceController.signal,onTick:t=>voiceSeconds.value=t});const file=await voiceSession.done;if(disposed)return;musicFile.value=file;musicLoop.value=false;musicVolume.value=.8;await nextTick();clearVoicePreview();voiceUrl.value=URL.createObjectURL(file)}catch(e){if(!disposed)error.value=e.message||'No se pudo grabar. Comprueba el permiso del micrófono.'}finally{voiceActive.value=false;voiceSession=null;voiceController=null}
+}
+function stopVoice(){if(voiceSession)voiceSession.stop();else voiceController?.abort()}
+function cancelVoice(){voiceController?.abort()}
+watch([source,musicFile],()=>{++waveRevision;waveform.value=[];waveStatus.value='';waveBusy.value=false;clearVoicePreview()})
 const movingEffect=ref('pip'),effects=ref(cleanEffects()),secondaryFile=ref(null),secondaryReady=ref(false),secondaryDuration=ref(0),secondaryName=ref('')
 let secondaryNode=null,secondaryUrl='',secondaryRevision=0
 const maskOptions=[{label:'Rectangular',value:'rectangle'},{label:'Circular / ovalada',value:'circle'}]
@@ -349,7 +367,7 @@ function parseCues(){try{const cues=parseSrt(captions.value);if(cues.some(c=>c.e
 const trackClips=computed(()=>(clips.value.length?clips.value:[{start:start.value,end:end.value}]).map(c=>({length:(c.end-c.start)/speed.value})))
 const trackCues=computed(()=>{try{return parseSrt(captions.value).filter(c=>c.end<=totalDuration.value+.02)}catch{return []}})
 watch([captions,totalDuration],()=>{captionsChecked.value=''})
-const projectRefs={speed,captions,height,silent,volume,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,titleAnimation,logoOpacity,musicVolume,titleX,titleY,titleSize,captionX,captionY,captionSize}
+const projectRefs={speed,captions,height,silent,volume,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,titleAnimation,logoOpacity,musicVolume,musicLoop,titleX,titleY,titleSize,captionX,captionY,captionSize}
 function saveProject(){
   try{
     const settings={selection:{start:start.value,end:end.value},clips:clips.value,layers:layers.value,effects:effects.value,...Object.fromEntries(Object.entries(projectRefs).map(([k,v])=>[k,v.value]))}
@@ -421,19 +439,20 @@ async function loadRemote(){
   finally{if(reader)await reader.cancel().catch(()=>{});working.value=false;controller=null}
 }
 async function generate(){
+  if(voiceActive.value){error.value='Detén la grabación antes de exportar.';return}
   if(effects.value.pip.enabled&&!secondaryReady.value){error.value='Selecciona un segundo video válido antes de exportar.';activeTool.value='effects';return}
   secondaryNode?.pause()
   if(working.value||!source.value)return
   const cues=parseCues();if(!cues)return
   stopSelection();clearResult();error.value='';working.value=true;progress.value=0;stage.value='Exportando edición';controller=new AbortController()
-  try{const output=await renderTrim({source:source.value,start:start.value,end:end.value,segments:clips.value.length?clips.value:undefined,speed:speed.value,options:{...layerOptions(),effects:cleanEffects(effects.value),secondaryVideo:null,layers:cleanLayers(layers.value),cues,titleAnimation:titleAnimation.value,format:formatMode.value,fit:fit.value,filter:filter.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,logoOpacity:logoOpacity.value,transition:transition.value},secondaryFile:effects.value.pip.enabled?secondaryFile.value:null,logoFile:logoFile.value,musicFile:musicFile.value,musicVolume:musicVolume.value,maxHeight:height.value,silent:silent.value,volume:volume.value,maxBytes:props.maxBytes,signal:controller.signal,onProgress:v=>progress.value=v});result.value=output;resultUrl.value=URL.createObjectURL(output)}
+  try{const output=await renderTrim({source:source.value,start:start.value,end:end.value,segments:clips.value.length?clips.value:undefined,speed:speed.value,options:{...layerOptions(),effects:cleanEffects(effects.value),secondaryVideo:null,layers:cleanLayers(layers.value),cues,titleAnimation:titleAnimation.value,format:formatMode.value,fit:fit.value,filter:filter.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,logoOpacity:logoOpacity.value,transition:transition.value},secondaryFile:effects.value.pip.enabled?secondaryFile.value:null,logoFile:logoFile.value,musicFile:musicFile.value,musicVolume:musicVolume.value,musicLoop:musicLoop.value,maxHeight:height.value,silent:silent.value,volume:volume.value,maxBytes:props.maxBytes,signal:controller.signal,onProgress:v=>progress.value=v});result.value=output;resultUrl.value=URL.createObjectURL(output)}
   catch(e){error.value=e.message||'No se pudo exportar el video.'}
   finally{working.value=false;controller=null}
 }
 function download(){if(!result.value)return;const a=document.createElement('a');a.href=resultUrl.value;a.download=result.value.name;a.click()}
 function useResult(){if(result.value)emit('result',result.value)}
 onMounted(()=>{if(props.initialFile)selectLocal(props.initialFile)})
-watch([speed,titleAnimation,captions,height,silent,volume,clips,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,overlayTitle,subtitle,logoFile,logoOpacity,musicFile,musicVolume],clearResult)
+watch([speed,titleAnimation,captions,height,silent,volume,clips,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,overlayTitle,subtitle,logoFile,logoOpacity,musicFile,musicVolume,musicLoop,cameraZoom,cameraX,cameraY],clearResult)
 let monitorTime=0,clipHint=null,drag=null,monitorFrame=0,monitorLogo=null,logoRevision=0,disposed=false
 function syncAudio(){const v=preview.value;if(v){v.muted=silent.value;v.volume=volume.value;v.playbackRate=speed.value;v.preservesPitch=true}}
 function seekSource(value){if(!preview.value||!Number.isFinite(value))return;clipHint=null;selectionPlaying=false;preview.value.currentTime=Math.max(0,Math.min(duration.value,value));current.value=preview.value.currentTime}
@@ -496,11 +515,11 @@ watch(movingEffect,()=>nextTick(renderMonitor))
 watch(effects,()=>{clearResult();nextTick(renderMonitor)},{deep:true})
 watch(playing,value=>{if(!value){secondaryNode?.pause();nextTick(renderMonitor)}})
 function monitorLoop(){if(disposed)return;if(playing.value)renderMonitor();monitorFrame=requestAnimationFrame(monitorLoop)}
-watch([showOriginal,height,formatMode,fit,filter,brightness,contrast,saturation,hue,overlayTitle,subtitle,trackCues,titleAnimation,logoOpacity,transition,speed,clips,start,end],()=>nextTick(renderMonitor))
+watch([showOriginal,height,formatMode,fit,filter,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,trackCues,titleAnimation,logoOpacity,transition,speed,clips,start,end],()=>nextTick(renderMonitor))
 watch([speed,silent,volume],syncAudio)
 watch(logoFile,async file=>{const id=++logoRevision;monitorLogo?.close();monitorLogo=null;if(file){try{const bitmap=await createImageBitmap(file);if(disposed||id!==logoRevision){bitmap.close();return}if(bitmap.width*bitmap.height>16000000){bitmap.close();error.value='Logotipo demasiado grande.';return}monitorLogo=bitmap}catch{error.value='No se pudo abrir el logotipo.'}}renderMonitor()})
 onMounted(()=>{monitorFrame=requestAnimationFrame(monitorLoop)})
-onBeforeUnmount(()=>{disposed=true;++logoRevision;cancelAnimationFrame(monitorFrame);monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);clearResult()})
+onBeforeUnmount(()=>{disposed=true;cancelVoice();clearVoicePreview();++waveRevision;++logoRevision;cancelAnimationFrame(monitorFrame);monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);clearResult()})
 </script>
 <style scoped>
 .editor{width:min(100%,980px);max-width:980px!important;background:#16161c;color:#fff;border:1px solid #ffffff20}.editor-header{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:24px}.eyebrow{color:#ff9b6a;font-size:11px;font-weight:800;letter-spacing:.18em}.editor h2{font-size:30px;line-height:1.1;margin:10px 0}.editor h3{font-size:20px;line-height:1.2}.editor p{color:#bab9c0;line-height:1.6;margin:8px 0}.editor-content{display:grid;gap:14px;padding:0 24px 24px}.editor video{display:block;width:100%;max-height:52vh;background:black;border-radius:10px}.source,.timeline-head,.progress-label{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.timeline{position:relative;height:32px;border:1px solid #45434b;background:repeating-linear-gradient(90deg,#292930 0 19px,#3a3940 19px 20px);border-radius:6px;overflow:hidden}.selected{position:absolute;top:0;bottom:0;background:#ff681e55;border:2px solid #ff681e}.cursor{position:absolute;top:0;bottom:0;width:2px;background:#fff}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.options{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.options .q-select{min-width:200px;flex:1}.volume{display:flex;align-items:center;gap:16px}.volume .q-slider{flex:1}.note{font-size:12px}.result{background:#222229;padding:16px;border-radius:12px;display:grid;gap:12px}.progress{display:grid;gap:6px}@media(max-width:600px){.editor-header,.editor-content{padding:16px}.controls{grid-template-columns:1fr}.volume{flex-direction:column;align-items:stretch}}
@@ -514,4 +533,5 @@ onBeforeUnmount(()=>{disposed=true;++logoRevision;cancelAnimationFrame(monitorFr
 .track-key{position:absolute;top:50%;transform:translate(-50%,-50%);color:#ffd59b;font-size:10px;pointer-events:none;text-shadow:0 1px 2px #000}
 .workflow-editor{position:relative}.workflow-strip{display:flex;align-items:center;gap:8px;padding:6px 18px;background:#25231f;border-bottom:1px solid #ff681e22;color:#efb58e;font-size:12px;flex-shrink:0}.workflow-strip span{flex:1}.workflow-editor .tool-tabs{background:#1b1b22;padding:8px 14px;gap:5px}.workflow-editor .tool-tabs button{border:1px solid transparent}.workflow-editor .tool-tabs button.active{border-color:#ff681e44}.workflow-editor .inspector{scrollbar-width:thin}.workflow-editor .monitor-stage{box-shadow:inset 0 0 0 1px #ffffff08}.workflow-editor .editor-header{min-height:57px}@media(max-width:760px){.workflow-strip{padding:5px 8px;font-size:10px}}
 .camera-panel{display:grid;gap:6px;padding:12px;background:#25252d;border:1px solid #ffffff14;border-radius:8px}.camera-panel h4{font-size:13px;margin:0;color:#ffb38b}
+.audio-wave{width:100%;background:#111116;border:1px solid #ffffff16;border-radius:6px;display:block}.audio-tools{margin-top:8px}
 </style>
