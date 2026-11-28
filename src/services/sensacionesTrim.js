@@ -1,6 +1,6 @@
 // Browser-local editing. The original is never modified.
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime,decodeClipImages,releaseClipImages} from './sensacionesComposition'
-import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions} from './sensacionesProject'
+import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackGain} from './sensacionesProject'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
@@ -16,7 +16,7 @@ function waitEvent(node,event,action,signal){
     try{action()}catch(e){finish(e)}
   })
 }
-export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{}}){
+export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{}}){
   if(!canTrim())throw new Error('Usa Chrome, Edge o Brave de escritorio actualizado.')
   const assembly=montage?normalizeMontage(montage):null
   if(assembly)source=assembly[0].file
@@ -25,7 +25,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
   const video=document.createElement('video'),canvas=document.createElement('canvas')
   let url=URL.createObjectURL(source),activeSource=source
   video.preload='auto';video.playsInline=true;video.muted=silent&&!musicFile
-  let audio,stream,recorder,raf,interval,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain
+  let audio,stream,recorder,raf,interval,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain,musicGain
   let clipImages=new Map(),activeOptions=options
   try{
     // Create audio context during the initiating click, before awaiting metadata.
@@ -42,7 +42,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       tail.connect(dest)
       if(musicFile){
         music=document.createElement('audio');music.loop=musicLoop;music.preload='auto';musicUrl=URL.createObjectURL(musicFile)
-        const track=audio.createMediaElementSource(music),mix=audio.createGain();mix.gain.value=Math.max(0,Math.min(1,musicVolume));track.connect(mix);mix.connect(dest)
+        const track=audio.createMediaElementSource(music);musicGain=audio.createGain();musicGain.gain.value=musicFadeIn>0?0:Math.max(0,Math.min(1,musicVolume));track.connect(musicGain);musicGain.connect(dest)
       }
       stream=dest.stream
     }
@@ -136,6 +136,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         const clip=clips[index],now=performance.now()
         updateGain(clip,video.currentTime)
         const local=localTime(clip)
+        if(musicGain)musicGain.gain.setValueAtTime(soundtrackGain({volume:musicVolume,fadeIn:musicFadeIn,fadeOut:musicFadeOut},elapsed+local,total),audio.currentTime)
         if(clip.kind==='freeze'||video.currentTime>lastTime+.01){lastTime=video.currentTime;lastAdvance=now}
         if(clip.kind==='freeze'?local>=clipOutputDuration(clip,speed):video.ended||video.currentTime>=clip.end-.015){if(index===clips.length-1)stop();else void advance();return}
         if(now-lastAdvance>12000){stop(new Error('La reproducción se detuvo durante la exportación.'));return}
@@ -148,7 +149,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     })
   }finally{
     releaseClipImages(clipImages)
-    video.pause();music?.pause();if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval)
+    video.pause();music?.pause();if(music){music.removeAttribute('src');music.load()}if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval)
     if(visibility)document.removeEventListener('visibilitychange',visibility)
     if(abort)signal?.removeEventListener('abort',abort)
     if(recorder&&recorder.state!=='inactive')recorder.stop()
