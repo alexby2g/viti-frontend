@@ -1,4 +1,4 @@
-import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels} from './sensacionesProject'
+import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt} from './sensacionesProject'
 // Shared canvas compositor. All inputs are local files; no remote fonts or assets.
 export function outputSize(width,height,quality,format){
   const limit=quality===1080?1080:720
@@ -20,6 +20,7 @@ export function normalizeSegments(segments,duration){
 const bound=(n,min,max,fallback)=>Number.isFinite(Number(n))?Math.max(min,Math.min(max,Number(n))):fallback
 const presets={normal:'',cinema:' contrast(1.12) saturate(0.82)',warm:' sepia(0.22) saturate(1.15)',mono:' grayscale(1)',vivid:' saturate(1.35) contrast(1.05)'}
 export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,duration=0){
+  if(options.sceneKeys?.length)options={...options,...sceneAt(options.sceneKeys,time,options)}
   const w=ctx.canvas.width,h=ctx.canvas.height
   ctx.save()
   ctx.fillStyle='#000';ctx.fillRect(0,0,w,h)
