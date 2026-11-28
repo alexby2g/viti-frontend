@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -266,4 +266,35 @@ test('new transition settings round trip through montage and editor projects',()
  assert.equal(restoreMontageProject(project,[clip]).settings.transition,'shutter')
  const raw={format:'sensaciones-video-lab-v1',source:{name:file.name,size:file.size,duration:4},settings:{selection:{start:0,end:4},clips:[],transition:'flash'}}
  assert.equal(projectSettings(raw).transition,'flash')
+})
+
+test('individual clip speed determines output duration and timeline seeking',()=>{
+ const clips=[{start:2,end:6,speed:2},{start:10,end:14,speed:.5}]
+ assert.equal(clipOutputDuration(clips[0]),2)
+ assert.equal(clipOutputDuration(clips[1]),8)
+ assert.deepEqual(montagePosition(clips,1),{index:0,sourceTime:4})
+ assert.deepEqual(montagePosition(clips,2),{index:1,sourceTime:10})
+ assert.deepEqual(montagePosition(clips,6),{index:1,sourceTime:12})
+ assert.deepEqual(montagePosition(clips,99),{index:1,sourceTime:14})
+ assert.equal(montagePosition([],0),null)
+})
+test('per-clip audio fades use output seconds and remain bounded',()=>{
+ const c={start:0,end:8,speed:2,volume:.8,fadeIn:1,fadeOut:1}
+ assert.equal(clipGain(c,0),0)
+ assert.equal(clipGain(c,1),.4)
+ assert.equal(clipGain(c,4),.8)
+ assert.equal(clipGain(c,7),.4)
+ assert.equal(clipGain(c,8),0)
+ assert.deepEqual(clipAudioSettings({speed:5,volume:9,fadeIn:-1,fadeOut:10}),{speed:1,volume:1,fadeIn:0,fadeOut:3})
+ assert.equal(clipGain({start:0,end:4},2),1)
+})
+test('montage speed and sound round trip and old projects keep neutral values',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},clip={file,duration:8,start:0,end:8,speed:2,volume:.4,fadeIn:.5,fadeOut:1}
+ const saved=montageProject([clip])
+ const restored=restoreMontageProject(saved,[{file,duration:8,start:0,end:8}]).clips[0]
+ assert.deepEqual(clipAudioSettings(restored),{speed:2,volume:.4,fadeIn:.5,fadeOut:1})
+ const old={...saved,clips:[{name:file.name,size:file.size,type:file.type,duration:8,start:0,end:8}]}
+ assert.deepEqual(clipAudioSettings(restoreMontageProject(old,[clip]).clips[0]),{speed:1,volume:1,fadeIn:0,fadeOut:0})
+ assert.throws(()=>normalizeMontage([{...clip,duration:200,end:200,speed:.5}]))
+ assert.equal(clipOutputDuration(normalizeMontage([{...clip,duration:400,end:400,speed:2}])[0]),200)
 })
