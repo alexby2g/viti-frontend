@@ -44,7 +44,7 @@ export function projectSettings(raw){
   const total=clips.length?clips.reduce((n,c)=>n+c.end-c.start,0):selection.end-selection.start
   if(clips.length&&total>300)throw new Error('Secuencia demasiado larga.')
   const captions=cleanText(s.captions,65536);parseSrt(captions)
-  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,['cut','fade'],'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,['normal','cinema','warm','mono','vivid'],'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
+  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,['normal','cinema','warm','mono','vivid'],'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
 }
 
 export const layerLimit=12
@@ -158,7 +158,7 @@ export function resizeMontageClip(clip,key,value){
 
 export function montageProject(clips,settings={}){
   const valid=normalizeMontage(clips)
-  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,['cut','fade'],'cut'),silent:settings.silent===true}}
+  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true}}
 }
 export function restoreMontageProject(raw,available){
   if(raw?.format!=='sensaciones-montage-v1'||!Array.isArray(raw.clips)||!raw.clips.length||raw.clips.length>12)throw new Error('Proyecto de montaje inválido.')
@@ -223,4 +223,19 @@ export function introLayers(id,duration,makeId){
  const end=Math.min(5,duration)
  const common={type:'text',x:.5,rotation:0,opacity:1,start:0,end,enter:'fade',exit:'fade',animationSeconds:.5,keyframes:[],font:'sans-serif',background:false,bold:true,outline:true}
  return cleanLayers([{...common,id:makeId(),name:'Título de plantilla',text:p.title,y:p.position,size:.085,color:p.color},{...common,id:makeId(),name:'Subtítulo de plantilla',text:p.subtitle,y:p.position+.12,size:.037,color:'#ffffff',bold:false}])
+}
+
+export const transitionModes=['cut','fade','flash','shutter']
+export const transitionOptions=[{label:'Corte directo',value:'cut'},{label:'Fundido a negro',value:'fade'},{label:'Destello blanco',value:'flash'},{label:'Cortinilla horizontal',value:'shutter'}]
+export function transitionAt(mode,localTime,length){
+ if(!transitionModes.includes(mode)||mode==='cut'||!Number.isFinite(length)||length<=0)return 0
+ const edge=Math.min(.5,length/3)
+ return 1-Math.max(0,Math.min(1,localTime/edge,(length-localTime)/edge))
+}
+export function editorHistoryPush(past,snapshot,limit=20){
+ if(past.at(-1)===snapshot)return past
+ return [...past.slice(-(limit-1)),snapshot]
+}
+export function timelineScale(zoom){
+ return Math.max(1,Math.min(4,Number.isFinite(zoom)?zoom:1))
 }
