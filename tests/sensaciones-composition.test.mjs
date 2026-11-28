@@ -190,3 +190,19 @@ test('montage project restores multiple source ranges, duplicate clips and outpu
   assert.throws(()=>restoreMontageProject(raw,[a]))
   assert.throws(()=>restoreMontageProject({...raw,clips:[{...raw.clips[0],end:99}]},[a,b]))
 })
+
+const audioSource=await readFile(new URL('../src/services/sensacionesAudio.js',import.meta.url),'utf8')
+const {peakEnvelope,sequenceWaveform,additionalWaveform}=await import('data:text/javascript;base64,'+Buffer.from(audioSource).toString('base64'))
+test('audio peaks reflect channel amplitudes rather than invented waveform',()=>{
+  assert.deepEqual(peakEnvelope([new Float32Array([0,.25,-.5,1]),new Float32Array([0,.5,0,.25])],2),[.5,1])
+  assert.deepEqual(peakEnvelope([],2),[])
+})
+test('timeline waveform follows selected and reordered source ranges',()=>{
+  const wave={duration:4,peaks:[.1,.2,.3,.4]}
+  assert.deepEqual(sequenceWaveform(wave,[{start:2,end:4},{start:0,end:2}],4),[.3,.4,.1,.2])
+})
+test('narration stays silent after ending while optional music repeats',()=>{
+  const wave={duration:2,peaks:[.25,.75]}
+  assert.deepEqual(additionalWaveform(wave,4,false,4),[.25,.75,0,0])
+  assert.deepEqual(additionalWaveform(wave,4,true,4),[.25,.75,.25,.75])
+})
