@@ -16,7 +16,7 @@ function waitEvent(node,event,action,signal){
     try{action()}catch(e){finish(e)}
   })
 }
-export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{}}){
+export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{}}){
   if(!canTrim())throw new Error('Usa Chrome, Edge o Brave de escritorio actualizado.')
   const assembly=montage?normalizeMontage(montage):null
   if(assembly)source=assembly[0].file
@@ -36,7 +36,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       const input=audio.createMediaElementSource(video),gain=audio.createGain(),dest=audio.createMediaStreamDestination()
       gain.gain.value=silent?0:Math.max(0,Math.min(1,volume));input.connect(gain);gain.connect(dest)
       if(musicFile){
-        music=document.createElement('audio');music.loop=true;music.preload='auto';musicUrl=URL.createObjectURL(musicFile)
+        music=document.createElement('audio');music.loop=musicLoop;music.preload='auto';musicUrl=URL.createObjectURL(musicFile)
         const track=audio.createMediaElementSource(music),mix=audio.createGain();mix.gain.value=Math.max(0,Math.min(1,musicVolume));track.connect(mix);mix.connect(dest)
       }
       stream=dest.stream
@@ -114,7 +114,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
           drawComposition(ctx,video,options,logo,options.transition==='fade'?1:0,elapsed/speed,outputDuration)
           await waitEvent(recorder,'resume',()=>recorder.resume(),signal)
           if(finished)return
-          await video.play();if(music)await music.play()
+          await video.play();if(music&&!music.ended)await music.play()
           seeking=false
         }catch(e){stop(e)}
       }
