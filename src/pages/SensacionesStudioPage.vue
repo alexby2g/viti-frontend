@@ -10,6 +10,7 @@
       <router-link to="/sensaciones/studio/colecciones"><q-icon name="collections"/> Álbumes y proyectos</router-link>
       <router-link to="/sensaciones/studio/marca"><q-icon name="palette"/> Nexora Brand Studio</router-link>
       <div class="nav-label">ADMINISTRACIÓN</div>
+      <button :class="{'nav-active':activeSection==='community'}" :aria-current="activeSection==='community'?'page':undefined" :disabled="busy" @click="goSection('community')"><q-icon name="groups"/> Nexora Community</button>
       <button :class="{'nav-active':activeSection==='estado'}" :aria-current="activeSection==='estado'?'page':undefined" @click="goSection('estado')"><q-icon name="monitor_heart"/> Estado del estudio</button>
       <div class="nav-label">OTROS ESPACIOS</div>
       <router-link to="/panel" class="legacy-link"><q-icon name="inventory_2"/> <span>Gestión anterior · Viti<small>Clientes, sistemas y pagos</small></span><q-icon name="chevron_right"/></router-link>
@@ -20,13 +21,14 @@
       <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded>{{error}}<template #action><q-btn flat label="Actualizar" @click="refresh"/></template></q-banner>
       <q-banner v-if="notice" class="bg-positive text-white q-mb-md" rounded>{{notice}}</q-banner>
       <section v-show="activeSection==='inicio'" id="inicio" class="dashboard">
-        <div class="creative-hero"><div class="hero-content"><span class="eyebrow">ESPACIO CREATIVO · 8.3</span><h2>De la idea a la pantalla.</h2><p>Produce, edita y organiza tu contenido desde un solo espacio. Tus archivos originales se conservan al trabajar en Nexora Video Lab.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Abrir Nexora Video Lab" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREATE / EDIT / PUBLISH</span></div></div>
+        <div class="creative-hero"><div class="hero-content"><span class="eyebrow">ESPACIO CREATIVO · 8.4</span><h2>De la idea a la pantalla.</h2><p>Produce, edita y organiza tu contenido desde un solo espacio. Tus archivos originales se conservan al trabajar en Nexora Video Lab.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Abrir Nexora Video Lab" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREATE / EDIT / PUBLISH</span></div></div>
         <div class="section-title dashboard-heading"><h2>Tu estudio en cifras</h2><span>{{overview?.counts?'Datos del estudio':'Datos aún no disponibles'}}</span></div>
         <div class="stats"><button v-for="stat in stats" :key="stat.key" class="stat" :disabled="!overview?.ready||busy" @click="openStat(stat.key)"><q-icon :name="stat.icon" size="24px"/><strong>{{overview?.counts?.[stat.key]??'—'}}</strong><span>{{stat.label}}</span><q-icon class="stat-arrow" name="arrow_outward" size="16px"/></button></div>
         <div class="section-title dashboard-heading"><h2>Accesos creativos</h2></div>
         <div class="quick-grid"><button class="quick-card" :disabled="busy" @click="openVideoEditor()"><q-icon name="content_cut"/><strong>Nexora Video Lab</strong><span>Montaje, sonido y efectos visuales</span><q-icon class="quick-arrow" name="arrow_forward"/></button><button class="quick-card" @click="goSection('publicar')"><q-icon name="cloud_upload"/><strong>Nueva publicación</strong><span>Sube una foto o un video como borrador</span><q-icon class="quick-arrow" name="arrow_forward"/></button><router-link class="quick-card" to="/sensaciones/studio/colecciones"><q-icon name="collections_bookmark"/><strong>Álbumes y proyectos</strong><span>Organiza tus producciones y comparaciones</span><q-icon class="quick-arrow" name="arrow_forward"/></router-link><router-link class="quick-card" to="/sensaciones/studio/marca"><q-icon name="palette"/><strong>Nexora Brand Studio</strong><span>Personaliza marca, servicios y colores</span><q-icon class="quick-arrow" name="arrow_forward"/></router-link></div>
         <button class="health-shortcut" @click="goSection('estado')"><q-icon :name="overview?.ready?'check_circle':'info'" :color="overview?.ready?'positive':'orange-4'" size="28px"/><span><strong>{{overview?.ready?'Módulo habilitado':'Revisar estado del estudio'}}</strong><small>{{overview?.uploads_available?'Carga de archivos disponible':'Consulta la configuración de carga y almacenamiento'}}</small></span><q-icon name="chevron_right"/></button>
       </section>
+      <section v-if="activeSection==='community'" class="section"><NexoraCommunityModeration :active="true"/></section>
       <section v-show="activeSection==='estado'" id="estado" class="section health">
         <template v-if="overview?.diagnostics">
         <div class="section-title"><h2>Estado del estudio</h2><q-btn flat color="deep-orange" icon="refresh" label="Comprobar" no-caps @click="refresh"/></div>
@@ -86,6 +88,7 @@ import {capturePoster} from '../services/sensacionesPoster'
 import {validateUpload,uploadFraction,requiresDirectUpload} from '../services/sensacionesUpload'
 import SensacionesVideoEditor from '../components/SensacionesVideoEditor.vue'
 import NexoraBatchUpload from '../components/NexoraBatchUpload.vue'
+import NexoraCommunityModeration from '../components/NexoraCommunityModeration.vue'
 const router=useRouter(),auth=useAuthStore()
 const overview=ref(null),title=ref(''),description=ref(''),file=ref(null),items=ref([]),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false),page=ref(1),last=ref(1),progress=ref(0)
 const batchBusy=ref(false)
@@ -141,7 +144,7 @@ const healthChecks=computed(()=>{const d=overview.value?.diagnostics;if(!d)retur
 ]})
 const fileLabel=computed(()=>overview.value?.direct_uploads?'Foto (15 MiB) o video (250 MiB)':'Foto o video (3 MiB)')
 const workspace=ref(null),activeSection=ref('inicio'),libraryView=ref('grid')
-const sectionCopy={inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
+const sectionCopy={inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
 function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;activeSection.value=id;nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
 function resetFilters(){search.value='';kind.value='';status.value='';return applyFilters()}
 function openStat(key){if(['albums','projects','comparisons'].includes(key)){router.push('/sensaciones/studio/colecciones');return}search.value='';kind.value=key==='photos'?'photo':key==='videos'?'video':'';status.value=key==='published'?'published':key==='drafts'?'draft':'';goSection('biblioteca');applyFilters()}
