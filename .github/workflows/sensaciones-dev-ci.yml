@@ -1,0 +1,24 @@
+name: Sensaciones Video Lab Dev CI
+on:
+  push:
+    branches: [sensaciones-video-lab-54-dev]
+permissions:
+  contents: read
+concurrency:
+  group: sensaciones-dev-ci
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+          cache: npm
+      - run: npm ci
+      - name: Video Lab unit tests
+        run: node --test tests/sensaciones-composition.test.mjs
+      - name: Quasar production build
+        run: npm run build
