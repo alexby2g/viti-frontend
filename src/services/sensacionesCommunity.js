@@ -1,0 +1,23 @@
+// Proposal preparation only. This module never uploads or publishes media.
+export const communityKinds=[{label:'Fotografía',value:'photo'},{label:'Video',value:'video'},{label:'Diseño o edición',value:'design'}]
+const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):''
+export function validateProposal(raw={}){
+ const author=clean(raw.author,80),title=clean(raw.title,120),description=clean(raw.description,600),kind=communityKinds.find(k=>k.value===raw.kind)
+ if(!author)return 'Escribe tu nombre artístico o nombre de autor.'
+ if(!title)return 'Escribe el título del trabajo.'
+ if(!kind)return 'Selecciona el tipo de producción.'
+ if(!description)return 'Describe brevemente tu trabajo.'
+ if(raw.rights!==true)return 'Confirma que tienes los derechos y autorizaciones necesarios.'
+ if(raw.review!==true)return 'Confirma que comprendes que el estudio revisará la propuesta antes de publicar.'
+ return ''
+}
+export function proposalMessage(raw){
+ const error=validateProposal(raw);if(error)throw new Error(error)
+ const kind=communityKinds.find(k=>k.value===raw.kind)
+ return ['Hola, Sensaciones. Quiero presentar una propuesta para la Comunidad Creativa.','Autor: '+clean(raw.author,80),'Trabajo: '+clean(raw.title,120),'Tipo: '+kind.label,'Descripción: '+clean(raw.description,600),'Confirmo que cuento con los derechos y autorizaciones necesarios. Comprendo que el estudio debe revisar y autorizar la publicación.','¿Cómo puedo enviar mi material para revisión?'].join('\n\n')
+}
+export function communityWhatsApp(number,raw){
+ const phone=typeof number==='string'||typeof number==='number'?String(number):''
+ if(!/^\d{7,15}$/.test(phone))return null
+ return 'https://wa.me/'+phone+'?text='+encodeURIComponent(proposalMessage(raw))
+}
