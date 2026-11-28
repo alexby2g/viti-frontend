@@ -1,7 +1,7 @@
 <template>
   <q-card dark class="editor pro-workspace workflow-editor">
     <header class="editor-header">
-      <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB 5.6</div><h2>Editor de video</h2></div>
+      <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB 5.7</div><h2>Editor de video</h2></div>
       <div class="head-actions"><q-btn flat dense icon="undo" aria-label="Deshacer edición" :disable="working||voiceActive||!undoReady" @click="undoEdit"/><q-btn flat dense icon="redo" aria-label="Rehacer edición" :disable="working||voiceActive||!redoStack.length" @click="redoEdit"/><q-btn v-if="voiceActive" color="negative" dense icon="stop" :label="'Mic · '+format(voiceSeconds)" no-caps @click="stopVoice"/><q-btn v-if="montageCount" flat color="deep-orange" icon="arrow_back" :label="'Volver al montaje ( '+montageCount+' )'" no-caps :disable="working" @click="openMontage"/><span v-if="duration" class="head-time">{{format(totalDuration)}} de salida</span><q-btn flat color="grey-4" icon="save" label="Proyecto" no-caps :disable="!duration||working" @click="activeTool='project'"/><q-btn unelevated color="deep-orange" icon="movie" label="Exportar" no-caps :disable="working||!supported||!duration||totalDuration<.5||totalDuration>300" @click="generate"/><q-btn flat round icon="close" aria-label="Cerrar editor" :disable="working" @click="$emit('close')"/></div>
     </header>
     <div v-if="editingClipId||montageCount" class="workflow-strip"><q-icon name="video_library"/><span>{{editingClipId?'Editando un clip del montaje · exporta y aplica los cambios para sustituir su copia':'Montaje disponible · vuelve a la secuencia en cualquier momento'}}</span><q-btn v-if="editingClipId&&result" flat dense color="deep-orange" icon="check" label="Aplicar al clip" no-caps :disable="working" @click="applyClipResult"/></div><nav class="tool-tabs" aria-label="Herramientas de edición"><button v-for="tool in tools" :key="tool.id" :class="{active:activeTool===tool.id}" :aria-pressed="activeTool===tool.id" @click="activeTool=tool.id"><q-icon :name="tool.icon" size="20px"/>{{tool.label}}</button><button :disabled="working" @click="openMontage"><q-icon name="video_library" size="20px"/>Montaje múltiple</button></nav>
@@ -154,7 +154,7 @@
           <canvas v-show="duration>0" ref="monitorCanvas" :class="{draggable:!showOriginal&&!working&&(activeTool==='layers'||activeTool==='effects'||!!anchorMode)}" aria-label="Vista previa del video editado" @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @lostpointercapture="pointerEnd"/>
           <div v-if="!duration" class="empty-monitor"><q-icon name="movie_creation" size="64px"/><p>Importa un video para comenzar</p><q-btn outline color="deep-orange" label="Elegir archivo" no-caps @click="activeTool='media'"/></div>
         </div>
-        <div v-if="duration" class="monitor-controls"><q-btn flat round :icon="playing?'pause':'play_arrow'" :aria-label="playing?'Pausar':'Reproducir'" :disable="working" @click="togglePlayback"/><span>{{format(current)}} / {{format(duration)}}</span><q-slider dark :model-value="current" :min="0" :max="duration" :step=".01" color="deep-orange" :disable="working" @update:model-value="seekSource"/><q-btn flat round icon="fullscreen" aria-label="Ampliar monitor" @click="fullscreenMonitor"/></div>
+        <div v-if="duration" class="monitor-controls"><q-btn flat round :icon="playing?'pause':'play_arrow'" :aria-label="playing?'Pausar':'Reproducir'" :disable="working" @click="togglePlayback"/><span>{{format(current)}} / {{format(duration)}}</span><q-slider dark :model-value="current" :min="0" :max="duration" :step=".01" color="deep-orange" :disable="working" @update:model-value="seekSource"/><q-btn flat round icon="photo_camera" aria-label="Guardar fotograma PNG" title="Guardar fotograma PNG" :disable="working||voiceActive" @click="captureEditedFrame"/><q-btn flat round icon="fullscreen" aria-label="Ampliar monitor" @click="fullscreenMonitor"/></div>
         <div class="monitor-footer"><span>{{showOriginal?'Original sin efectos':'Vista previa visual en directo'}}</span><span v-if="duration">{{formatMode==='original'?'Original':formatMode==='wide'?'16:9':formatMode==='vertical'?'9:16':'1:1'}} · {{height}}p</span></div>
         <p v-if="duration" class="note monitor-note">El monitor muestra el fragmento actual con los efectos. El montaje completo y la música mezclada se comprueban al exportar.</p>
       </section>
@@ -539,11 +539,11 @@ function seekTimeline(event){if(working.value)return;const rect=event.currentTar
 function jumpClip(index){const clip=(clips.value.length?clips.value:[{start:start.value,end:end.value}])[index];if(clip){stopSelection();seekSource(clip.start);clipHint=index}}
 watch(activeTool,()=>nextTick(()=>{if(inspector.value)inspector.value.scrollTop=0}))
 function fullscreenMonitor(){const node=monitorCanvas.value?.parentElement;if(node?.requestFullscreen)node.requestFullscreen().catch(()=>{error.value='No se pudo ampliar el monitor.'})}
-function renderMonitor(){
-  const v=preview.value,c=monitorCanvas.value
+function renderMonitor(event=null,captureCanvas=null){
+  const v=preview.value,c=captureCanvas||monitorCanvas.value
   if(!v||!c||v.readyState<2||!v.videoWidth||!v.videoHeight)return
   const [ow,oh]=outputSize(v.videoWidth,v.videoHeight,height.value,showOriginal.value?'original':formatMode.value)
-  const scale=Math.min(1,960/Math.max(ow,oh)),w=Math.max(2,Math.round(ow*scale)),h=Math.max(2,Math.round(oh*scale))
+  const scale=captureCanvas?1:Math.min(1,960/Math.max(ow,oh)),w=Math.max(2,Math.round(ow*scale)),h=Math.max(2,Math.round(oh*scale))
   if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   const ctx=c.getContext('2d',{alpha:false});if(!ctx)return
   if(showOriginal.value){secondaryNode?.pause();drawComposition(ctx,v,{fit:'contain'});return}
@@ -562,10 +562,23 @@ function renderMonitor(){
   monitorTime=Math.min(totalDuration.value,at);outputClock.value=monitorTime
   syncSecondary(secondaryNode,effects.value.pip,monitorTime,playing.value&&!working.value,()=>{error.value='No se pudo reproducir el segundo video.'})
   drawComposition(ctx,v,{...layerOptions(),transition:transition.value,fit:fit.value,filter:filter.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,cues:trackCues.value,titleAnimation:titleAnimation.value,logoOpacity:logoOpacity.value},monitorLogo,fade,monitorTime,totalDuration.value)
+  if(captureCanvas)return
   if(!working.value&&activeTool.value==='layers'&&selectedLayer.value&&layerActive(selectedLayer.value,monitorTime))drawLayerSelection(ctx,animatedLayer(selectedLayer.value,monitorTime),layerImages.get(selectedLayerId.value))
   if(activeTool.value==='effects'&&!working.value){const e=effects.value[movingEffect.value];if(e.enabled){ctx.save();ctx.strokeStyle='#ff985c';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(e.x*w-10,e.y*h);ctx.lineTo(e.x*w+10,e.y*h);ctx.moveTo(e.x*w,e.y*h-10);ctx.lineTo(e.x*w,e.y*h+10);ctx.stroke();ctx.restore()}}
   if(drag&&snapEnabled.value&&!working.value){ctx.save();ctx.strokeStyle='#40d6e6';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();if(guides.value.x!==null){ctx.moveTo(guides.value.x*w,0);ctx.lineTo(guides.value.x*w,h)}if(guides.value.y!==null){ctx.moveTo(0,guides.value.y*h);ctx.lineTo(w,guides.value.y*h)}ctx.stroke();ctx.restore()}
   if(!working.value&&activeTool.value==='text'&&anchorMode.value){const x=(anchorMode.value==='title'?titleX.value:captionX.value)*w,y=(anchorMode.value==='title'?titleY.value:captionY.value)*h;ctx.save();ctx.strokeStyle='#ff985c';ctx.lineWidth=2;ctx.strokeRect(x-12,y-12,24,24);ctx.restore()}
+}
+function captureEditedFrame(){
+  const v=preview.value
+  if(working.value||voiceActive.value||!v||v.seeking||v.readyState<2){error.value='Espera a que el fotograma esté disponible.';return}
+  stopSelection()
+  try{
+    if(!showOriginal.value&&effects.value.pip.enabled&&(!secondaryReady.value||secondaryNode?.seeking)){error.value='Espera a que se prepare el segundo video.';return}
+    const canvas=document.createElement('canvas')
+    renderMonitor(null,canvas)
+    const name='sensaciones-'+(showOriginal.value?'original':'editado')+'-'+Math.round(current.value*1000)+'ms.png'
+    canvas.toBlob(blob=>{if(disposed)return;if(!blob){error.value='No se pudo generar el PNG.';return}const objectUrl=URL.createObjectURL(blob),a=document.createElement('a');a.href=objectUrl;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000)},'image/png')
+  }catch(e){error.value=e.message||'No se pudo capturar el fotograma.'}
 }
 function pointerPosition(event){const rect=monitorCanvas.value.getBoundingClientRect();return {x:Math.min(1,Math.max(0,(event.clientX-rect.left)/rect.width)),y:Math.min(1,Math.max(0,(event.clientY-rect.top)/rect.height))}}
 function pointerDown(event){
