@@ -141,9 +141,9 @@ export function normalizeMontage(input){
   const clips=input.map(c=>{
     if(!c||!c.file||!Number.isFinite(c.file.size)||c.file.size<=0||c.file.size>262144000||!['video/mp4','video/webm'].includes(c.file.type))throw new Error('Cada archivo debe ser MP4 o WebM y pesar hasta 250 MiB.')
     if(!Number.isFinite(c.duration)||!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end>c.duration+.02||c.end-c.start<.5)throw new Error('Recorte de clip inválido.')
-    return {file:c.file,duration:c.duration,start:c.start,end:Math.min(c.duration,c.end)}
+    return {file:c.file,duration:c.duration,start:c.start,end:Math.min(c.duration,c.end),...clipAudioSettings(c)}
   })
-  const total=clips.reduce((n,c)=>n+c.end-c.start,0)
+  const total=clips.reduce((n,c)=>n+clipOutputDuration(c),0)
   if(total>300.001)throw new Error('El montaje no puede superar cinco minutos.')
   return clips
 }
@@ -158,7 +158,7 @@ export function resizeMontageClip(clip,key,value){
 
 export function montageProject(clips,settings={}){
   const valid=normalizeMontage(clips)
-  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true}}
+  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end,...clipAudioSettings(c)})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true}}
 }
 export function restoreMontageProject(raw,available){
   if(raw?.format!=='sensaciones-montage-v1'||!Array.isArray(raw.clips)||!raw.clips.length||raw.clips.length>12)throw new Error('Proyecto de montaje inválido.')
@@ -166,7 +166,7 @@ export function restoreMontageProject(raw,available){
     if(!c||typeof c.name!=='string'||!Number.isFinite(c.duration))throw new Error('Referencia de archivo inválida.')
     const match=available.find(a=>a.file.name===c.name&&a.file.size===c.size&&a.file.type===c.type&&Math.abs(a.duration-c.duration)<.1)
     if(!match)throw new Error('Importa primero el archivo original: '+c.name.slice(0,150))
-    return {...match,start:c.start,end:c.end}
+    return {...match,start:c.start,end:c.end,...clipAudioSettings(c)}
   })
   normalizeMontage(clips)
   return {clips,settings:montageProject(clips,raw.settings||{}).settings}
@@ -238,4 +238,23 @@ export function editorHistoryPush(past,snapshot,limit=20){
 }
 export function timelineScale(zoom){
  return Math.max(1,Math.min(4,Number.isFinite(zoom)?zoom:1))
+}
+
+export function clipAudioSettings(c={}){
+ return {speed:choice(c.speed,speedValues,1),volume:clamp(c.volume,0,1,1),fadeIn:clamp(c.fadeIn,0,3,0),fadeOut:clamp(c.fadeOut,0,3,0)}
+}
+export function clipOutputDuration(c,globalSpeed=1){return Math.max(0,c.end-c.start)/(globalSpeed*clipAudioSettings(c).speed)}
+export function clipGain(c,sourceTime,globalSpeed=1){
+ const s=clipAudioSettings(c),length=clipOutputDuration(c,globalSpeed),t=Math.max(0,Math.min(length,(sourceTime-c.start)/(s.speed*globalSpeed)))
+ const a=Math.min(s.fadeIn,length),b=Math.min(s.fadeOut,length)
+ return s.volume*Math.min(1,a?t/a:1,b?(length-t)/b:1)
+}
+export function montagePosition(clips,time){
+ if(!clips.length)return null
+ let t=Math.max(0,Number.isFinite(time)?time:0)
+ for(let i=0;i<clips.length;i++){
+  const c=clips[i],len=clipOutputDuration(c)
+  if(t<len||i===clips.length-1)return {index:i,sourceTime:c.start+Math.min(len,t)*clipAudioSettings(c).speed}
+  t-=len
+ }
 }
