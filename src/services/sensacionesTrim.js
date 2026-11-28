@@ -1,6 +1,6 @@
 // Browser-local editing. The original is never modified.
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime} from './sensacionesComposition'
-import {speedValues,normalizeMontage,transitionAt} from './sensacionesProject'
+import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain} from './sensacionesProject'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
@@ -25,7 +25,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
   const video=document.createElement('video'),canvas=document.createElement('canvas')
   let url=URL.createObjectURL(source),activeSource=source
   video.preload='auto';video.playsInline=true;video.muted=silent&&!musicFile
-  let audio,stream,recorder,raf,interval,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl
+  let audio,stream,recorder,raf,interval,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain
   try{
     // Create audio context during the initiating click, before awaiting metadata.
     if(!silent||musicFile){
@@ -33,7 +33,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       if(!Audio)throw new Error('El navegador no permite procesar audio.')
       audio=new Audio()
       await audio.resume()
-      const input=audio.createMediaElementSource(video),gain=audio.createGain(),dest=audio.createMediaStreamDestination()
+      const input=audio.createMediaElementSource(video),dest=audio.createMediaStreamDestination();gain=audio.createGain()
       gain.gain.value=silent?0:Math.max(0,Math.min(1,volume));input.connect(gain);gain.connect(dest)
       if(musicFile){
         music=document.createElement('audio');music.loop=musicLoop;music.preload='auto';musicUrl=URL.createObjectURL(musicFile)
@@ -43,12 +43,13 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     }
     await waitEvent(video,'loadeddata',()=>{video.src=url},signal)
     if(!video.videoWidth)throw new Error('Video no compatible.')
-    const clips=assembly||normalizeSegments(segments||[{start,end}],video.duration),total=clips.reduce((sum,c)=>sum+c.end-c.start,0)
+    const clips=assembly||normalizeSegments(segments||[{start,end}],video.duration),total=clips.reduce((sum,c)=>sum+clipOutputDuration(c,speed),0)
     const seek=async time=>{if(Math.abs(video.currentTime-time)>.005)await waitEvent(video,'seeked',()=>{video.currentTime=time},signal)}
-    const outputDuration=total/speed
+    const outputDuration=total
     if(outputDuration>300||outputDuration<.5)throw new Error('La duración final debe estar entre 0,5 segundos y 5 minutos.')
     if(options.cues?.some(c=>c.end>outputDuration+.02))throw new Error('Hay subtítulos fuera de la duración final.')
     video.playbackRate=speed;video.preservesPitch=true
+    function updateGain(clip,time){if(gain){const value=silent?0:Math.max(0,Math.min(1,volume))*clipGain(clip,time,speed);gain.gain.setValueAtTime(value,audio.currentTime)}}
     async function loadClip(clip){
       if(clip.file&&clip.file!==activeSource){
         const previous=url;url=URL.createObjectURL(clip.file);activeSource=clip.file
@@ -56,7 +57,9 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         video.playbackRate=speed;video.preservesPitch=true
       }
       if(!video.videoWidth||!Number.isFinite(video.duration)||clip.end>video.duration+.02)throw new Error('La duración real de un clip no coincide con el recorte.')
+      video.playbackRate=speed*clipAudioSettings(clip).speed;video.preservesPitch=true
       await seek(clip.start)
+      updateGain(clip,clip.start)
     }
     await loadClip(clips[0])
     if(options.effects?.pip?.enabled){
@@ -69,7 +72,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(logoFile){logo=await createImageBitmap(logoFile);if(!logo.width||!logo.height||logo.width*logo.height>16000000)throw new Error('Logotipo demasiado grande.')}
     if(music)await waitEvent(music,'loadeddata',()=>{music.src=musicUrl},signal)
     ;[canvas.width,canvas.height]=outputSize(video.videoWidth,video.videoHeight,maxHeight,options.format)
-    const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,video,options,logo,transitionAt(options.transition,0,(clips[0].end-clips[0].start)/speed),0,outputDuration)
+    const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,video,options,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,outputDuration)
     const visual=canvas.captureStream(30)
     if(stream)visual.getAudioTracks().forEach(t=>t.stop())
     const combined=new MediaStream([...visual.getVideoTracks(),...(stream?.getAudioTracks()||[])])
@@ -96,8 +99,8 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         onProgress(1);resolve(new File(chunks,'sensaciones-edicion.'+(type==='video/mp4'?'mp4':'webm'),{type}))
       }
       const draw=()=>{if(finished)return
-        if(!seeking){const clip=clips[index],length=clip.end-clip.start,fade=transitionAt(options.transition,(video.currentTime-clip.start)/speed,length/speed)
-          const time=(elapsed+Math.max(0,video.currentTime-clip.start))/speed
+        if(!seeking){const clip=clips[index],rate=speed*clipAudioSettings(clip).speed,local=Math.max(0,(video.currentTime-clip.start)/rate),fade=transitionAt(options.transition,local,clipOutputDuration(clip,speed))
+          const time=elapsed+local
           try{syncSecondary(secondary,options.effects?.pip,time,true,()=>stop(new Error('No se pudo reproducir el segundo video.')));drawComposition(ctx,video,options,logo,fade,time,outputDuration)}catch(e){stop(e);return}}
         raf=requestAnimationFrame(draw)
       }
@@ -105,13 +108,13 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         seeking=true;video.pause();music?.pause();secondary?.pause()
         try{
           await waitEvent(recorder,'pause',()=>recorder.pause(),signal)
-          elapsed+=clips[index].end-clips[index].start;index++
+          elapsed+=clipOutputDuration(clips[index],speed);index++
           await loadClip(clips[index])
           if(finished)return
-          const target=secondaryTime(secondary,options.effects?.pip,elapsed/speed)
+          const target=secondaryTime(secondary,options.effects?.pip,elapsed)
           if(target!==null&&Math.abs(secondary.currentTime-target)>.025)await waitEvent(secondary,'seeked',()=>{secondary.currentTime=target},signal)
           lastTime=video.currentTime;lastAdvance=performance.now()
-          drawComposition(ctx,video,options,logo,transitionAt(options.transition,0,(clips[index].end-clips[index].start)/speed),elapsed/speed,outputDuration)
+          drawComposition(ctx,video,options,logo,transitionAt(options.transition,0,clipOutputDuration(clips[index],speed)),elapsed,outputDuration)
           await waitEvent(recorder,'resume',()=>recorder.resume(),signal)
           if(finished)return
           await video.play();if(music&&!music.ended)await music.play()
@@ -121,10 +124,11 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       const tick=()=>{
         if(finished||seeking)return
         const clip=clips[index],now=performance.now()
+        updateGain(clip,video.currentTime)
         if(video.currentTime>lastTime+.01){lastTime=video.currentTime;lastAdvance=now}
         if(video.ended||video.currentTime>=clip.end-.015){if(index===clips.length-1)stop();else void advance();return}
         if(now-lastAdvance>12000){stop(new Error('La reproducción se detuvo durante la exportación.'));return}
-        onProgress(Math.max(0,Math.min(.99,(elapsed+Math.max(0,video.currentTime-clip.start))/total)))
+        onProgress(Math.max(0,Math.min(.99,(elapsed+Math.max(0,video.currentTime-clip.start)/(speed*clipAudioSettings(clip).speed))/total)))
       }
       if(signal?.aborted||document.hidden){reject(new Error('Edición cancelada o pestaña no visible.'));return}
       recorder.start(1000)
