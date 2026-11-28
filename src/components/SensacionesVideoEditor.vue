@@ -2,7 +2,7 @@
   <q-card dark class="editor pro-workspace workflow-editor">
     <header class="editor-header">
       <div class="editor-brand"><div class="eyebrow">SENSACIONES / VIDEO LAB</div><h2>Editor de video</h2></div>
-      <div class="head-actions"><q-btn v-if="montageCount" flat color="deep-orange" icon="arrow_back" :label="'Volver al montaje ( '+montageCount+' )'" no-caps :disable="working" @click="openMontage"/><span v-if="duration" class="head-time">{{format(totalDuration)}} de salida</span><q-btn flat color="grey-4" icon="save" label="Proyecto" no-caps :disable="!duration||working" @click="activeTool='project'"/><q-btn unelevated color="deep-orange" icon="movie" label="Exportar" no-caps :disable="working||!supported||!duration||totalDuration<.5||totalDuration>300" @click="generate"/><q-btn flat round icon="close" aria-label="Cerrar editor" :disable="working" @click="$emit('close')"/></div>
+      <div class="head-actions"><q-btn v-if="voiceActive" color="negative" dense icon="stop" :label="'Mic · '+format(voiceSeconds)" no-caps @click="stopVoice"/><q-btn v-if="montageCount" flat color="deep-orange" icon="arrow_back" :label="'Volver al montaje ( '+montageCount+' )'" no-caps :disable="working" @click="openMontage"/><span v-if="duration" class="head-time">{{format(totalDuration)}} de salida</span><q-btn flat color="grey-4" icon="save" label="Proyecto" no-caps :disable="!duration||working" @click="activeTool='project'"/><q-btn unelevated color="deep-orange" icon="movie" label="Exportar" no-caps :disable="working||!supported||!duration||totalDuration<.5||totalDuration>300" @click="generate"/><q-btn flat round icon="close" aria-label="Cerrar editor" :disable="working" @click="$emit('close')"/></div>
     </header>
     <div v-if="editingClipId||montageCount" class="workflow-strip"><q-icon name="video_library"/><span>{{editingClipId?'Editando un clip del montaje · exporta y aplica los cambios para sustituir su copia':'Montaje disponible · vuelve a la secuencia en cualquier momento'}}</span><q-btn v-if="editingClipId&&result" flat dense color="deep-orange" icon="check" label="Aplicar al clip" no-caps :disable="working" @click="applyClipResult"/></div><nav class="tool-tabs" aria-label="Herramientas de edición"><button v-for="tool in tools" :key="tool.id" :class="{active:activeTool===tool.id}" :aria-pressed="activeTool===tool.id" @click="activeTool=tool.id"><q-icon :name="tool.icon" size="20px"/>{{tool.label}}</button><button :disabled="working" @click="openMontage"><q-icon name="video_library" size="20px"/>Montaje múltiple</button></nav>
     <q-banner v-if="error" dense class="bg-negative text-white editor-error">{{error}}<template #action><q-btn flat round dense icon="close" aria-label="Cerrar aviso" @click="error=''"/></template></q-banner>
@@ -125,7 +125,7 @@
           <h3>Música de fondo</h3>
           <q-file dark outlined v-model="musicFile" label="Música o narración (hasta 20 MiB)" accept=".mp3,.wav,.m4a,.ogg,.webm,.aac" :max-file-size="20971520" clearable :disable="working" @rejected="error='Archivo de audio no admitido o demasiado grande.'"/>
           <div v-if="musicFile" class="volume"><span>Volumen de música: {{Math.round(musicVolume*100)}}%</span><q-slider dark v-model="musicVolume" :min="0" :max="1" :step=".05" color="deep-orange" :disable="working"/></div>
-          <p class="note">Usa música propia o con licencia. Si es más corta, se repetirá durante la edición. El control Silenciar audio original silencia el sonido original, no la música.</p>
+          <p class="note">Usa música propia o con licencia. Puedes activar o desactivar la repetición. El control Silenciar audio original silencia el sonido original, no la música.</p>
         </section>
 <section class="lab-panel audio-tools"><h3>Locución y análisis</h3><div class="options"><q-btn outline color="deep-orange" icon="mic" label="Grabar voz" no-caps :disable="working||voiceActive" @click="startVoice"/><q-btn v-if="voiceActive" color="negative" icon="stop" label="Detener" no-caps @click="stopVoice"/><q-btn v-if="voiceActive" flat label="Cancelar" no-caps @click="cancelVoice"/></div><p v-if="voiceActive" role="status">Micrófono · {{format(voiceSeconds)}} / 5:00</p><audio v-if="voiceUrl" :src="voiceUrl" controls style="width:100%"/><q-toggle v-if="musicFile" dark v-model="musicLoop" label="Repetir pista adicional" :disable="working||voiceActive"/><p class="note">La voz se usa como pista adicional desde el inicio del montaje, sin repetición por defecto. No se envía al servidor mientras editas.</p><div class="options"><q-btn flat color="deep-orange" icon="graphic_eq" label="Onda original" no-caps :disable="working||waveBusy||voiceActive" @click="analyzeAudio('source')"/><q-btn flat color="deep-orange" label="Onda adicional" no-caps :disable="working||waveBusy||!musicFile||voiceActive" @click="analyzeAudio('music')"/></div><p v-if="waveStatus" class="note">{{waveStatus}}</p><svg v-if="waveform.length" class="audio-wave" viewBox="0 0 240 64" role="img" aria-label="Forma de onda del audio"><line x1="0" y1="32" x2="240" y2="32" stroke="#686873"/><line v-for="(peak,i) in waveform" :key="i" :x1="i*240/waveform.length+1" :x2="i*240/waveform.length+1" :y1="32-Math.max(.8,peak*30)" :y2="32+Math.max(.8,peak*30)" stroke="#ff985c" stroke-width="1.5"/></svg></section><p class="note">La mezcla de música y voz se comprueba en el archivo exportado.</p></div>
         <div v-if="duration>0" v-show="activeTool==='project'" class="tool-panel">        <section class="lab-panel">
@@ -158,8 +158,8 @@
           <div class="track-board" v-if="totalDuration>0">
             <div class="timeline-head"><strong>Vista de pistas</strong><span>{{format(totalDuration)}}</span></div>
             <div class="track"><span>Video</span><div class="track-lane video-lane"><button v-for="(block,i) in trackClips" :key="i" type="button" class="track-video" :style="{flex:block.length}" :title="'Ir al fragmento '+(i+1)+' · '+format(block.length)" :disabled="working" @click="jumpClip(i)">{{i+1}}</button></div></div>
-            <div class="track"><span>Audio original</span><div class="track-lane"><div v-if="!silent" class="track-audio" :style="{width:'100%'}">Audio · {{Math.round(volume*100)}}%</div></div></div>
-            <div class="track"><span>Música</span><div class="track-lane"><div v-if="musicFile" class="track-music" :style="{width:'100%'}">Música · {{Math.round(musicVolume*100)}}%</div></div></div>
+            <div class="track"><span>Audio original</span><div class="track-lane"><div v-if="!silent" class="track-audio wave-track" :style="{width:'100%'}"><svg v-if="originalTimelineWave.length" viewBox="0 0 240 20" preserveAspectRatio="none" aria-label="Onda de audio original"><line v-for="(peak,i) in originalTimelineWave" :key="i" :x1="i*2+1" :x2="i*2+1" :y1="10-Math.max(.3,peak*9)" :y2="10+Math.max(.3,peak*9)" stroke="#8de1c8" stroke-width="1"/></svg><span v-else>Audio · {{Math.round(volume*100)}}%</span></div></div></div>
+            <div class="track"><span>Música</span><div class="track-lane"><div v-if="musicFile" class="track-music wave-track" :style="{width:'100%'}"><svg v-if="extraTimelineWave.length" viewBox="0 0 240 20" preserveAspectRatio="none" aria-label="Onda de pista adicional"><line v-for="(peak,i) in extraTimelineWave" :key="i" :x1="i*2+1" :x2="i*2+1" :y1="10-Math.max(.3,peak*9)" :y2="10+Math.max(.3,peak*9)" stroke="#b7cbff" stroke-width="1"/></svg><span v-else>{{musicLoop?'Música':'Audio adicional'}} · {{Math.round(musicVolume*100)}}%</span></div></div></div>
             <div class="track"><span>Textos</span><div class="track-lane"><div v-if="overlayTitle||logoFile" class="track-text" :style="{width:'100%'}">{{overlayTitle?'Título':''}}{{overlayTitle&&logoFile?' + ':''}}{{logoFile?'Marca':''}}</div></div></div>
             <div v-for="(layer,i) in layers" :key="layer.id" class="track"><span :title="layer.name">Capa {{i+1}}</span><div class="track-lane"><button v-if="layer.start<totalDuration" class="track-overlay" :class="{selected:selectedLayerId===layer.id}" :style="{left:(layer.start/totalDuration*100)+'%',width:((Math.min(layer.end,totalDuration)-layer.start)/totalDuration*100)+'%'}" :title="layer.name" :disabled="working" @click="selectLayer(layer.id);seekLayer(layer)">{{layer.name}}</button><span v-for="key in (layer.keyframes||[]).filter(k=>k.time<=totalDuration)" :key="key.time" class="track-key" :style="{left:(key.time/totalDuration*100)+'%'}" :title="'Fotograma '+format(key.time)">◆</span></div></div>
             <div v-if="effects.pip.enabled" class="track"><span>Video 2</span><div class="track-lane"><button v-if="effects.pip.start<totalDuration" class="track-overlay" :style="{left:(effects.pip.start/totalDuration*100)+'%',width:(Math.max(0,Math.min(effects.pip.end,effects.pip.start+(secondaryDuration||300),totalDuration)-effects.pip.start)/totalDuration*100)+'%',background:'#496693'}" :disabled="working" @click="activeTool='effects';seekOutput(effects.pip.start+.03)">{{secondaryName||'Video superpuesto'}}</button></div></div>
@@ -178,7 +178,7 @@
 <script setup>
 import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
 import SensacionesMontage from './SensacionesMontage.vue'
-import {readWaveform,recordVoice} from '../services/sensacionesAudio'
+import {readWaveform,recordVoice,sequenceWaveform,additionalWaveform} from '../services/sensacionesAudio'
 import {drawComposition,outputSize,hitLayer,drawLayerSelection,layerActive,syncSecondary} from '../services/sensacionesComposition'
 import {mediaUrl} from '../services/sensacionesMedia'
 import {canTrim,renderTrim} from '../services/sensacionesTrim'
@@ -207,13 +207,13 @@ const tools=[{id:'media',label:'Archivos',icon:'folder_open'},{id:'trim',label:'
 const clips=ref([]),transition=ref('cut'),formatMode=ref('original'),fit=ref('contain'),filter=ref('normal'),brightness=ref(1),contrast=ref(1),saturation=ref(1)
 const cameraZoom=ref(1),cameraX=ref(0),cameraY=ref(0)
 const overlayTitle=ref(''),subtitle=ref(''),logoFile=ref(null),logoOpacity=ref(.8),musicFile=ref(null),musicVolume=ref(.25),musicLoop=ref(true)
-const waveform=ref([]),waveStatus=ref(''),waveBusy=ref(false),voiceActive=ref(false),voiceSeconds=ref(0),voiceUrl=ref('')
+const originalWave=ref(null),extraWave=ref(null),waveform=ref([]),waveStatus=ref(''),waveBusy=ref(false),voiceActive=ref(false),voiceSeconds=ref(0),voiceUrl=ref('')
 let waveRevision=0,voiceSession=null,voiceController=null
 function clearVoicePreview(){if(voiceUrl.value)URL.revokeObjectURL(voiceUrl.value);voiceUrl.value=''}
 async function analyzeAudio(which){
   const file=which==='music'?musicFile.value:source.value;if(!file)return
   const rev=++waveRevision;waveBusy.value=true;waveform.value=[];waveStatus.value='Analizando audio local…'
-  try{const result=await readWaveform(file);if(disposed||rev!==waveRevision)return;waveform.value=result.peaks;waveStatus.value=(which==='music'?'Pista adicional':'Audio original')+' · '+format(result.duration)}catch(e){if(!disposed&&rev===waveRevision)waveStatus.value='No se pudo leer la onda de este formato o tamaño. El video sigue editable.'}finally{if(rev===waveRevision)waveBusy.value=false}
+  try{const result=await readWaveform(file);if(disposed||rev!==waveRevision)return;waveform.value=result.peaks;if(which==='music')extraWave.value=result;else originalWave.value=result;waveStatus.value=(which==='music'?'Pista adicional':'Audio original')+' · '+format(result.duration)}catch(e){if(!disposed&&rev===waveRevision)waveStatus.value='No se pudo leer la onda de este formato o tamaño. El video sigue editable.'}finally{if(rev===waveRevision)waveBusy.value=false}
 }
 async function startVoice(){
   if(working.value||voiceActive.value)return
@@ -223,7 +223,8 @@ async function startVoice(){
 }
 function stopVoice(){if(voiceSession)voiceSession.stop();else voiceController?.abort()}
 function cancelVoice(){voiceController?.abort()}
-watch([source,musicFile],()=>{++waveRevision;waveform.value=[];waveStatus.value='';waveBusy.value=false;clearVoicePreview()})
+watch(source,()=>{cancelVoice();++waveRevision;originalWave.value=null;waveform.value=[];waveStatus.value='';waveBusy.value=false})
+watch(musicFile,()=>{++waveRevision;extraWave.value=null;waveform.value=[];waveStatus.value='';waveBusy.value=false;clearVoicePreview()})
 const movingEffect=ref('pip'),effects=ref(cleanEffects()),secondaryFile=ref(null),secondaryReady=ref(false),secondaryDuration=ref(0),secondaryName=ref('')
 let secondaryNode=null,secondaryUrl='',secondaryRevision=0
 const maskOptions=[{label:'Rectangular',value:'rectangle'},{label:'Circular / ovalada',value:'circle'}]
@@ -367,6 +368,8 @@ function parseCues(){try{const cues=parseSrt(captions.value);if(cues.some(c=>c.e
 const trackClips=computed(()=>(clips.value.length?clips.value:[{start:start.value,end:end.value}]).map(c=>({length:(c.end-c.start)/speed.value})))
 const trackCues=computed(()=>{try{return parseSrt(captions.value).filter(c=>c.end<=totalDuration.value+.02)}catch{return []}})
 watch([captions,totalDuration],()=>{captionsChecked.value=''})
+const originalTimelineWave=computed(()=>sequenceWaveform(originalWave.value,clips.value.length?clips.value:[{start:start.value,end:end.value}]))
+const extraTimelineWave=computed(()=>additionalWaveform(extraWave.value,totalDuration.value,musicLoop.value))
 const projectRefs={speed,captions,height,silent,volume,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,titleAnimation,logoOpacity,musicVolume,musicLoop,titleX,titleY,titleSize,captionX,captionY,captionSize}
 function saveProject(){
   try{
@@ -534,4 +537,5 @@ onBeforeUnmount(()=>{disposed=true;cancelVoice();clearVoicePreview();++waveRevis
 .workflow-editor{position:relative}.workflow-strip{display:flex;align-items:center;gap:8px;padding:6px 18px;background:#25231f;border-bottom:1px solid #ff681e22;color:#efb58e;font-size:12px;flex-shrink:0}.workflow-strip span{flex:1}.workflow-editor .tool-tabs{background:#1b1b22;padding:8px 14px;gap:5px}.workflow-editor .tool-tabs button{border:1px solid transparent}.workflow-editor .tool-tabs button.active{border-color:#ff681e44}.workflow-editor .inspector{scrollbar-width:thin}.workflow-editor .monitor-stage{box-shadow:inset 0 0 0 1px #ffffff08}.workflow-editor .editor-header{min-height:57px}@media(max-width:760px){.workflow-strip{padding:5px 8px;font-size:10px}}
 .camera-panel{display:grid;gap:6px;padding:12px;background:#25252d;border:1px solid #ffffff14;border-radius:8px}.camera-panel h4{font-size:13px;margin:0;color:#ffb38b}
 .audio-wave{width:100%;background:#111116;border:1px solid #ffffff16;border-radius:6px;display:block}.audio-tools{margin-top:8px}
+.wave-track svg{width:100%;height:100%;display:block}.wave-track{overflow:hidden}
 </style>
