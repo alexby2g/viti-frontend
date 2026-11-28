@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -409,4 +409,24 @@ test('montage rejects excessive embedded images without mutating original clips'
  assert.ok(data.length*layers.length>montageImageBudget)
  assert.throws(()=>updateClipLook([a],'a',{layers}))
  assert.equal(a.look,undefined)
+})
+
+test('duplicate retains source reference but isolates visual settings and respects sequence limits',()=>{
+ const file={name:'a.mp4',size:1024,type:'video/mp4'},a={id:'a',file,duration:10,start:1,end:5,look:cleanClipLook({title:'Original',layers:[{id:'t',type:'text',text:'Hola',start:0,end:2}]})}
+ const next=duplicateMontageClip([a],'a','b')
+ assert.equal(next.length,2);assert.equal(next[0],a);assert.equal(next[1].file,file);assert.equal(next[1].id,'b')
+ next[1].look.layers[0].text='Cambio';assert.equal(a.look.layers[0].text,'Hola')
+ assert.throws(()=>duplicateMontageClip([a],'a','a'))
+ assert.throws(()=>duplicateMontageClip(Array.from({length:12},(_,i)=>({...a,id:String(i)})),'0','new'))
+})
+test('paste visual and audio settings independently without changing the target source or range',()=>{
+ const a={id:'a',file:{name:'a.mp4',size:100,type:'video/mp4'},duration:8,start:0,end:4,speed:2,volume:.4,fadeIn:1,look:cleanClipLook({title:'Look',cameraZoom:2})}
+ const b={id:'b',file:{name:'b.mp4',size:200,type:'video/mp4'},duration:10,start:2,end:6,speed:1,volume:.8}
+ const copied=copyClipSettings(a),visual=pasteClipSettings([a,b],'b',copied,'visual')[1]
+ assert.equal(visual.file,b.file);assert.equal(visual.start,2);assert.equal(visual.end,6);assert.equal(visual.speed,1);assert.equal(visual.volume,.8);assert.equal(visual.look.title,'Look')
+ const audio=pasteClipSettings([a,b],'b',copied,'audio')[1]
+ assert.equal(audio.look,undefined);assert.equal(audio.speed,2);assert.equal(audio.volume,.4);assert.equal(audio.fadeIn,1)
+ assert.equal(pasteClipSettings([a,b],'b',copied,'all')[1].look.cameraZoom,2)
+ assert.equal(b.look,undefined)
+ assert.throws(()=>pasteClipSettings([a,{...b,kind:'freeze',freezeAt:3,holdSeconds:2}],'b',copied,'all'))
 })
