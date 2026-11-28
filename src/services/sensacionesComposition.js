@@ -53,7 +53,11 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
   textLine(options.cues?.length?captionAt(options.cues,time):options.subtitle,h*bound(options.captionY,0,1,.84),bound(options.captionSize,.02,.3,.04),w*bound(options.captionX,0,1,.5))
   if(logo){const scale=Math.min(w*.20/logo.width,h*.14/logo.height);const lw=logo.width*scale,lh=logo.height*scale;ctx.globalAlpha=bound(options.logoOpacity,0.1,1,.8);ctx.drawImage(logo,w-lw-base*.035,base*.035,lw,lh);ctx.globalAlpha=1}
   drawLayers(ctx,options.layers,options.layerImages,time)
-  if(fade>0){ctx.fillStyle='rgba(0,0,0,'+bound(fade,0,1,0)+')';ctx.fillRect(0,0,w,h)}
+  if(fade>0){
+    const amount=bound(fade,0,1,0)
+    if(options.transition==='shutter'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h*amount/2);ctx.fillRect(0,h-h*amount/2,w,h*amount/2)}
+    else {ctx.fillStyle=(options.transition==='flash'?'rgba(255,255,255,':'rgba(0,0,0,')+amount+')';ctx.fillRect(0,0,w,h)}
+  }
   ctx.restore()
 }
 
