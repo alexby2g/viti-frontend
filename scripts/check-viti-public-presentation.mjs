@@ -2,13 +2,13 @@ import fs from 'node:fs';import path from 'node:path';import assert from 'node:a
 const root=process.cwd(),read=f=>fs.readFileSync(path.join(root,f),'utf8'),has=(c,n,l)=>assert.ok(c.includes(n),`${l}: falta ${n}`),not=(c,n,l)=>assert.ok(!c.includes(n),`${l}: no debe contener ${n}`);
 const landing=read('src/pages/VitiLandingPage.vue'),plans=read('src/pages/VitiPlansPage.vue'),catalog=read('src/components/public/PublicPlansCatalog.vue'),request=read('src/pages/PublicSolicitudStartPage.vue'),login=read('src/pages/LoginPage.vue'),register=read('src/pages/ClientRegisterPage.vue'),routes=read('src/router/routes.js'),router=read('src/router/index.js');
 has(router,"path:'/viti'",'router');has(router,"path:'/viti/planes'",'router');has(router,"path:'/demo'",'router demo');
-has(landing,'Creamos el sistema que tu negocio necesita','landing');has(landing,'Qué hacemos','landing');has(landing,'Implementación','landing');has(landing,'Suscripción','landing');has(landing,'Solicitar mi sistema','landing');has(landing,'Ver demo','landing');
+has(landing,'Creamos el sistema que tu negocio necesita','landing');has(landing,'Qué hacemos','landing');has(landing,'Implementación','landing');has(landing,'Suscripción','landing');has(landing,'Crear cuenta y solicitar','landing');has(landing,'Ver demo','landing');
 for(const term of ['GitHub','Vercel','Render','repositorio','backend','frontend']) not(landing,term,'landing comercial');
 has(plans,'IMPLEMENTACIÓN','planes');has(plans,'SUSCRIPCIÓN','planes');has(catalog,'Solicitar este plan','catálogo');has(catalog,'accessTo(plan)','catálogo');
 has(request,"PASO 1 DE 3",'solicitud');has(request,"PASO 2 DE 3",'solicitud');has(request,"PASO 3 DE 3",'solicitud');has(request,'VITI organiza el resto','solicitud');
 for(const term of ['CI / documento','Expedido','Dirección / zona','Dirección del negocio','Teléfono del negocio']) not(request,term,'solicitud breve');
 has(request,'Celular *','solicitud');not(request,'Correo electrónico *','solicitud sin correo obligatorio');has(request,'correo: null','solicitud sin correo');has(request,'Mi celular también tiene WhatsApp','solicitud');has(request,'Mi negocio atiende desde otro WhatsApp','solicitud');
-has(routes,"path: '/registro'",'registro');has(routes,"ClientRegisterPage.vue",'registro');has(routes,"{ path: '/acceso', redirect: '/solicitud' }",'acceso');
+has(routes,"path: '/registro'",'registro');has(routes,"ClientRegisterPage.vue",'registro');has(routes,"{ path: '/acceso', redirect: '/registro' }",'acceso');has(routes,"{ path: '/solicitud', redirect: '/registro' }",'solicitud');has(router,"name:'sensaciones-landing'",'portafolio');
 has(register,'Crea tu cuenta en pocos pasos.','registro');has(register,'Celular *','registro');has(register,'Mi celular también tiene WhatsApp','registro');has(register,'Mi negocio atiende desde otro WhatsApp','registro');
-has(login,'Crear cuenta gratis','login');has(login,'Explorar VITI como invitado','login');not(login,'CI o documento','login');not(login,'Selecciona tu rol','login');
+has(login,'Crear cuenta gratis','login');has(login,'Explorar el portafolio','login');not(login,'CI o documento','login');not(login,'Selecciona tu rol','login');
 console.log('VITI public presentation smoke test: PASS');
