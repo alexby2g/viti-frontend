@@ -321,3 +321,25 @@ export function updateClipLook(clips,id,look,range=null){
 // Bound embedded image data across the full sequence, not only per clip.
 export const montageImageBudget=8*1024*1024
 export const montageProjectFileLimit=16*1024*1024
+
+export function duplicateMontageClip(clips,id,newId){
+ const index=clips.findIndex(c=>c.id===id)
+ if(index<0||!newId||clips.some(c=>c.id===newId))throw new Error('No se pudo duplicar el clip.')
+ const source=clips[index],copy={...source,id:newId,look:cleanClipLook(source.look)}
+ const next=[...clips.slice(0,index+1),copy,...clips.slice(index+1)]
+ normalizeMontage(next)
+ return next
+}
+export function copyClipSettings(clip){
+ if(!clip)throw new Error('Selecciona un clip.')
+ return {look:cleanClipLook(clip.look),audio:clipAudioSettings(clip)}
+}
+export function pasteClipSettings(clips,id,settings,mode='visual'){
+ if(!settings||!['visual','audio','all'].includes(mode))throw new Error('No hay ajustes para pegar.')
+ const target=clips.find(c=>c.id===id)
+ if(!target)throw new Error('Selecciona un clip.')
+ if(target.kind==='freeze'&&mode!=='visual')throw new Error('Un fotograma fijo no tiene audio ni velocidad.')
+ const next=clips.map(c=>c.id!==id?c:{...c,...(mode!=='audio'?{look:cleanClipLook(settings.look)}:{}),...(mode!=='visual'?clipAudioSettings(settings.audio):{})})
+ normalizeMontage(next)
+ return next
+}
