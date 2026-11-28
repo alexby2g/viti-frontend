@@ -1,7 +1,7 @@
 name: Sensaciones Video Lab Dev CI
 on:
   push:
-    branches: [sensaciones-video-lab-54-dev]
+    branches: [sensaciones-video-lab-67-dev]
 permissions:
   contents: read
 concurrency:
@@ -15,10 +15,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.22.0'
+          node-version: '22'
           cache: npm
       - run: npm ci
       - name: Video Lab unit tests
         run: node --test tests/sensaciones-composition.test.mjs
+      - name: Lint
+        run: npm run lint -- --max-warnings=50
       - name: Quasar production build
         run: npm run build
