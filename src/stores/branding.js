@@ -38,7 +38,7 @@ export const useBrandingStore = defineStore('branding', {
       root.style.setProperty('--q-dark', this.dark_color)
       root.style.setProperty('--viti-drawer-live', '#18181d')
       root.style.setProperty('--viti-primary-live', this.primary_color)
-      document.title = 'Sensaciones Digital · Gestión'
+      document.title = 'Nexora Studio'
     },
     async load(force = false) {
       if (this.loaded && !force) return

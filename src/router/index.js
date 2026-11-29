@@ -7,6 +7,7 @@ import { useTenantStore } from '../stores/tenant'
 export default defineRouter(({ store }) => {
   const offlinePreview = import.meta.env.VITE_SENSACIONES_OFFLINE_PREVIEW === '1'
   const publicRoutes = [
+    { path:'/nexora/mi-cuenta', name:'nexora-customer', component:()=>import('../pages/NexoraCustomerPage.vue'), meta:{publicLanding:true,sensacionesPublic:true} },
     { path:'/sensaciones/portafolio', name:'sensaciones-collections', component:()=>import('../pages/SensacionesCollectionsPage.vue'), meta:{publicLanding:true,sensacionesPublic:true} },
     { path:'/sensaciones/antes-despues', name:'sensaciones-comparisons', component:()=>import('../pages/SensacionesCollectionsPage.vue'), meta:{publicLanding:true,sensacionesPublic:true,collectionMode:'comparison'} },
     { path:'/sensaciones/fotografias', name:'sensaciones-photos', component:()=>import('../pages/SensacionesLandingPage.vue'), meta:{publicLanding:true,sensacionesPublic:true,portfolioMode:'photo'} },

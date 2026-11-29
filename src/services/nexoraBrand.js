@@ -15,7 +15,7 @@ export function nexoraHeadline(value){
 }
 export function publicBrandSettings(data={}){
   const current=isNexora(data.brand)
-  if(current)return {...data,brand:NEXORA_NAME,headline:nexoraHeadline(data.headline)}
+  if(current)return {...data,brand:NEXORA_NAME,headline:nexoraHeadline(data.headline),seo_title:NEXORA_SEO}
   return {...data,brand:NEXORA_NAME,headline:NEXORA_HEADLINE,tagline:NEXORA_TAGLINE,primary:'#FF7800',secondary:'#FFB800',background:'#101014',logo_url:null,seo_title:NEXORA_SEO,seo_description:NEXORA_DESCRIPTION}
 }
 export function nexoraDraft(data={}){
