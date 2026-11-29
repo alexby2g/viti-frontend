@@ -1,6 +1,7 @@
 // Browser-local editing. The original is never modified.
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime,decodeClipImages,releaseClipImages} from './sensacionesComposition'
-import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto} from './sensacionesProject'
+import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto,cleanSoundCues} from './sensacionesProject'
+import {mixSoundCues} from './nexoraAssets'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
@@ -16,21 +17,23 @@ function waitEvent(node,event,action,signal){
     try{action()}catch(e){finish(e)}
   })
 }
-export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{}}){
+export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{}}){
   if(!canTrim())throw new Error('Usa Chrome, Edge o Brave de escritorio actualizado.')
+  const timedEffects=cleanSoundCues(soundCues)
   const assembly=montage?normalizeMontage(montage):null
   if(assembly)source=assembly[0].file
   if(!source)throw new Error('Selecciona un archivo de video.')
   if(!speedValues.includes(speed))throw new Error('Velocidad no compatible.')
   const video=document.createElement('video'),canvas=document.createElement('canvas')
   let url=URL.createObjectURL(source),activeSource=source
-  video.preload='auto';video.playsInline=true;video.muted=silent&&!musicFile
+  video.preload='auto';video.playsInline=true;video.muted=silent&&!musicFile&&!timedEffects.length
   let audio,stream,recorder,raf,interval,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain,musicGain
+  let effectAudio,effectUrl,effectGain
   let clipImages=new Map(),activeOptions=options,photo=null
   const visualSource=()=>photo||video
   try{
     // Create audio context during the initiating click, before awaiting metadata.
-    if(!silent||musicFile){
+    if(!silent||musicFile||timedEffects.length){
       const Audio=window.AudioContext||window.webkitAudioContext
       if(!Audio)throw new Error('El navegador no permite procesar audio.')
       audio=new Audio()
@@ -40,11 +43,14 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       const eq=cleanEqualizer(options.equalizer)
       for(const band of eqBands){if(!eq[band.key])continue;const node=audio.createBiquadFilter();node.type=band.type;node.frequency.value=Math.min(band.frequency,audio.sampleRate*.45);node.Q.value=.8;node.gain.value=eq[band.key];tail.connect(node);tail=node}
       if(Object.values(eq).some(v=>v>0)){const limiter=audio.createDynamicsCompressor();limiter.threshold.value=-3;limiter.knee.value=6;limiter.ratio.value=12;limiter.attack.value=.003;limiter.release.value=.15;tail.connect(limiter);tail=limiter}
-      tail.connect(dest)
+      let mixDest=dest
+      if(timedEffects.length){const limiter=audio.createDynamicsCompressor();limiter.threshold.value=-4;limiter.knee.value=6;limiter.ratio.value=12;limiter.attack.value=.003;limiter.release.value=.12;limiter.connect(dest);mixDest=limiter}
+      tail.connect(mixDest)
       if(musicFile){
         music=document.createElement('audio');music.loop=false;music.preload='auto';musicUrl=URL.createObjectURL(musicFile)
-        const track=audio.createMediaElementSource(music);musicGain=audio.createGain();musicGain.gain.value=0;track.connect(musicGain);musicGain.connect(dest)
+        const track=audio.createMediaElementSource(music);musicGain=audio.createGain();musicGain.gain.value=0;track.connect(musicGain);musicGain.connect(mixDest)
       }
+      if(timedEffects.length){effectAudio=document.createElement('audio');effectAudio.preload='auto';const track=audio.createMediaElementSource(effectAudio);effectGain=audio.createGain();effectGain.gain.value=0;track.connect(effectGain);effectGain.connect(mixDest)}
       stream=dest.stream
     }
     if(!isMontagePhoto(source)){await waitEvent(video,'loadeddata',()=>{video.src=url},signal);if(!video.videoWidth)throw new Error('Video no compatible.')}
@@ -82,6 +88,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(logoFile){logo=await createImageBitmap(logoFile);if(!logo.width||!logo.height||logo.width*logo.height>16000000)throw new Error('Logotipo demasiado grande.')}
     const soundtrackSettings={volume:musicVolume,loop:musicLoop,fadeIn:musicFadeIn,fadeOut:musicFadeOut,offset:musicOffset,sourceStart:musicSourceStart,sourceEnd:musicSourceEnd}
     if(music){await waitEvent(music,'loadeddata',()=>{music.src=musicUrl},signal);if(!soundtrackWindow(soundtrackSettings,music.duration,outputDuration))throw new Error('El recorte de audio está vacío o queda fuera del montaje.')}
+    if(effectAudio){const wav=mixSoundCues(timedEffects,outputDuration);effectUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));await waitEvent(effectAudio,'loadeddata',()=>{effectAudio.src=effectUrl},signal)}
     ;[canvas.width,canvas.height]=outputSize(...orientationDimensions(photo?.width||video.videoWidth,photo?.height||video.videoHeight,activeOptions.orientation),maxHeight,options.format)
     const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
     const visual=canvas.captureStream(30)
@@ -95,7 +102,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       let failure=null,finished=false,index=0,elapsed=0,seeking=false,lastTime=clips[0].start,lastAdvance=performance.now(),holdStarted=0
       const stop=(error=null)=>{
         if(finished)return
-        finished=true;failure=error;video.pause();music?.pause();secondary?.pause();cancelAnimationFrame(raf);clearInterval(interval)
+        finished=true;failure=error;video.pause();music?.pause();effectAudio?.pause();secondary?.pause();cancelAnimationFrame(raf);clearInterval(interval)
         if(recorder.state!=='inactive')recorder.stop();else reject(error||new Error('No se pudo exportar.'))
       }
       abort=()=>stop(new Error('Edición cancelada.'))
@@ -118,6 +125,14 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         musicGain.gain.setValueAtTime(music.seeking?0:state.gain,audio.currentTime)
         if(music.paused&&!musicPending&&!music.seeking){musicPending=true;music.play().then(()=>{if(finished||seeking)music.pause()}).catch(()=>{if(!finished&&!seeking)stop(new Error('No se pudo reproducir la banda sonora.'))}).finally(()=>{musicPending=false})}
       }
+      let effectsPending=false
+      function syncEffects(time){
+        if(!effectAudio||finished)return
+        if(time>=effectAudio.duration){effectGain.gain.setValueAtTime(0,audio.currentTime);effectAudio.pause();return}
+        if(!effectAudio.seeking&&Math.abs(effectAudio.currentTime-time)>.10)effectAudio.currentTime=time
+        effectGain.gain.setValueAtTime(effectAudio.seeking?0:1,audio.currentTime)
+        if(effectAudio.paused&&!effectsPending&&!effectAudio.seeking){effectsPending=true;effectAudio.play().then(()=>{if(finished||seeking)effectAudio.pause()}).catch(()=>{if(!finished&&!seeking)stop(new Error('No se pudieron reproducir los efectos de sonido.'))}).finally(()=>{effectsPending=false})}
+      }
       function localTime(clip){return Math.min(clipOutputDuration(clip,speed),clip.kind==='freeze'?Math.max(0,(performance.now()-holdStarted)/1000):Math.max(0,(video.currentTime-clip.start)/(speed*clipAudioSettings(clip).speed)))}
       function startPrimary(){if(clips[index].kind==='freeze'){video.pause();holdStarted=performance.now();return Promise.resolve()}return video.play()}
       const draw=()=>{if(finished)return
@@ -127,7 +142,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         raf=requestAnimationFrame(draw)
       }
       async function advance(){
-        seeking=true;video.pause();music?.pause();secondary?.pause()
+        seeking=true;video.pause();music?.pause();effectAudio?.pause();secondary?.pause()
         try{
           await waitEvent(recorder,'pause',()=>recorder.pause(),signal)
           elapsed+=clipOutputDuration(clips[index],speed);index++
@@ -139,7 +154,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
           drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[index],speed)),clips[index].look?0:elapsed,clips[index].look?clipOutputDuration(clips[index],speed):outputDuration)
           await waitEvent(recorder,'resume',()=>recorder.resume(),signal)
           if(finished)return
-          await startPrimary();seeking=false;syncMusic(elapsed)
+          await startPrimary();seeking=false;syncMusic(elapsed);syncEffects(elapsed)
         }catch(e){stop(e)}
       }
       const tick=()=>{
@@ -147,7 +162,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         const clip=clips[index],now=performance.now()
         updateGain(clip,video.currentTime)
         const local=localTime(clip)
-        syncMusic(elapsed+local)
+        syncMusic(elapsed+local);syncEffects(elapsed+local)
         if(clip.kind==='freeze'||video.currentTime>lastTime+.01){lastTime=video.currentTime;lastAdvance=now}
         if(clip.kind==='freeze'?local>=clipOutputDuration(clip,speed):video.ended||video.currentTime>=clip.end-.015){if(index===clips.length-1)stop();else void advance();return}
         if(now-lastAdvance>12000){stop(new Error('La reproducción se detuvo durante la exportación.'));return}
@@ -156,10 +171,11 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       if(signal?.aborted||document.hidden){reject(new Error('Edición cancelada o pestaña no visible.'));return}
       recorder.start(1000)
       const primary=startPrimary();draw();interval=setInterval(tick,25)
-      syncMusic(0);primary.catch(()=>stop(new Error('No se pudo iniciar la reproducción.')))
+      syncMusic(0);syncEffects(0);primary.catch(()=>stop(new Error('No se pudo iniciar la reproducción.')))
     })
   }finally{
     releaseClipImages(clipImages)
+    if(effectAudio){effectAudio.pause();effectAudio.removeAttribute('src');effectAudio.load()}if(effectUrl)URL.revokeObjectURL(effectUrl)
     photo?.close();video.pause();music?.pause();if(music){music.removeAttribute('src');music.load()}if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval)
     if(visibility)document.removeEventListener('visibilitychange',visibility)
     if(abort)signal?.removeEventListener('abort',abort)
