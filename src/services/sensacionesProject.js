@@ -208,7 +208,7 @@ export function sceneAt(keys,time,base={}){
 }
 export const lookPresets=[
  {id:'neutral',name:'Natural',filter:'normal',brightness:1,contrast:1,saturation:1,hue:0},
- {id:'cinema',name:'Cine cálido',filter:'warm',brightness:.96,contrast:1.13,saturation:.86,hue:-5},
+ {id:'cinema',category:'story',name:'Cine cálido',filter:'warm',brightness:.96,contrast:1.13,saturation:.86,hue:-5},
  {id:'night',name:'Noche azul',filter:'normal',brightness:.78,contrast:1.18,saturation:.75,hue:12},
  {id:'mono',name:'Blanco y negro',filter:'mono',brightness:1.03,contrast:1.2,saturation:0,hue:0},
  {id:'vivid',name:'Color intenso',filter:'vivid',brightness:1.05,contrast:1.07,saturation:1.18,hue:0},
@@ -229,26 +229,52 @@ export function introLayers(id,duration,makeId){
 
 // Production recipes use the existing portable project state and compositor.
 export const productionPresets=[
- {id:'birthday',name:'Cumpleaños',description:'Celebración cálida con títulos animados',icon:'cake',format:'wide',fit:'contain',look:'vivid',transition:'fade',zoom:1.06,color:'#ffd58a',title:'Feliz cumpleaños',subtitle:'Un día para recordar',closing:'Gracias por compartir'},
- {id:'wedding',name:'Boda y eventos',description:'Color suave y presentación elegante',icon:'favorite',format:'wide',fit:'contain',look:'soft',transition:'fade',zoom:1.04,color:'#fff2dc',title:'Nuestra historia',subtitle:'Un momento inolvidable',closing:'Con mucho cariño'},
- {id:'reels',name:'Reels y Shorts',description:'Encuadre vertical y texto de impacto',icon:'smartphone',format:'vertical',fit:'cover',look:'vivid',transition:'flash',zoom:1.08,color:'#ffb168',title:'Tu historia',subtitle:'',closing:'Hasta pronto'},
- {id:'business',name:'Publicidad comercial',description:'Presentación de marca o producto',icon:'campaign',format:'wide',fit:'contain',look:'neutral',transition:'shutter',zoom:1,color:'#ffffff',title:'Tu marca',subtitle:'Presenta tu producto',closing:'Contáctanos'},
+ {id:'birthday',category:'events',name:'Cumpleaños',description:'Celebración cálida con títulos animados',icon:'cake',format:'wide',fit:'contain',look:'vivid',transition:'fade',zoom:1.06,color:'#ffd58a',title:'Feliz cumpleaños',subtitle:'Un día para recordar',closing:'Gracias por compartir'},
+ {id:'wedding',category:'events',name:'Boda y eventos',description:'Color suave y presentación elegante',icon:'favorite',format:'wide',fit:'contain',look:'soft',transition:'fade',zoom:1.04,color:'#fff2dc',title:'Nuestra historia',subtitle:'Un momento inolvidable',closing:'Con mucho cariño'},
+ {id:'reels',category:'social',name:'Reels y Shorts',description:'Encuadre vertical y texto de impacto',icon:'smartphone',format:'vertical',fit:'cover',look:'vivid',transition:'flash',zoom:1.08,color:'#ffb168',title:'Tu historia',subtitle:'',closing:'Hasta pronto'},
+ {id:'business',category:'business',name:'Publicidad comercial',description:'Presentación de marca o producto',icon:'campaign',format:'wide',fit:'contain',look:'neutral',transition:'shutter',zoom:1,color:'#ffffff',title:'Tu marca',subtitle:'Presenta tu producto',closing:'Contáctanos'},
  {id:'cinema',name:'Cinematográfico',description:'Tonos de cine y acercamiento lento',icon:'movie_creation',format:'wide',fit:'contain',look:'cinema',transition:'fade',zoom:1.12,color:'#ffe4bb',title:'Una nueva historia',subtitle:'',closing:'FIN'},
- {id:'memories',name:'Recuerdos familiares',description:'Presentación emotiva y natural',icon:'photo_library',format:'original',fit:'contain',look:'soft',transition:'fade',zoom:1.03,color:'#ffffff',title:'Nuestros recuerdos',subtitle:'Momentos especiales',closing:'Para siempre'}
+ {id:'memories',category:'events',name:'Recuerdos familiares',description:'Presentación emotiva y natural',icon:'photo_library',format:'original',fit:'contain',look:'soft',transition:'fade',zoom:1.03,color:'#ffffff',title:'Nuestros recuerdos',subtitle:'Momentos especiales',closing:'Para siempre'},
+ {"id":"vlog","category":"social","name":"Vlog diario","description":"Rótulos discretos y una mirada natural","icon":"videocam","format":"wide","fit":"contain","look":"neutral","transition":"cut","zoom":1,"color":"#ffffff","title":"Un día conmigo","subtitle":"Mi vlog","closing":"Nos vemos pronto","layout":"lower"},
+ {"id":"gaming","category":"gaming","name":"Gaming highlights","description":"Colores intensos y títulos de acción","icon":"sports_esports","format":"wide","fit":"contain","look":"vivid","transition":"flash","zoom":1,"color":"#8df9ff","title":"Mejores jugadas","subtitle":"Highlights","closing":"GG","layout":"upper","motion":"slide"},
+ {"id":"gameplay","category":"gaming","name":"Gameplay y guías","description":"Conserva la interfaz del juego sin recortes","icon":"gamepad","format":"original","fit":"contain","look":"neutral","transition":"cut","zoom":1,"color":"#b4ff90","title":"Guía de juego","subtitle":"Estrategias y consejos","closing":"Fin de la partida","layout":"upper"},
+ {"id":"history","category":"story","name":"Historia y cultura","description":"Cronología con rótulos de estilo editorial","icon":"history_edu","format":"wide","fit":"contain","look":"cinema","transition":"fade","zoom":1.04,"color":"#f3d8a7","title":"Historias del pasado","subtitle":"Año · Lugar · Contexto","closing":"Fin del capítulo","layout":"lower","font":"serif"},
+ {"id":"documentary","category":"story","name":"Documental","description":"Narrativa sobria y movimiento sutil","icon":"public","format":"wide","fit":"contain","look":"neutral","transition":"fade","zoom":1.025,"color":"#ffffff","title":"Una mirada al mundo","subtitle":"Documental","closing":"Créditos","layout":"lower"},
+ {"id":"mystery","category":"story","name":"Misterio y suspenso","description":"Tono nocturno y títulos dramáticos","icon":"nightlight","format":"wide","fit":"contain","look":"night","transition":"fade","zoom":1.12,"color":"#d3dfff","title":"El misterio","subtitle":"Una historia por descubrir","closing":"Continuará","font":"serif"},
+ {"id":"tutorial","category":"learning","name":"Tutorial paso a paso","description":"Texto claro sin recortar la demostración","icon":"school","format":"original","fit":"contain","look":"neutral","transition":"cut","zoom":1,"color":"#c3efff","title":"Aprende paso a paso","subtitle":"Guía práctica","closing":"Resumen y práctica","layout":"upper"},
+ {"id":"explainer","category":"learning","name":"Educación y divulgación","description":"Títulos de lección y cierre limpio","icon":"lightbulb","format":"wide","fit":"contain","look":"neutral","transition":"fade","zoom":1,"color":"#ffe3a3","title":"Hoy vamos a aprender","subtitle":"Tema de la lección","closing":"Ideas clave","layout":"lower"},
+ {"id":"travel","category":"social","name":"Viajes y aventuras","description":"Color vivo y presentación de lugares","icon":"flight_takeoff","format":"wide","fit":"contain","look":"vivid","transition":"fade","zoom":1.07,"color":"#fff1ac","title":"Una nueva aventura","subtitle":"Destino · Fecha","closing":"Hasta el próximo viaje","layout":"lower"},
+ {"id":"podcast","category":"social","name":"Podcast y entrevistas","description":"Rótulo de invitado sin zoom automático","icon":"mic","format":"wide","fit":"contain","look":"soft","transition":"cut","zoom":1,"color":"#ffffff","title":"Conversaciones","subtitle":"Invitado · Episodio","closing":"Gracias por escuchar","layout":"lower"},
+ {"id":"news","category":"learning","name":"Noticias y reportajes","description":"Rótulos informativos de entrada","icon":"article","format":"wide","fit":"contain","look":"neutral","transition":"cut","zoom":1,"color":"#cce5ff","title":"En contexto","subtitle":"Fecha · Lugar","closing":"Fin del reportaje","layout":"lower"},
+ {"id":"product","category":"business","name":"Reseña de productos","description":"Presentación limpia y títulos de producto","icon":"shopping_bag","format":"wide","fit":"contain","look":"neutral","transition":"fade","zoom":1,"color":"#ffffff","title":"Conoce el producto","subtitle":"Características y experiencia","closing":"Conclusiones","layout":"upper"},
+ {"id":"sports","category":"gaming","name":"Deportes y acción","description":"Contraste y títulos de energía","icon":"sports_soccer","format":"wide","fit":"contain","look":"vivid","transition":"flash","zoom":1,"color":"#e2ff8c","title":"En acción","subtitle":"Mejores momentos","closing":"Hasta el próximo encuentro","layout":"upper","motion":"slide"},
+ {"id":"cooking","category":"learning","name":"Cocina y recetas","description":"Color cálido y rótulos de receta","icon":"restaurant","format":"wide","fit":"contain","look":"cinema","transition":"cut","zoom":1,"color":"#ffda9e","title":"La receta de hoy","subtitle":"Ingredientes y preparación","closing":"¡Buen provecho!","layout":"upper"}
 ]
+export const productionCategories=[
+ {value:'all',label:'Todas'},{value:'social',label:'Creadores y redes'},{value:'gaming',label:'Gaming y acción'},{value:'story',label:'Historia y cine'},{value:'learning',label:'Educación y tutoriales'},{value:'business',label:'Comercial'},{value:'events',label:'Eventos y recuerdos'}
+]
+export function findProductionPresets(category='all',query=''){
+ const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
+ const q=normalize(query)
+ return productionPresets.filter(p=>(category==='all'||p.category===category)&&(!q||normalize([p.name,p.description,p.category,p.title,p.id,p.id==='vlog'?'blog videoblog':p.id==='history'?'historia documental':p.id==='gaming'?'videojuegos': ''].join(' ')).includes(q)))
+}
 export function productionTemplate(id,duration,makeId,copy={}){
  const p=productionPresets.find(p=>p.id===id)
  if(!p||!Number.isFinite(duration)||duration<.5||duration>300||typeof makeId!=='function')throw new Error('Selecciona una plantilla y un recorte de 0,5 a 300 segundos.')
  const look=lookPresets.find(l=>l.id===p.look)
  const base={brightness:look.brightness,contrast:look.contrast,saturation:look.saturation,hue:look.hue,cameraZoom:1,cameraX:0,cameraY:0}
- const settings={...base,formatMode:p.format,fit:p.fit,filter:look.filter,transition:p.transition,sceneKeys:cleanSceneKeys([{time:0,...base},{time:duration,...base,cameraZoom:p.zoom}],base)}
+ const formatMode=choice(copy.format,['original','wide','vertical','square'],p.format)
+ const fit=formatMode===p.format?p.fit:'contain'
+ const settings={...base,formatMode,fit,filter:look.filter,transition:p.transition,sceneKeys:cleanSceneKeys([{time:0,...base},{time:duration,...base,cameraZoom:p.zoom}],base)}
  const opening=Math.min(4,duration*.45),closing=Math.min(3,duration*.3)
- const common={type:'text',x:.5,rotation:0,opacity:1,enter:'fade',exit:'fade',animationSeconds:.35,keyframes:[],font:id==='wedding'?'serif':'sans-serif',background:false,bold:true,outline:true}
+ const common={type:'text',x:.5,rotation:0,opacity:1,enter:p.motion||'fade',exit:'fade',animationSeconds:.35,keyframes:[],font:p.font||(id==='wedding'?'serif':'sans-serif'),background:false,bold:true,outline:true}
  const layers=[]
  const add=(name,value,y,size,start,end,color,bold=true)=>{if(typeof value==='string'&&value.trim())layers.push({...common,id:makeId(),name,text:value.trim().slice(0,180),y,size,start,end,color,bold})}
- add('Plantilla · apertura',copy.title??p.title,.45,p.format==='vertical'?.055:.07,0,opening,p.color)
- add('Plantilla · subtítulo',copy.subtitle??p.subtitle,.57,.033,0,opening,'#ffffff',false)
- add('Plantilla · cierre',copy.closing??p.closing,.5,p.format==='vertical'?.052:.06,duration-closing,duration,p.color)
+ const y=p.layout==='lower'?.68:p.layout==='upper'?.14:.45
+ const titleSize=formatMode==='vertical'?.052:p.layout?.045:.07
+ add('Plantilla · apertura',copy.title??p.title,y,titleSize,0,opening,p.color)
+ add('Plantilla · subtítulo',copy.subtitle??p.subtitle,y+(p.layout?.075:.12),.033,0,opening,'#ffffff',false)
+ add('Plantilla · cierre',copy.closing??p.closing,.5,formatMode==='vertical'?.052:.06,duration-closing,duration,p.color)
  return {settings,layers:cleanLayers(layers)}
 }
 
