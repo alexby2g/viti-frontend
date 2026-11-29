@@ -42,3 +42,27 @@ export async function captureTimelineFrames(file,times,{signal,onFrame=()=>{}}={
   }
  }finally{video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(url)}
 }
+
+// Edit an existing queued fragment, never the original media or the draft selection.
+export function editTimelineFragment(clips,index,operation,value,duration){
+ if(!Array.isArray(clips)||!Number.isInteger(index)||!clips[index]||!Number.isFinite(duration)||duration<.5)throw new Error('Selecciona un fragmento válido.')
+ const clip=clips[index],next=clips.map(c=>({...c}))
+ if(operation==='start'||operation==='end'){
+  if(typeof value!=='number'||!Number.isFinite(value))throw new Error('Tiempo inválido.')
+  const time=Math.round(value*100)/100
+  next[index]={...clip,[operation]:time}
+ }else if(operation==='split'){
+  if(typeof value!=='number'||!Number.isFinite(value)||clips.length>=12)throw new Error('No se puede dividir este fragmento.')
+  const time=Math.round(value*100)/100
+  next.splice(index,1,{...clip,end:time},{...clip,start:time})
+ }else if(operation==='duplicate'){
+  if(clips.length>=12)throw new Error('Máximo 12 fragmentos.')
+  next.splice(index+1,0,{...clip})
+ }else if(operation==='remove'){
+  if(clips.length<=1)throw new Error('Conserva al menos un fragmento.')
+  next.splice(index,1)
+ }else throw new Error('Acción desconocida.')
+ if(next.some(c=>!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end>duration||c.end-c.start<.5-1e-8))throw new Error('Cada fragmento debe durar al menos 0,5 segundos y estar dentro del video.')
+ if(next.reduce((sum,c)=>sum+c.end-c.start,0)>300+1e-8)throw new Error('La secuencia no puede superar 300 segundos de origen.')
+ return {clips:next,index:operation==='duplicate'?index+1:Math.min(index,next.length-1)}
+}
