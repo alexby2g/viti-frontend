@@ -10,6 +10,50 @@ export function peakEnvelope(channels,bins=120){
     return Math.min(1,peak)
   })
 }
+// Maximum RMS across channels per 50 ms window: a quiet channel cannot
+// hide speech or music on another channel. This is amplitude, not speech AI.
+export function silenceEnvelope(channels,sampleRate){
+ if(!Array.isArray(channels)||!channels.length||!Number.isFinite(sampleRate)||sampleRate<1||channels.some(c=>!c?.length||c.length!==channels[0].length))throw new Error('Pista de audio inválida.')
+ const length=channels[0].length,duration=length/sampleRate
+ if(duration>600)throw new Error('El análisis admite hasta 10 minutos.')
+ const step=Math.max(1,Math.round(sampleRate*.05)),levels=[]
+ for(let start=0;start<length;start+=step){
+  const end=Math.min(length,start+step);let peak=0
+  for(const channel of channels){let energy=0;for(let i=start;i<end;i++)energy+=channel[i]*channel[i];peak=Math.max(peak,Math.sqrt(energy/(end-start)))}
+  levels.push(Number.isFinite(peak)?peak:1)
+ }
+ return {duration,step:step/sampleRate,levels}
+}
+export function silencePlan(wave,{start=0,end=wave?.duration,threshold=-40,minSilence=.8,padding=.15}={}){
+ if(!wave?.levels?.length||!Number.isFinite(wave.duration)||!Number.isFinite(wave.step)||wave.step<=0||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end-start<.5||end>wave.duration+.02||!Number.isFinite(threshold)||threshold< -60||threshold> -20||!Number.isFinite(minSilence)||minSilence<.3||minSilence>3||!Number.isFinite(padding)||padding<0||padding>.5)throw new Error('Ajustes de silencio inválidos o audio incompleto.')
+ const limit=10**(threshold/20),quiet=[];let begin=null
+ for(let i=0;i<=wave.levels.length;i++){
+  const low=i<wave.levels.length&&Number.isFinite(wave.levels[i])&&wave.levels[i]<=limit
+  if(low&&begin===null)begin=i*wave.step
+  if(!low&&begin!==null){const a=Math.max(start,begin),b=Math.min(end,wave.duration,i*wave.step);if(b-a>=minSilence-1e-8){const from=a+padding,to=b-padding;if(to>from)quiet.push({start:from,end:to})}begin=null}
+ }
+ // Preserve short audible fragments: skip cuts that would leave <0.5 s,
+ // including at the end. Never drop an audible fragment to meet clip count.
+ const cuts=[];let cursor=start
+ for(const cut of quiet){if(cut.start-cursor>=.5&&end-cut.end>=.5){cuts.push(cut);cursor=cut.end}}
+ const segments=[];cursor=start
+ for(const cut of cuts){segments.push({start:cursor,end:cut.start});cursor=cut.end}
+ segments.push({start:cursor,end})
+ const removed=cuts.reduce((n,c)=>n+c.end-c.start,0)
+ const audible=wave.levels.some((v,i)=>i*wave.step<end&&(i+1)*wave.step>start&&v>limit)
+ return {segments,cuts,removed,audible,tooMany:segments.length>12}
+}
+export async function readSilenceEnvelope(file,expectedDuration){
+ if(!file||file.size<=0||file.size>40*1024*1024||!Number.isFinite(expectedDuration)||expectedDuration>600||expectedDuration<.5)throw new Error('El análisis local admite hasta 40 MiB y 10 minutos.')
+ const Audio=window.AudioContext||window.webkitAudioContext
+ if(!Audio)throw new Error('Audio Web no disponible.')
+ const ctx=new Audio({sampleRate:16000})
+ try{
+  const buffer=await ctx.decodeAudioData(await file.arrayBuffer())
+  if(Math.abs(buffer.duration-expectedDuration)>.25)throw new Error('La pista de audio no cubre toda la duración del video.')
+  return silenceEnvelope(Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i)),buffer.sampleRate)
+ }finally{await ctx.close().catch(()=>{})}
+}
 export async function readWaveform(file){
   if(!file||file.size>40*1024*1024)throw new Error('La onda local admite archivos de hasta 40 MiB.')
   const Audio=window.AudioContext||window.webkitAudioContext
