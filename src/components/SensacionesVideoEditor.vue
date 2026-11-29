@@ -362,7 +362,7 @@ async function analyzeAudio(which){
   const rev=++waveRevision;waveBusy.value=true;waveform.value=[];waveStatus.value='Analizando audio local…'
   try{const result=await readWaveform(file);if(disposed||rev!==waveRevision)return;waveform.value=result.peaks;if(which==='music')extraWave.value=result;else originalWave.value=result;waveStatus.value=(which==='music'?'Pista adicional':'Audio original')+' · '+format(result.duration)}catch(e){if(!disposed&&rev===waveRevision)waveStatus.value='No se pudo leer la onda de este formato o tamaño. El video sigue editable.'}finally{if(rev===waveRevision)waveBusy.value=false}
 }
-function useSoundAsset(file){if(working.value||voiceActive.value||captionBusy.value||!file)return;if(musicFile.value&&!window.confirm('¿Reemplazar la pista adicional actual por este efecto? Puedes descargarlo en WAV sin reemplazarla.'))return;stopNarration();stopSelection();musicFile.value=file;musicLoop.value=false;musicVolume.value=.55;clearResult();error.value=''}
+function useSoundAsset(file,kind='effect'){if(working.value||voiceActive.value||captionBusy.value||!file)return;if(musicFile.value&&!window.confirm('¿Reemplazar la pista adicional actual por este recurso? Puedes descargarlo en WAV sin reemplazarla.'))return;stopNarration();stopSelection();musicFile.value=file;musicLoop.value=kind==='music';musicVolume.value=kind==='music'?.25:.55;clearResult();error.value=''}
 async function startVoice(){
   stopNarration()
   if(working.value||voiceActive.value)return
