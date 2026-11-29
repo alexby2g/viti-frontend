@@ -33,3 +33,5 @@ test('client portal includes private project material and professional navigatio
 })
 
 test('first client dashboard opens the request form only once and guides material submission',()=>{const portal=read('src/pages/NexoraCustomerPage.vue');assert.match(portal,/if\(initialDashboard\)\{initialDashboard=false;if\(page\.value===1&&!threads\.value\.length&&canRequest\.value\)newThread\.value=true\}/);assert.ok(portal.includes('PASO 1 DE 2'));assert.ok(portal.includes('Material del proyecto'));assert.ok(portal.includes('await open(data.id)'))})
+
+test('customer attachment picker honors the backend size limit and transfer timeout',()=>{const page=read('src/pages/NexoraCustomerPage.vue'),picker=read('src/components/NexoraCustomerAttachments.vue'),service=read('src/services/nexoraCustomers.js');assert.ok(page.includes(':max-bytes="attachmentMaxBytes"'));assert.ok(page.includes('attachmentMaxBytes.value=data.attachment_max_bytes'));assert.ok(picker.includes(':max-file-size="fileLimit"'));assert.ok(picker.includes('timeout:600000'));assert.ok(service.includes('Math.min(value,104857600)'))})

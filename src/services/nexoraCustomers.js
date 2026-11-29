@@ -11,8 +11,10 @@ export const kinds=[{label:'Fotografía',value:'photo'},{label:'Video',value:'vi
 export const statuses={pending:'Pendiente de aprobación',approved:'Aprobado',suspended:'Suspendido',open:'Abierta',closed:'Cerrada'}
 export const kindLabel=value=>kinds.find(k=>k.value===value)?.label||value
 
-export function customerFileError(file){
-  if(!file||!Number.isSafeInteger(file.size)||file.size<1||file.size>3145728)return 'Selecciona un archivo de hasta 3 MiB.'
+export function customerFileLimit(value){return Number.isSafeInteger(value)&&value>=3145728?Math.min(value,104857600):3145728}
+export function customerFileError(file,serverLimit){
+  const limit=customerFileLimit(serverLimit)
+  if(!file||!Number.isSafeInteger(file.size)||file.size<1||file.size>limit)return 'Selecciona un archivo de hasta '+(limit/1048576)+' MiB.'
   if(!/\.(jpe?g|png|webp|mp4|webm|mov|mp3|m4a|wav|ogg|aac|pdf)$/i.test(file.name))return 'Formato no admitido.'
   return ''
 }
