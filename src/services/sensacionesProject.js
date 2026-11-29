@@ -208,7 +208,7 @@ export function sceneAt(keys,time,base={}){
 }
 export const lookPresets=[
  {id:'neutral',name:'Natural',filter:'normal',brightness:1,contrast:1,saturation:1,hue:0},
- {id:'cinema',category:'story',name:'Cine cálido',filter:'warm',brightness:.96,contrast:1.13,saturation:.86,hue:-5},
+ {id:'cinema',name:'Cine cálido',filter:'warm',brightness:.96,contrast:1.13,saturation:.86,hue:-5},
  {id:'night',name:'Noche azul',filter:'normal',brightness:.78,contrast:1.18,saturation:.75,hue:12},
  {id:'mono',name:'Blanco y negro',filter:'mono',brightness:1.03,contrast:1.2,saturation:0,hue:0},
  {id:'vivid',name:'Color intenso',filter:'vivid',brightness:1.05,contrast:1.07,saturation:1.18,hue:0},
@@ -233,7 +233,7 @@ export const productionPresets=[
  {id:'wedding',category:'events',name:'Boda y eventos',description:'Color suave y presentación elegante',icon:'favorite',format:'wide',fit:'contain',look:'soft',transition:'fade',zoom:1.04,color:'#fff2dc',title:'Nuestra historia',subtitle:'Un momento inolvidable',closing:'Con mucho cariño'},
  {id:'reels',category:'social',name:'Reels y Shorts',description:'Encuadre vertical y texto de impacto',icon:'smartphone',format:'vertical',fit:'cover',look:'vivid',transition:'flash',zoom:1.08,color:'#ffb168',title:'Tu historia',subtitle:'',closing:'Hasta pronto'},
  {id:'business',category:'business',name:'Publicidad comercial',description:'Presentación de marca o producto',icon:'campaign',format:'wide',fit:'contain',look:'neutral',transition:'shutter',zoom:1,color:'#ffffff',title:'Tu marca',subtitle:'Presenta tu producto',closing:'Contáctanos'},
- {id:'cinema',name:'Cinematográfico',description:'Tonos de cine y acercamiento lento',icon:'movie_creation',format:'wide',fit:'contain',look:'cinema',transition:'fade',zoom:1.12,color:'#ffe4bb',title:'Una nueva historia',subtitle:'',closing:'FIN'},
+ {id:'cinema',category:'story',name:'Cinematográfico',description:'Tonos de cine y acercamiento lento',icon:'movie_creation',format:'wide',fit:'contain',look:'cinema',transition:'fade',zoom:1.12,color:'#ffe4bb',title:'Una nueva historia',subtitle:'',closing:'FIN'},
  {id:'memories',category:'events',name:'Recuerdos familiares',description:'Presentación emotiva y natural',icon:'photo_library',format:'original',fit:'contain',look:'soft',transition:'fade',zoom:1.03,color:'#ffffff',title:'Nuestros recuerdos',subtitle:'Momentos especiales',closing:'Para siempre'},
  {"id":"vlog","category":"social","name":"Vlog diario","description":"Rótulos discretos y una mirada natural","icon":"videocam","format":"wide","fit":"contain","look":"neutral","transition":"cut","zoom":1,"color":"#ffffff","title":"Un día conmigo","subtitle":"Mi vlog","closing":"Nos vemos pronto","layout":"lower"},
  {"id":"gaming","category":"gaming","name":"Gaming highlights","description":"Colores intensos y títulos de acción","icon":"sports_esports","format":"wide","fit":"contain","look":"vivid","transition":"flash","zoom":1,"color":"#8df9ff","title":"Mejores jugadas","subtitle":"Highlights","closing":"GG","layout":"upper","motion":"slide"},
