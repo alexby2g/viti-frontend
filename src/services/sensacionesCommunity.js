@@ -21,3 +21,10 @@ export function communityWhatsApp(number,raw){
  if(!/^\d{7,15}$/.test(phone))return null
  return 'https://wa.me/'+phone+'?text='+encodeURIComponent(proposalMessage(raw))
 }
+
+export function communityAssetUrl(asset,apiBase='/api/v1'){
+  if(!asset||!['photo','video'].includes(asset.kind)||!Number.isSafeInteger(Number(asset.id))||Number(asset.id)<=0)return undefined
+  const expected='/api/v1/sensaciones/community/assets/'+Number(asset.id)+'/file'
+  if(asset.url!==expected)return undefined
+  return String(apiBase).replace(/\/api\/v1\/?$/,'')+expected
+}
