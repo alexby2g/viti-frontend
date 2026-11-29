@@ -20,7 +20,7 @@ export function thumbnailSettings(raw={}){
 export function thumbnailCrop(sw,sh,w,h,zoom=1,x=0,y=0){
  if(![sw,sh,w,h].every(v=>Number.isFinite(v)&&v>0))throw new Error('Dimensiones inválidas.')
  const z=bound(zoom,1,2,1),scale=Math.max(w/sw,h/sh)*z,dw=sw*scale,dh=sh*scale
- return [-(dw-w)*(bound(x,-1,1,0)+1)/2,-(dh-h)*(bound(y,-1,1,0)+1)/2,dw,dh]
+ return [0-(dw-w)*(bound(x,-1,1,0)+1)/2,0-(dh-h)*(bound(y,-1,1,0)+1)/2,dw,dh]
 }
 export function thumbnailLines(text,measure,maxWidth){
  const lines=[];let line=''
