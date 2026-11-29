@@ -215,8 +215,8 @@ export const lookPresets=[
  {id:'soft',name:'Retrato suave',filter:'normal',brightness:1.1,contrast:.88,saturation:.87,hue:0}
 ]
 export const introPresets=[
- {id:'brand',name:'Identidad Sensaciones',title:'SENSACIONES',subtitle:'AUDIOVISUALES DIGITAL',position:.5,color:'#ff985c'},
- {id:'story',name:'Historia cinematográfica',title:'UNA NUEVA HISTORIA',subtitle:'Una producción de Sensaciones',position:.65,color:'#ffffff'},
+ {id:'brand',name:'Identidad Nexora',title:'NEXORA STUDIO',subtitle:'',position:.5,color:'#ff985c'},
+ {id:'story',name:'Historia cinematográfica',title:'UNA NUEVA HISTORIA',subtitle:'Una producción de Nexora Studio',position:.65,color:'#ffffff'},
  {id:'social',name:'Presentación social',title:'NUEVO VIDEO',subtitle:'Dale vida a tu creatividad',position:.25,color:'#ff681e'}
 ]
 export function introLayers(id,duration,makeId){
@@ -225,6 +225,31 @@ export function introLayers(id,duration,makeId){
  const end=Math.min(5,duration)
  const common={type:'text',x:.5,rotation:0,opacity:1,start:0,end,enter:'fade',exit:'fade',animationSeconds:.5,keyframes:[],font:'sans-serif',background:false,bold:true,outline:true}
  return cleanLayers([{...common,id:makeId(),name:'Título de plantilla',text:p.title,y:p.position,size:.085,color:p.color},{...common,id:makeId(),name:'Subtítulo de plantilla',text:p.subtitle,y:p.position+.12,size:.037,color:'#ffffff',bold:false}])
+}
+
+// Production recipes use the existing portable project state and compositor.
+export const productionPresets=[
+ {id:'birthday',name:'Cumpleaños',description:'Celebración cálida con títulos animados',icon:'cake',format:'wide',fit:'contain',look:'vivid',transition:'fade',zoom:1.06,color:'#ffd58a',title:'Feliz cumpleaños',subtitle:'Un día para recordar',closing:'Gracias por compartir'},
+ {id:'wedding',name:'Boda y eventos',description:'Color suave y presentación elegante',icon:'favorite',format:'wide',fit:'contain',look:'soft',transition:'fade',zoom:1.04,color:'#fff2dc',title:'Nuestra historia',subtitle:'Un momento inolvidable',closing:'Con mucho cariño'},
+ {id:'reels',name:'Reels y Shorts',description:'Encuadre vertical y texto de impacto',icon:'smartphone',format:'vertical',fit:'cover',look:'vivid',transition:'flash',zoom:1.08,color:'#ffb168',title:'Tu historia',subtitle:'',closing:'Hasta pronto'},
+ {id:'business',name:'Publicidad comercial',description:'Presentación de marca o producto',icon:'campaign',format:'wide',fit:'contain',look:'neutral',transition:'shutter',zoom:1,color:'#ffffff',title:'Tu marca',subtitle:'Presenta tu producto',closing:'Contáctanos'},
+ {id:'cinema',name:'Cinematográfico',description:'Tonos de cine y acercamiento lento',icon:'movie_creation',format:'wide',fit:'contain',look:'cinema',transition:'fade',zoom:1.12,color:'#ffe4bb',title:'Una nueva historia',subtitle:'',closing:'FIN'},
+ {id:'memories',name:'Recuerdos familiares',description:'Presentación emotiva y natural',icon:'photo_library',format:'original',fit:'contain',look:'soft',transition:'fade',zoom:1.03,color:'#ffffff',title:'Nuestros recuerdos',subtitle:'Momentos especiales',closing:'Para siempre'}
+]
+export function productionTemplate(id,duration,makeId,copy={}){
+ const p=productionPresets.find(p=>p.id===id)
+ if(!p||!Number.isFinite(duration)||duration<.5||duration>300||typeof makeId!=='function')throw new Error('Selecciona una plantilla y un recorte de 0,5 a 300 segundos.')
+ const look=lookPresets.find(l=>l.id===p.look)
+ const base={brightness:look.brightness,contrast:look.contrast,saturation:look.saturation,hue:look.hue,cameraZoom:1,cameraX:0,cameraY:0}
+ const settings={...base,formatMode:p.format,fit:p.fit,filter:look.filter,transition:p.transition,sceneKeys:cleanSceneKeys([{time:0,...base},{time:duration,...base,cameraZoom:p.zoom}],base)}
+ const opening=Math.min(4,duration*.45),closing=Math.min(3,duration*.3)
+ const common={type:'text',x:.5,rotation:0,opacity:1,enter:'fade',exit:'fade',animationSeconds:.35,keyframes:[],font:id==='wedding'?'serif':'sans-serif',background:false,bold:true,outline:true}
+ const layers=[]
+ const add=(name,value,y,size,start,end,color,bold=true)=>{if(typeof value==='string'&&value.trim())layers.push({...common,id:makeId(),name,text:value.trim().slice(0,180),y,size,start,end,color,bold})}
+ add('Plantilla · apertura',copy.title??p.title,.45,p.format==='vertical'?.055:.07,0,opening,p.color)
+ add('Plantilla · subtítulo',copy.subtitle??p.subtitle,.57,.033,0,opening,'#ffffff',false)
+ add('Plantilla · cierre',copy.closing??p.closing,.5,p.format==='vertical'?.052:.06,duration-closing,duration,p.color)
+ return {settings,layers:cleanLayers(layers)}
 }
 
 export const transitionModes=['cut','fade','flash','shutter']

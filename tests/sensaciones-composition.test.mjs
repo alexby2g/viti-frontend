@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 // Load the pure ESM helper even if the root package is CommonJS.
 const projectSource=await readFile(new URL('../src/services/sensacionesProject.js',import.meta.url),'utf8')
 const projectUrl='data:text/javascript;base64,'+Buffer.from(projectSource).toString('base64')
-const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackGain,soundtrackPosition,soundtrackWindow,soundtrackState,renderedClipReplacement}=await import(projectUrl)
+const {parseSrt,captionAt,titleAlpha,projectSettings,cleanLayers,layerTransform,animatedLayer,snapPosition,cleanEffects,effectActive,keyPixels,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,cleanSceneKeys,sceneAt,introLayers,lookPresets,productionPresets,productionTemplate,transitionAt,editorHistoryPush,timelineScale,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,makeFreezeClip,cleanClipLook,clipCompositionOptions,updateClipLook,montageImageBudget,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackGain,soundtrackPosition,soundtrackWindow,soundtrackState,renderedClipReplacement}=await import(projectUrl)
 let source=await readFile(new URL('../src/services/sensacionesComposition.js',import.meta.url),'utf8')
 source=source.replace("'./sensacionesProject'",JSON.stringify(projectUrl))
 const {outputSize,normalizeSegments,drawComposition,drawLayers,hitLayer,layerActive,secondaryTime,cameraGeometry}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))
@@ -222,7 +222,7 @@ test('intro templates add editable timed layers and keep colors bounded',()=>{
  let id=0
  const layers=introLayers('brand',2,()=>String(++id))
  assert.equal(layers.length,2)
- assert.equal(layers[0].text,'SENSACIONES')
+ assert.equal(layers[0].text,'NEXORA STUDIO')
  assert.equal(layers[0].end,2)
  assert.equal(layers[1].enter,'fade')
  assert.equal(introLayers('unknown',4,()=>String(++id)).length,0)
@@ -498,3 +498,5 @@ test('rendered replacements do not apply baked gain or speed twice',()=>{
  assert.equal(next.fadeIn,.5);assert.equal(next.fadeOut,1);assert.equal(clip.speed,2)
  assert.equal(clipOutputDuration(normalizeMontage([next])[0]),2)
 })
+
+test('production templates create bounded editable layers and portable scene settings',()=>{let n=0;assert.equal(productionPresets.length,6);for(const p of productionPresets){for(const d of [.5,5,300]){const out=productionTemplate(p.id,d,()=> 'preset-'+(++n));assert.equal(out.settings.formatMode,p.format);assert.equal(out.settings.sceneKeys[0].time,0);assert.ok(out.settings.sceneKeys.at(-1).time<=d+.001);assert.ok(out.layers.every(l=>l.start>=0&&l.end<=d&&l.start<l.end));assert.ok(out.layers.length<=3);assert.deepEqual(cleanLayers(out.layers),out.layers)}}const reel=productionTemplate('reels',12,()=> 'preset-'+(++n),{title:'Mi video',subtitle:'',closing:''});assert.equal(reel.settings.formatMode,'vertical');assert.equal(reel.layers.length,1);assert.equal(reel.layers[0].text,'Mi video');assert.throws(()=>productionTemplate('missing',12,()=> 'x'));assert.throws(()=>productionTemplate('reels',301,()=> 'x'))})
