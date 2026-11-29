@@ -3,7 +3,7 @@
 <q-banner v-if="error" dense class="bg-negative text-white">{{error}}</q-banner>
 <div class="thumb-work"><aside>
 <h3>Plantillas profesionales</h3><div class="thumb-grid"><button v-for="p in thumbnailPresets" :key="p.id" :class="{chosen:settings.preset===p.id}" :style="{borderColor:p.accent}" @click="choose(p)"><span :style="{background:p.bg,color:p.accent}">{{p.name}}</span></button></div>
-<q-select dark dense outlined v-model="settings.format" :options="thumbnailSizes" emit-value map-options label="Formato"/>
+<q-btn v-if="brandKit" outline color="deep-orange" no-caps :label="'Aplicar identidad · '+brandKit.name" :disable="loading||exporting" @click="applyBrand"/><q-select dark dense outlined v-model="settings.format" :options="thumbnailSizes" emit-value map-options label="Formato"/>
 <q-input dark dense outlined v-model="settings.title" maxlength="100" label="Título"/><q-input dark dense outlined v-model="settings.subtitle" maxlength="70" label="Subtítulo"/><q-input dark dense outlined v-model="settings.brand" maxlength="40" label="Canal o marca"/>
 <q-select dark dense outlined v-model="settings.layout" :options="layouts" emit-value map-options label="Composición"/>
 <div class="colors"><label>Fondo<input type="color" v-model="settings.bg"/></label><label>Acento<input type="color" v-model="settings.accent"/></label><label>Texto<input type="color" v-model="settings.ink"/></label></div>
@@ -16,7 +16,8 @@
 <script setup>
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {thumbnailPresets,thumbnailSizes,thumbnailSettings,drawThumbnail} from '../services/nexoraThumbnail'
-const props=defineProps({frame:Object})
+import {brandThumbnailSettings,brandLogoFile} from '../services/nexoraBrandKit'
+const props=defineProps({frame:Object,brandKit:Object})
 defineEmits(['close'])
 const settings=ref(thumbnailSettings()),canvas=ref(null),error=ref(''),loading=ref(false),exporting=ref(false)
 let background=null,logo=null,disposed=false
@@ -25,6 +26,7 @@ const layouts=[{label:'Izquierda',value:'left'},{label:'Centro',value:'center'},
 const sliders=[{label:'Tamaño del título',key:'size',min:42,max:150,step:2},{label:'Oscurecer fondo',key:'shade',min:0,max:1,step:.05},{label:'Zoom',key:'zoom',min:1,max:2,step:.05},{label:'Encuadre horizontal',key:'panX',min:-1,max:1,step:.05},{label:'Encuadre vertical',key:'panY',min:-1,max:1,step:.05}]
 function render(){if(disposed||!canvas.value)return;try{const c=canvas.value,d=dimensions.value;c.width=d.width;c.height=d.height;drawThumbnail(c.getContext('2d',{alpha:false}),settings.value,background,logo)}catch(e){error.value=e.message||'No se pudo dibujar.'}}
 function choose(p){settings.value=thumbnailSettings({preset:p.id,format:settings.value.format,brand:settings.value.brand});error.value=''}
+async function applyBrand(){if(!props.brandKit||loading.value||exporting.value)return;try{const file=brandLogoFile(props.brandKit);if(file&&logo&&!window.confirm('¿Sustituir el logotipo de la miniatura?'))return;settings.value=thumbnailSettings({...settings.value,...brandThumbnailSettings(props.brandKit)});if(file)await loadImage(file,'logo');else render()}catch(e){error.value=e.message}}
 function removeImage(kind){if(kind==='logo'){logo?.close?.();logo=null}else{background?.close?.();background=null}render()}
 function useFrame(){if(!props.frame||loading.value)return;background?.close?.();background=props.frame;render()}
 async function loadImage(file,kind){if(!file||loading.value)return;loading.value=true;let bitmap
