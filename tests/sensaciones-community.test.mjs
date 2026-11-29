@@ -76,3 +76,8 @@ test('creator uploads enforce size, type and proposal kind',()=>{
   assert.equal(creatorUploadError({size:100,type:'image/webp'},'design'),'')
   for(const file of [null,{size:0,type:'image/png'},{size:3145729,type:'image/png'},{size:100,type:'text/html'},{size:100,type:'video/mp4'}])assert.ok(creatorUploadError(file,'photo'))
 })
+
+import {creatorUploadLimit} from '../src/services/sensacionesCommunity.js'
+test('creator cloud limits are bounded and opt-in',()=>{
+  const cloud={enabled:true,photo_bytes:15728640,video_bytes:104857600};assert.equal(creatorUploadLimit('video',cloud),104857600);assert.equal(creatorUploadLimit('photo',cloud),15728640);assert.equal(creatorUploadLimit('video',{...cloud,enabled:false}),3145728);assert.equal(creatorUploadLimit('video',{...cloud,video_bytes:999999999}),104857600);assert.equal(creatorUploadError({size:5000000,type:'video/mp4'},'video',cloud),'');assert.ok(creatorUploadError({size:5000000,type:'video/mp4'},'video'))
+})

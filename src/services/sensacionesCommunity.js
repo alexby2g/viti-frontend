@@ -29,9 +29,15 @@ export function communityAssetUrl(asset,apiBase='/api/v1'){
   return String(apiBase).replace(/\/api\/v1\/?$/,'')+expected
 }
 
-export function creatorUploadError(file,kind){
+export function creatorUploadLimit(kind,cloud){
+  if(cloud?.enabled!==true)return 3145728
+  const limit=kind==='video'?cloud.video_bytes:cloud.photo_bytes
+  return Number.isSafeInteger(limit)&&limit>=3145728?Math.min(limit,kind==='video'?104857600:15728640):3145728
+}
+export function creatorUploadError(file,kind,cloud){
   if(!file)return 'Selecciona un archivo.'
-  if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>3145728)return 'El archivo debe tener entre 1 byte y 3 MiB.'
+  const limit=creatorUploadLimit(kind,cloud)
+  if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>limit)return 'El archivo debe tener entre 1 byte y '+(limit/1048576)+' MiB.'
   const photo=['image/jpeg','image/png','image/webp'].includes(file.type),video=['video/mp4','video/webm'].includes(file.type)
   if(!photo&&!video)return 'Formato no admitido.'
   if((kind==='photo'||kind==='design')&&photo||kind==='video'&&video)return ''

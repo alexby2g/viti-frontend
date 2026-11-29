@@ -9,27 +9,30 @@
     <q-spinner v-if="loading" color="deep-orange" size="28px"/>
     <div v-if="dashboard" class="work-list"><h3>Mis trabajos y propuestas</h3><p v-if="!dashboard.proposals.data.length">Todavía no hay trabajos vinculados a tu perfil.</p><article v-for="item in dashboard.proposals.data" :key="item.id" class="work"><strong>{{item.title}}</strong><small>{{labels[item.status]||item.status}} · {{communityKinds.find(k=>k.value===item.kind)?.label}}</small><p>{{item.description}}</p><small v-if="item.upload">Archivo: {{uploadLabels[item.upload.status]||item.upload.status}}</small><q-btn v-if="dashboard.uploads_enabled&&item.can_upload" outline color="deep-orange" icon="cloud_upload" label="Adjuntar archivo privado" no-caps :disable="busy||loading" @click="openUpload(item)"/></article><q-pagination v-if="last>1" v-model="page" :max="last" color="deep-orange" :disable="loading||busy" @update:model-value="load"/></div>
     <q-form class="access-form" @submit="submit"><h3>Presentar una nueva producción</h3><p>Envía la ficha para revisión. Si está habilitada la carga, adjunta tu archivo desde Mis trabajos. El administrador autoriza y vincula los trabajos a tu portafolio.</p><q-input dark outlined v-model="form.title" label="Título" maxlength="120" required :disable="busy||uncertain"/><q-select dark outlined v-model="form.kind" :options="communityKinds" emit-value map-options label="Tipo de producción" :disable="busy||uncertain"/><q-input dark outlined v-model="form.description" type="textarea" label="Descripción" maxlength="600" required :disable="busy||uncertain"/><q-checkbox dark v-model="form.rights" label="Tengo los derechos y permisos necesarios." :disable="busy||uncertain"/><q-checkbox dark v-model="form.review" label="Acepto la revisión antes de publicar." :disable="busy||uncertain"/><q-checkbox dark v-model="form.consent" label="Autorizo guardar y publicar esta ficha solo tras revisión." :disable="busy||uncertain"/><q-btn unelevated color="deep-orange" label="Enviar a revisión" no-caps type="submit" :loading="busy" :disable="busy||uncertain||!form.title.trim()||!form.description.trim()||!form.rights||!form.review||!form.consent"/><p v-if="uncertain">Revisa la lista y consulta al estudio antes de repetir un envío no confirmado.</p><q-btn v-if="uncertain" flat color="grey-4" label="He revisado la lista; habilitar otro envío" no-caps :disable="busy" @click="acknowledge"/></q-form>
-  <q-dialog v-model="uploadDialog" :persistent="busy"><q-card dark class="upload-card"><q-card-section><h3>Adjuntar material privado</h3><p>{{uploadTarget?.title}}</p><p>Un archivo de hasta 3 MiB. Se guarda para revisión, no se publica automáticamente.</p></q-card-section><q-card-section class="upload-fields"><q-file dark outlined clearable v-model="uploadFile" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm" :max-file-size="3145728" label="Seleccionar archivo" :disable="busy||uploadUncertain" @rejected="uploadMessage='Archivo no admitido o mayor a 3 MiB.'"/><q-checkbox dark v-model="uploadRights" label="Autorizo almacenar este archivo y revisar su publicación; tengo los derechos y permisos necesarios." :disable="busy||uploadUncertain"/><p v-if="uploadMessage" role="status">{{uploadMessage}}</p><q-linear-progress v-if="busy" color="deep-orange" :value="uploadProgress||0" :indeterminate="uploadProgress===null||uploadProgress===1"/><small v-if="busy">{{uploadProgress===null?'Transfiriendo…':uploadProgress===1?'Guardando en privado…':Math.round(uploadProgress*100)+'%'}}</small></q-card-section><q-card-actions align="right"><q-btn flat label="Cerrar" :disable="busy" v-close-popup/><q-btn color="deep-orange" label="Enviar archivo" no-caps :loading="busy" :disable="busy||uploadUncertain||!uploadFile||!uploadRights" @click="sendUpload"/></q-card-actions></q-card></q-dialog>
+  <q-dialog v-model="uploadDialog" :persistent="busy"><q-card dark class="upload-card"><q-card-section><h3>Adjuntar material privado</h3><p>{{uploadTarget?.title}}</p><p>Un archivo de hasta {{uploadMax/1048576}} MiB. Se guarda para revisión, no se publica automáticamente.</p></q-card-section><q-card-section class="upload-fields"><q-file dark outlined clearable v-model="uploadFile" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm" :max-file-size="uploadMax" label="Seleccionar archivo" :disable="busy||uploadUncertain||!!cloudTicket" @rejected="uploadMessage='Archivo no admitido o superior al límite.'"/><q-checkbox dark v-model="uploadRights" label="Autorizo almacenar este archivo y revisar su publicación; tengo los derechos y permisos necesarios." :disable="busy||uploadUncertain"/><p v-if="uploadMessage" role="status">{{uploadMessage}}</p><q-linear-progress v-if="busy" color="deep-orange" :value="uploadProgress||0" :indeterminate="uploadProgress===null||uploadProgress===1"/><small v-if="busy">{{uploadProgress===null?uploadStage:uploadProgress===1?'Guardando en privado…':Math.round(uploadProgress*100)+'%'}}</small><p v-if="cloudTicket&&!busy">Reserva de nube activa. Puedes confirmar el archivo recibido o reintentar la transferencia completa con el mismo archivo.</p></q-card-section><q-card-actions align="right"><q-btn flat label="Cerrar" :disable="busy" v-close-popup/><q-btn v-if="cloudTicket" flat color="grey-4" label="Confirmar transferencia" no-caps :disable="busy||!uploadRights" @click="confirmCloud"/><q-btn color="deep-orange" :label="cloudTicket?'Reintentar transferencia':'Enviar archivo'" no-caps :loading="busy" :disable="busy||uploadUncertain||!uploadFile||!uploadRights" @click="sendUpload"/></q-card-actions></q-card></q-dialog>
   </template>
 </section>
 </template>
 <script setup>
-import {ref,onMounted,onBeforeUnmount} from 'vue'
+import {ref,computed,onMounted,onBeforeUnmount} from 'vue'
+import axios from 'axios'
 import {api,initCsrf} from '../boot/axios'
-import {communityKinds,creatorUploadError} from '../services/sensacionesCommunity'
+import {communityKinds,creatorUploadError,creatorUploadLimit} from '../services/sensacionesCommunity'
 import {uploadFraction} from '../services/sensacionesUpload'
 const props=defineProps({offline:Boolean})
 const root='/sensaciones/creator-access'
 const validSecret=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value.trim())
 const available=ref(false),code=ref(''),token=ref(''),dashboard=ref(null),busy=ref(false),loading=ref(false),message=ref(''),uncertain=ref(false),page=ref(1),last=ref(1)
 const uploadDialog=ref(false),uploadTarget=ref(null),uploadFile=ref(null),uploadRights=ref(false),uploadMessage=ref(''),uploadProgress=ref(null),uploadUncertain=ref(false)
+const cloudTicket=ref(null),uploadStage=ref('Preparando…')
+const uploadMax=computed(()=>creatorUploadLimit(uploadTarget.value?.kind,dashboard.value?.cloud))
 const uploadLabels={pending:'En revisión',accepted:'Aceptado para publicación posterior',rejected:'Rechazado'}
 const labels={pending:'Pendiente de revisión',approved:'Aprobado',rejected:'Rechazado'}
 const blank=()=>({title:'',kind:'photo',description:'',rights:false,review:false,consent:false})
 const form=ref(blank())
 let disposed=false,revision=0
 const headers=()=>({'X-Nexora-Creator-Token':token.value})
-function reset(){uploadDialog.value=false;uploadTarget.value=null;uploadFile.value=null;uploadRights.value=false;uploadUncertain.value=false;++revision;token.value='';code.value='';dashboard.value=null;form.value=blank();uncertain.value=false;loading.value=false;page.value=1;last.value=1}
+function reset(){cloudTicket.value=null;uploadDialog.value=false;uploadTarget.value=null;uploadFile.value=null;uploadRights.value=false;uploadUncertain.value=false;++revision;token.value='';code.value='';dashboard.value=null;form.value=blank();uncertain.value=false;loading.value=false;page.value=1;last.value=1}
 function expired(e){if(e.response?.status===401){reset();message.value='El acceso venció o fue revocado. Solicita una nueva invitación.';return true}return false}
 async function check(){if(props.offline)return;try{const {data}=await api.get(root+'/availability');if(!disposed)available.value=data?.available===true}catch{/* Módulo opcional */}}
 async function load(){
@@ -55,23 +58,50 @@ async function submit(){
 }
 function openUpload(item){
   if(busy.value||!dashboard.value?.uploads_enabled||!item.can_upload)return
-  uploadTarget.value=item;uploadFile.value=null;uploadRights.value=false;uploadUncertain.value=false;uploadMessage.value='';uploadProgress.value=null;uploadDialog.value=true
+  cloudTicket.value=null;uploadTarget.value=item;uploadFile.value=null;uploadRights.value=false;uploadUncertain.value=false;uploadMessage.value='';uploadProgress.value=null;uploadDialog.value=true
+}
+async function completeUpload(data){
+  if(!data?.id||!['pending','accepted','rejected'].includes(data.status))throw new Error('Sin confirmación')
+  cloudTicket.value=null;uploadDialog.value=false;uploadFile.value=null;message.value='Archivo recibido. Consulta su estado de revisión.';await load()
+}
+async function finishCloud(){
+  uploadStage.value='Verificando archivo en la nube…';uploadProgress.value=null
+  const {data}=await api.post(root+'/cloud/'+cloudTicket.value.id+'/finish',{},{headers:headers()})
+  await completeUpload(data)
+}
+async function confirmCloud(){
+  if(busy.value||!token.value||!cloudTicket.value||!uploadRights.value)return
+  busy.value=true;uploadMessage.value='';uploadProgress.value=null
+  try{await initCsrf();await finishCloud()}
+  catch(e){if(!expired(e)){uploadMessage.value=e.response?.status===422?'La transferencia aún no está completa o el archivo no es válido. Reintenta el envío completo.':e.response?.status===409?'La reserva venció o la propuesta cambió. Cierra y actualiza tus trabajos.':'No se confirmó el guardado. Puedes verificar nuevamente.'}}
+  finally{busy.value=false}
 }
 async function sendUpload(){
   if(busy.value||!token.value||!uploadTarget.value||!uploadRights.value||uploadUncertain.value)return
-  const issue=creatorUploadError(uploadFile.value,uploadTarget.value.kind)
+  const selected=uploadFile.value,issue=creatorUploadError(selected,uploadTarget.value.kind,dashboard.value?.cloud)
   if(issue){uploadMessage.value=issue;return}
-  const id=uploadTarget.value.id,body=new FormData();body.append('file',uploadFile.value);body.append('rights','1')
-  busy.value=true;uploadMessage.value='';uploadProgress.value=null
+  const id=uploadTarget.value.id,body=new FormData();body.append('file',selected);body.append('rights','1')
+  busy.value=true;uploadMessage.value='';uploadProgress.value=null;uploadStage.value='Preparando carga…'
   try{
     await initCsrf()
     try{
-      const {data}=await api.post(root+'/proposals/'+id+'/upload',body,{headers:headers(),onUploadProgress:event=>{uploadProgress.value=uploadFraction(event)}})
-      if(data?.status!=='pending'||!data?.id)throw new Error('Sin confirmación')
-      uploadDialog.value=false;uploadFile.value=null;message.value='Archivo recibido para revisión privada.';await load()
+      if(selected.size>3145728){
+        // Always obtain an authorized reservation from our API; never send creator credentials to R2.
+        const {data}=await api.post(root+'/proposals/'+id+'/cloud',{mime:selected.type,bytes:selected.size,rights:true},{headers:headers()})
+        if(typeof data?.url!=='string'||!/^https:\/\//i.test(data.url)||typeof data?.id!=='string'||!/^[a-f0-9-]{36}$/i.test(data.id)||!data.headers)throw new Error('Reserva inválida')
+        cloudTicket.value={id:data.id}
+        uploadStage.value='Transfiriendo a la nube…'
+        await axios.put(data.url,selected,{headers:data.headers,withCredentials:false,withXSRFToken:false,timeout:0,onUploadProgress:event=>{uploadProgress.value=uploadFraction(event)}})
+        await finishCloud()
+      }else{
+        uploadStage.value='Transfiriendo…'
+        const {data}=await api.post(root+'/proposals/'+id+'/upload',body,{headers:headers(),onUploadProgress:event=>{uploadProgress.value=uploadFraction(event)}})
+        await completeUpload(data)
+      }
     }catch(e){
       if(!expired(e)){
-        if(e.response?.status===422||e.response?.status===429){uploadMessage.value='Revisa el archivo, los permisos o el límite de envíos.'}
+        if(cloudTicket.value){uploadMessage.value='La carga o confirmación no terminó. Puedes confirmar la transferencia o reintentar el archivo completo.'}
+        else if(e.response?.status===422||e.response?.status===429||e.response?.status===409){uploadMessage.value='Revisa el archivo, la reserva, los permisos o la cuota.'}
         else{uploadUncertain.value=true;uploadMessage.value='No se confirmó la carga. Cierra y revisa el estado de la propuesta antes de intentar nuevamente.';await load()}
       }
     }
