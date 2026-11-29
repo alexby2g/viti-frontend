@@ -27,7 +27,7 @@ export function soundAssetWav(id){
   else if(id==='success'){const split=.25,local=t<split?t:t-split;v=sin(tau*(t<split?523.25:783.99)*local)*Math.exp(-5*local)}
   else v=sin(tau*1600*t)*Math.exp(-50*t)
   const envelope=Math.min(1,t/.008,(asset.duration-t)/.035)
-  view.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,v*envelope*.52))*32767),true)
+  view.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,v))*envelope*.52*32767),true)
  }
  return buffer
 }
