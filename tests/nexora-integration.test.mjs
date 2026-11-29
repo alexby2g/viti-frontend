@@ -27,3 +27,7 @@ test('new logo assets are present and no default slogan is rendered',()=>{
   assert.match(read('src/pages/LoginPage.vue'),/Bienvenido a Nexora Studio/)
   assert.match(read('src/services/nexoraBrand.js'),/NEXORA_HEADLINE=NEXORA_NAME/)
 })
+
+test('client portal includes private project material and professional navigation',()=>{
+  const portal=read('src/pages/NexoraCustomerPage.vue');const admin=read('src/components/NexoraCustomerAdmin.vue');const header=read('src/components/SensacionesPublicHeader.vue');assert.match(portal,/<h1>Portal de clientes<\/h1>/);assert.ok(portal.includes('<NexoraCustomerAttachments'));assert.ok(admin.includes('<NexoraCustomerAttachments'));assert.match(header,/label="Portal de clientes"/);assert.ok(existsSync(new URL('../src/components/NexoraCustomerAttachments.vue',import.meta.url)))
+})
