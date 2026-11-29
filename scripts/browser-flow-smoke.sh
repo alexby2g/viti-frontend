@@ -93,9 +93,9 @@ check_page public-request "$BASE/solicitud" \
 
 check_page login "$BASE/login" \
   "Acceso a la plataforma" \
-  "Bienvenido a Sensaciones" \
+  "Bienvenido a Nexora Studio" \
   "Celular o usuario" \
-  "Entrar a Sensaciones" \
+  "Entrar a Nexora Studio" \
   "Crear cuenta gratis"
 
 check_page admin-request "$BASE/solicitudes/501" \
@@ -111,4 +111,4 @@ check_page client-apps "$BASE/mi-aplicaciones" \
   "Aplicación lista para trabajar" \
   "Próximos sistemas"
 
-echo "Flow E2E OK: portafolio Sensaciones, registro público, acceso, panel administrativo y cliente multiempresa renderizan con contexto explícito en Chrome headless."
+echo "Flow E2E OK: portafolio Nexora, registro público, acceso, panel administrativo y cliente multiempresa renderizan con contexto explícito en Chrome headless."

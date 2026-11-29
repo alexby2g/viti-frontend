@@ -33,9 +33,9 @@ curl --fail --silent --show-error "$BASE_URL/" >/dev/null
   --virtual-time-budget=7000 \
   --dump-dom "$BASE_URL/" >"$DOM_FILE"
 
-# La ruta raíz es el portafolio público de Sensaciones desde la integración.
+# La ruta raíz es el portafolio público de Nexora desde la integración.
 # Se comprueba contenido real renderizado, sin iniciar sesión ni enviar datos.
-for text in "ARTE · CREATIVIDAD · PRODUCCIÓN" "Galería multimedia" "Fotografías" "Videos" "Galería fotográfica" "Proyectos y álbumes" "Servicios profesionales" "Comunidad creativa" "Conecta con nosotros"; do
+for text in "Nexora Studio" "ARTE · CREATIVIDAD · PRODUCCIÓN" "Galería multimedia" "Fotografías" "Videos" "Galería fotográfica" "Proyectos y álbumes" "Servicios profesionales" "Comunidad creativa" "Conecta con nosotros"; do
   if ! grep -Fq "$text" "$DOM_FILE"; then
     echo "::error title=Browser Smoke::Falta contenido de portada: $text" >&2
     python3 - "$DOM_FILE" <<'PY'
@@ -52,4 +52,4 @@ if grep -Fq '<div id="q-app"></div>' "$DOM_FILE"; then
   echo "La aplicación no llegó a renderizar contenido dentro de #q-app."
   exit 1
 fi
-echo "Smoke E2E OK: Sensaciones compiló y renderizó su portada pública en Chrome."
+echo "Smoke E2E OK: Nexora compiló y renderizó su portada pública en Chrome."
