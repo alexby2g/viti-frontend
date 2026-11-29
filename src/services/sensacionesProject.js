@@ -136,10 +136,13 @@ export function keyPixels(data,key,threshold=.3,softness=.15){
   return data
 }
 
+export const montagePhotoTypes=['image/jpeg','image/png','image/webp']
+export const isMontagePhoto=file=>montagePhotoTypes.includes(file?.type)
+export const montagePhotoDuration=10
 export function normalizeMontage(input){
   if(!Array.isArray(input)||!input.length||input.length>12)throw new Error('Selecciona entre 1 y 12 clips.')
   const clips=input.map(c=>{
-    if(!c||!c.file||!Number.isFinite(c.file.size)||c.file.size<=0||c.file.size>262144000||!['video/mp4','video/webm'].includes(c.file.type))throw new Error('Cada archivo debe ser MP4 o WebM y pesar hasta 250 MiB.')
+    if(!c||!c.file||!Number.isFinite(c.file.size)||c.file.size<=0||c.file.size>262144000||!(['video/mp4','video/webm'].includes(c.file.type)||(isMontagePhoto(c.file)&&c.file.size<=15728640&&c.kind==='freeze'&&c.duration===montagePhotoDuration)))throw new Error('Selecciona videos MP4/WebM de hasta 250 MiB o fotos JPG/PNG/WebP de hasta 15 MiB.')
     if(!Number.isFinite(c.duration)||!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end>c.duration+.02||c.end-c.start<.5)throw new Error('Recorte de clip inválido.')
     return {file:c.file,duration:c.duration,start:c.start,end:Math.min(c.duration,c.end),...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)}
   })
@@ -284,7 +287,7 @@ export function smartMontageClips(assets,{target=60,anchor='middle',preset='cine
  const result=assets.map((asset,i)=>{
   const range=ranges[i],length=range.end-range.start
   const recipe=productionTemplate(preset,Math.max(.5,Math.min(300,length)),()=> 'preset-'+makeId(),{title:i===0?title:'',subtitle:'',closing:i===assets.length-1?closing:'',format})
-  return {...asset,id:makeId(),...range,kind:'video',...clipAudioSettings(),look:cleanClipLook({...recipe.settings,layers:recipe.layers})}
+  return {...asset,id:makeId(),...range,...(isMontagePhoto(asset.file)?{kind:'freeze',start:0,end:montagePhotoDuration,freezeAt:0,holdSeconds:length,...clipAudioSettings({volume:0})}:{kind:'video',...clipAudioSettings()}),look:cleanClipLook({...recipe.settings,layers:recipe.layers})}
  })
  normalizeMontage(result)
  return result

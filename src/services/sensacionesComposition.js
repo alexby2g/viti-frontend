@@ -24,7 +24,7 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
   const w=ctx.canvas.width,h=ctx.canvas.height
   ctx.save()
   ctx.fillStyle='#000';ctx.fillRect(0,0,w,h)
-  const vw=video.videoWidth,vh=video.videoHeight
+  const vw=video.videoWidth||video.naturalWidth||video.width,vh=video.videoHeight||video.naturalHeight||video.height
   if(vw&&vh){
     const orientation=cleanOrientation(options.orientation),[rw,rh]=orientationDimensions(vw,vh,orientation)
     const [dx,dy,dw,dh]=cameraGeometry(w,h,rw,rh,options)

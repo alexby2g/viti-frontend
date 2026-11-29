@@ -1,6 +1,6 @@
 // Browser-local editing. The original is never modified.
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime,decodeClipImages,releaseClipImages} from './sensacionesComposition'
-import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState} from './sensacionesProject'
+import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto} from './sensacionesProject'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
@@ -26,7 +26,8 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
   let url=URL.createObjectURL(source),activeSource=source
   video.preload='auto';video.playsInline=true;video.muted=silent&&!musicFile
   let audio,stream,recorder,raf,interval,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain,musicGain
-  let clipImages=new Map(),activeOptions=options
+  let clipImages=new Map(),activeOptions=options,photo=null
+  const visualSource=()=>photo||video
   try{
     // Create audio context during the initiating click, before awaiting metadata.
     if(!silent||musicFile){
@@ -46,8 +47,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       }
       stream=dest.stream
     }
-    await waitEvent(video,'loadeddata',()=>{video.src=url},signal)
-    if(!video.videoWidth)throw new Error('Video no compatible.')
+    if(!isMontagePhoto(source)){await waitEvent(video,'loadeddata',()=>{video.src=url},signal);if(!video.videoWidth)throw new Error('Video no compatible.')}
     const clips=assembly||normalizeSegments(segments||[{start,end}],video.duration),total=clips.reduce((sum,c)=>sum+clipOutputDuration(c,speed),0)
     const seek=async time=>{if(Math.abs(video.currentTime-time)>.005)await waitEvent(video,'seeked',()=>{video.currentTime=time},signal)}
     const outputDuration=total
@@ -58,6 +58,8 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     async function loadClip(clip){
       releaseClipImages(clipImages);clipImages=await decodeClipImages(clip.look?.layers,signal)
       activeOptions=clipCompositionOptions(options,clip);if(clip.look)activeOptions={...activeOptions,layerImages:clipImages}
+      photo?.close();photo=null;
+      if(isMontagePhoto(clip.file)){video.pause();photo=await createImageBitmap(clip.file);if(signal?.aborted||!photo.width||!photo.height||photo.width*photo.height>24000000)throw new Error('Foto demasiado grande o edición cancelada.');updateGain(clip,0);return}
       if(clip.file&&clip.file!==activeSource){
         const previous=url;url=URL.createObjectURL(clip.file);activeSource=clip.file
         try{await waitEvent(video,'loadeddata',()=>{video.src=url;video.load()},signal)}finally{URL.revokeObjectURL(previous)}
@@ -80,8 +82,8 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(logoFile){logo=await createImageBitmap(logoFile);if(!logo.width||!logo.height||logo.width*logo.height>16000000)throw new Error('Logotipo demasiado grande.')}
     const soundtrackSettings={volume:musicVolume,loop:musicLoop,fadeIn:musicFadeIn,fadeOut:musicFadeOut,offset:musicOffset,sourceStart:musicSourceStart,sourceEnd:musicSourceEnd}
     if(music){await waitEvent(music,'loadeddata',()=>{music.src=musicUrl},signal);if(!soundtrackWindow(soundtrackSettings,music.duration,outputDuration))throw new Error('El recorte de audio está vacío o queda fuera del montaje.')}
-    ;[canvas.width,canvas.height]=outputSize(...orientationDimensions(video.videoWidth,video.videoHeight,activeOptions.orientation),maxHeight,options.format)
-    const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,video,activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
+    ;[canvas.width,canvas.height]=outputSize(...orientationDimensions(photo?.width||video.videoWidth,photo?.height||video.videoHeight,activeOptions.orientation),maxHeight,options.format)
+    const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
     const visual=canvas.captureStream(30)
     if(stream)visual.getAudioTracks().forEach(t=>t.stop())
     const combined=new MediaStream([...visual.getVideoTracks(),...(stream?.getAudioTracks()||[])])
@@ -121,7 +123,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       const draw=()=>{if(finished)return
         if(!seeking){const clip=clips[index],local=localTime(clip),fade=transitionAt(options.transition,local,clipOutputDuration(clip,speed))
           const time=elapsed+local
-          try{syncSecondary(secondary,options.effects?.pip,time,true,()=>stop(new Error('No se pudo reproducir el segundo video.')));drawComposition(ctx,video,activeOptions,logo,fade,clip.look?local:time,clip.look?clipOutputDuration(clip,speed):outputDuration)}catch(e){stop(e);return}}
+          try{syncSecondary(secondary,options.effects?.pip,time,true,()=>stop(new Error('No se pudo reproducir el segundo video.')));drawComposition(ctx,visualSource(),activeOptions,logo,fade,clip.look?local:time,clip.look?clipOutputDuration(clip,speed):outputDuration)}catch(e){stop(e);return}}
         raf=requestAnimationFrame(draw)
       }
       async function advance(){
@@ -134,7 +136,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
           const target=secondaryTime(secondary,options.effects?.pip,elapsed)
           if(target!==null&&Math.abs(secondary.currentTime-target)>.025)await waitEvent(secondary,'seeked',()=>{secondary.currentTime=target},signal)
           lastTime=video.currentTime;lastAdvance=performance.now()
-          drawComposition(ctx,video,activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[index],speed)),clips[index].look?0:elapsed,clips[index].look?clipOutputDuration(clips[index],speed):outputDuration)
+          drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[index],speed)),clips[index].look?0:elapsed,clips[index].look?clipOutputDuration(clips[index],speed):outputDuration)
           await waitEvent(recorder,'resume',()=>recorder.resume(),signal)
           if(finished)return
           await startPrimary();seeking=false;syncMusic(elapsed)
@@ -158,7 +160,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     })
   }finally{
     releaseClipImages(clipImages)
-    video.pause();music?.pause();if(music){music.removeAttribute('src');music.load()}if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval)
+    photo?.close();video.pause();music?.pause();if(music){music.removeAttribute('src');music.load()}if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval)
     if(visibility)document.removeEventListener('visibilitychange',visibility)
     if(abort)signal?.removeEventListener('abort',abort)
     if(recorder&&recorder.state!=='inactive')recorder.stop()
