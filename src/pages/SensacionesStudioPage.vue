@@ -32,8 +32,8 @@
         <div class="quick-grid"><button class="quick-card" :disabled="busy" @click="openVideoEditor()"><q-icon name="content_cut"/><strong>Nexora Video Lab</strong><span>Montaje, sonido y efectos visuales</span><q-icon class="quick-arrow" name="arrow_forward"/></button><button class="quick-card" @click="goSection('publicar')"><q-icon name="cloud_upload"/><strong>Nueva publicación</strong><span>Sube una foto o un video como borrador</span><q-icon class="quick-arrow" name="arrow_forward"/></button><router-link class="quick-card" to="/sensaciones/studio/colecciones"><q-icon name="collections_bookmark"/><strong>Álbumes y proyectos</strong><span>Organiza tus producciones y comparaciones</span><q-icon class="quick-arrow" name="arrow_forward"/></router-link><router-link class="quick-card" to="/sensaciones/studio/marca"><q-icon name="palette"/><strong>Nexora Brand Studio</strong><span>Personaliza marca, servicios y colores</span><q-icon class="quick-arrow" name="arrow_forward"/></router-link></div>
         <button class="health-shortcut" @click="goSection('estado')"><q-icon :name="overview?.ready?'check_circle':'info'" :color="overview?.ready?'positive':'orange-4'" size="28px"/><span><strong>{{overview?.ready?'Módulo habilitado':'Revisar estado del estudio'}}</strong><small>{{overview?.uploads_available?'Carga de archivos disponible':'Consulta la configuración de carga y almacenamiento'}}</small></span><q-icon name="chevron_right"/></button>
       </section>
-      <section v-if="activeSection==='creator-workspace'" class="section"><NexoraCreatorWorkspace :user-id="auth.user?.id" :disabled="busy" @open="openWorkspaceTool" @drafts="openStat('drafts')"/></section>
-      <section v-if="activeSection==='customers'" class="section"><NexoraCustomerAdmin/></section>
+      <section v-if="activeSection==='creator-workspace'" class="section"><NexoraCreatorWorkspace :user-id="auth.user?.id" :initial-request="workspaceRequest" :disabled="busy" @open="openWorkspaceTool" @drafts="openStat('drafts')" @request="openWorkspaceRequest"/></section>
+      <section v-if="activeSection==='customers'" class="section"><NexoraCustomerAdmin :initial-thread="workspaceThread" @plan="planCustomerRequest"/></section>
       <section v-if="activeSection==='community'" class="section"><NexoraCommunityModeration :active="true"/></section>
       <section v-if="activeSection==='creators'" class="section"><NexoraCreatorAdmin/></section>
       <section v-if="activeSection==='control'" class="section"><NexoraControlCenter/></section>
@@ -96,7 +96,7 @@ import {capturePoster} from '../services/sensacionesPoster'
 import {validateUpload,uploadFraction,requiresDirectUpload} from '../services/sensacionesUpload'
 import SensacionesVideoEditor from '../components/SensacionesVideoEditor.vue'
 import NexoraCreatorWorkspace from '../components/NexoraCreatorWorkspace.vue'
-import {workspaceTool} from '../services/nexoraWorkspace'
+import {workspaceTool,workspaceRequestId} from '../services/nexoraWorkspace'
 import NexoraBatchUpload from '../components/NexoraBatchUpload.vue'
 import NexoraCommunityModeration from '../components/NexoraCommunityModeration.vue'
 import NexoraCreatorAdmin from '../components/NexoraCreatorAdmin.vue'
@@ -158,7 +158,10 @@ const healthChecks=computed(()=>{const d=overview.value?.diagnostics;if(!d)retur
 const fileLabel=computed(()=>overview.value?.direct_uploads?'Foto (15 MiB) o video (250 MiB)':'Foto o video (3 MiB)')
 const workspace=ref(null),activeSection=ref('inicio'),libraryView=ref('grid')
 const sectionCopy={'creator-workspace':{label:'CREATOR WORKSPACE',title:'Centro de creación',description:'Organiza tu próxima producción y accede directamente a las herramientas.'},inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
-function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;activeSection.value=id;nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
+const workspaceRequest=ref(null),workspaceThread=ref(null)
+function planCustomerRequest(request){if(busy.value||!workspaceRequestId(request?.id))return;goSection('creator-workspace');workspaceRequest.value={id:workspaceRequestId(request.id),customerId:workspaceRequestId(request.customerId)}}
+function openWorkspaceRequest(id){if(busy.value||!workspaceRequestId(id))return;goSection('customers');workspaceThread.value=workspaceRequestId(id)}
+function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;workspaceRequest.value=null;workspaceThread.value=null;activeSection.value=id;nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
 function resetFilters(){search.value='';kind.value='';status.value='';return applyFilters()}
 function openStat(key){if(['albums','projects','comparisons'].includes(key)){router.push('/sensaciones/studio/colecciones');return}search.value='';kind.value=key==='photos'?'photo':key==='videos'?'video':'';status.value=key==='published'?'published':key==='drafts'?'draft':'';goSection('biblioteca');applyFilters()}
 function setBatchBusy(value){batchBusy.value=value;busy.value=value}

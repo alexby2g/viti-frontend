@@ -1,5 +1,42 @@
 // Local production planning metadata, scoped to the signed-in administrator.
 export const workspaceLimit=30
+export const workspaceAssetLimit=40
+export const workspaceStages=[{label:'Planificación',value:'planning'},{label:'En producción',value:'production'},{label:'En revisión',value:'review'},{label:'Listo para entregar',value:'ready'},{label:'Entregado',value:'delivered'},{label:'Archivado',value:'archived'}]
+export const workspaceAssetRoles=[{label:'Original',value:'original'},{label:'Recurso de edición',value:'resource'},{label:'Proyecto JSON',value:'project'},{label:'Versión final',value:'final'}]
+export function workspaceRequestId(value){
+ const id=typeof value==='string'&&/^\d{1,16}$/.test(value)?Number(value):value
+ return Number.isSafeInteger(id)&&id>0?id:null
+}
+export function workspaceAssetKind(name){
+ const ext=String(name).toLowerCase().split('.').at(-1)
+ if(['jpg','jpeg','png','webp','gif','heic','tiff','tif'].includes(ext))return 'photo'
+ if(['mp4','webm','mov','mkv','avi','m4v'].includes(ext))return 'video'
+ if(['wav','mp3','aac','m4a','ogg','flac'].includes(ext))return 'audio'
+ if(ext==='json')return 'project'
+ return 'document'
+}
+export function cleanWorkspaceAsset(raw){
+ if(!raw||typeof raw.id!=='string'||!/^[-a-zA-Z0-9]{1,80}$/.test(raw.id)||typeof raw.name!=='string'||!raw.name.trim())throw Error('Referencia de archivo inválida.')
+ const name=raw.name.trim().split(/[\\/]/).at(-1).slice(0,180)
+ if(!name||!Number.isSafeInteger(raw.bytes)||raw.bytes<0)throw Error('Referencia de archivo inválida.')
+ return {id:raw.id,name,bytes:raw.bytes,kind:workspaceAssetKind(name),role:workspaceAssetRoles.some(r=>r.value===raw.role)?raw.role:'original'}
+}
+export function cleanWorkspaceAssets(raw){
+ if(!Array.isArray(raw))return []
+ const seen=new Set(),out=[]
+ for(const item of raw.slice(0,workspaceAssetLimit)){try{const a=cleanWorkspaceAsset(item);if(!seen.has(a.id)){seen.add(a.id);out.push(a)}}catch{}}
+ return out
+}
+export function workspaceAssetSummary(assets){
+ const result={photo:0,video:0,audio:0,project:0,document:0,bytes:0}
+ for(const a of cleanWorkspaceAssets(assets)){result[a.kind]++;result.bytes+=a.bytes}
+ return result
+}
+export function workspaceRequestPlan(plans,request){
+ const id=workspaceRequestId(request?.id)
+ if(!id)throw Error('Solicitud inválida.')
+ return cleanWorkspacePlans(plans).find(p=>p.requestId===id)||null
+}
 export const workspaceCategories=[{label:'Video general',value:'video'},{label:'Gaming',value:'gaming'},{label:'Vlog',value:'vlog'},{label:'Historia / documental',value:'story'},{label:'Educación',value:'learning'},{label:'Publicidad',value:'business'},{label:'Eventos',value:'events'}]
 export const workspaceSteps=[{id:'idea',label:'Definir idea y guion'},{id:'materials',label:'Reunir archivos originales'},{id:'edit',label:'Editar y montar'},{id:'audio',label:'Revisar audio y subtítulos'},{id:'cover',label:'Preparar miniatura'},{id:'review',label:'Revisar exportación'},{id:'delivery',label:'Entregar o publicar'}]
 export const workspaceTools=[
@@ -23,7 +60,7 @@ export function cleanWorkspacePlan(raw){
  const title=typeof raw?.title==='string'?raw.title.trim().slice(0,100):''
  if(!raw||typeof raw.id!=='string'||!/^[-a-zA-Z0-9]{1,80}$/.test(raw.id)||!title)throw new Error('Escribe un título para la producción.')
  const category=workspaceCategories.some(c=>c.value===raw.category)?raw.category:'video'
- return {id:raw.id,title,category,notes:typeof raw.notes==='string'?raw.notes.trim().slice(0,600):'',steps:workspaceSteps.filter(s=>Array.isArray(raw.steps)&&raw.steps.includes(s.id)).map(s=>s.id),updatedAt:Number.isFinite(raw.updatedAt)&&raw.updatedAt>=0?raw.updatedAt:0}
+ return {id:raw.id,title,category,requestId:workspaceRequestId(raw.requestId),customerRef:workspaceRequestId(raw.customerRef),group:typeof raw.group==='string'?raw.group.trim().slice(0,60):'',stage:workspaceStages.some(s=>s.value===raw.stage)?raw.stage:'planning',assets:cleanWorkspaceAssets(raw.assets),notes:typeof raw.notes==='string'?raw.notes.trim().slice(0,600):'',steps:workspaceSteps.filter(s=>Array.isArray(raw.steps)&&raw.steps.includes(s.id)).map(s=>s.id),updatedAt:Number.isFinite(raw.updatedAt)&&raw.updatedAt>=0?raw.updatedAt:0}
 }
 export function cleanWorkspacePlans(raw){
  if(!Array.isArray(raw))return []
