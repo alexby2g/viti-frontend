@@ -47,7 +47,10 @@ export async function captureTimelineFrames(file,times,{signal,onFrame=()=>{}}={
 export function editTimelineFragment(clips,index,operation,value,duration){
  if(!Array.isArray(clips)||!Number.isInteger(index)||!clips[index]||!Number.isFinite(duration)||duration<.5)throw new Error('Selecciona un fragmento válido.')
  const clip=clips[index],next=clips.map(c=>({...c}))
- if(operation==='start'||operation==='end'){
+ if(operation==='range'){
+  if(!value||typeof value.start!=='number'||typeof value.end!=='number'||!Number.isFinite(value.start)||!Number.isFinite(value.end))throw new Error('Tiempo inválido.')
+  next[index]={...clip,start:Math.round(value.start*100)/100,end:Math.min(duration,Math.round(value.end*100)/100)}
+ }else if(operation==='start'||operation==='end'){
   if(typeof value!=='number'||!Number.isFinite(value))throw new Error('Tiempo inválido.')
   const time=Math.round(value*100)/100
   next[index]={...clip,[operation]:time}
