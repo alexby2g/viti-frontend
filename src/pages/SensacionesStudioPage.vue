@@ -6,16 +6,16 @@
       <button :class="{'nav-active':activeSection==='inicio'}" :aria-current="activeSection==='inicio'?'page':undefined" @click="goSection('inicio')"><q-icon name="dashboard"/> Panel creativo</button>
       <button :class="{'nav-active':activeSection==='biblioteca'}" :aria-current="activeSection==='biblioteca'?'page':undefined" @click="goSection('biblioteca')"><q-icon name="movie"/> Biblioteca multimedia</button>
       <button :class="{'nav-active':activeSection==='publicar'}" :aria-current="activeSection==='publicar'?'page':undefined" @click="goSection('publicar')"><q-icon name="cloud_upload"/> Nueva publicación</button>
-      <button :class="{'nav-active':activeSection==='creator-workspace'}" :aria-current="activeSection==='creator-workspace'?'page':undefined" @click="goSection('creator-workspace')"><q-icon name="dashboard_customize"/> Creator Workspace</button>
+      <button :class="{'nav-active':activeSection==='creator-workspace'}" :aria-current="activeSection==='creator-workspace'?'page':undefined" @click="goSection('creator-workspace')"><q-icon name="dashboard_customize"/> Espacio de creación</button>
       <button :disabled="busy" @click="openVideoEditor()"><q-icon name="content_cut"/> Editor de video</button>
       <router-link to="/sensaciones/studio/colecciones"><q-icon name="collections"/> Álbumes y proyectos</router-link>
-      <router-link to="/sensaciones/studio/marca"><q-icon name="palette"/> Nexora Brand Studio</router-link>
+      <router-link to="/sensaciones/studio/marca"><q-icon name="palette"/> Identidad visual</router-link>
       <div class="nav-label">ADMINISTRACIÓN</div>
       <button :class="{'nav-active':activeSection==='customers'}" :aria-current="activeSection==='customers'?'page':undefined" :disabled="busy" @click="goSection('customers')"><q-icon name="forum"/> Clientes y mensajes</button>
-      <button :class="{'nav-active':activeSection==='community'}" :aria-current="activeSection==='community'?'page':undefined" :disabled="busy" @click="goSection('community')"><q-icon name="groups"/> Nexora Community</button>
+      <button :class="{'nav-active':activeSection==='community'}" :aria-current="activeSection==='community'?'page':undefined" :disabled="busy" @click="goSection('community')"><q-icon name="groups"/> Comunidad creativa</button>
       <button :class="{'nav-active':activeSection==='creators'}" :aria-current="activeSection==='creators'?'page':undefined" :disabled="busy" @click="goSection('creators')"><q-icon name="badge"/> Perfiles de creadores</button>
       <button :class="{'nav-active':activeSection==='estado'}" :aria-current="activeSection==='estado'?'page':undefined" @click="goSection('estado')"><q-icon name="monitor_heart"/> Estado del estudio</button>
-      <button :class="{'nav-active':activeSection==='control'}" :aria-current="activeSection==='control'?'page':undefined" :disabled="busy" @click="goSection('control')"><q-icon name="storage"/> Control Center</button>
+      <button :class="{'nav-active':activeSection==='control'}" :aria-current="activeSection==='control'?'page':undefined" :disabled="busy" @click="goSection('control')"><q-icon name="storage"/> Almacenamiento y control</button>
       <div class="nav-label">OTROS ESPACIOS</div>
       <router-link to="/panel" class="legacy-link"><q-icon name="inventory_2"/> <span>Gestión anterior · Viti<small>Clientes, sistemas y pagos</small></span><q-icon name="chevron_right"/></router-link>
       <div class="rail-bottom"><router-link to="/"><q-icon name="public"/> Ver sitio público</router-link><button :disabled="busy" @click="logout"><q-icon name="logout"/> Cerrar sesión</button></div>
@@ -25,7 +25,7 @@
       <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded>{{error}}<template #action><q-btn flat label="Actualizar" @click="refresh"/></template></q-banner>
       <q-banner v-if="notice" class="bg-positive text-white q-mb-md" rounded>{{notice}}</q-banner>
       <section v-show="activeSection==='inicio'" id="inicio" class="dashboard">
-        <div class="creative-hero"><div class="hero-content"><span class="eyebrow">ESPACIO CREATIVO · 9.6</span><h2>De la idea a la pantalla.</h2><p>Produce, edita y organiza tu contenido desde un solo espacio. Tus archivos originales se conservan al trabajar en Nexora Video Lab.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Abrir Nexora Video Lab" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREATE / EDIT / PUBLISH</span></div></div>
+        <div class="creative-hero"><div class="hero-content"><span class="eyebrow">TU ESPACIO CREATIVO</span><h2>Dale forma a tus ideas.</h2><p>Reúne tus fotos y videos, edita a tu ritmo y comparte tu trabajo cuando esté listo. Tus archivos originales permanecen intactos.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Crear un video" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREA · EDITA · COMPARTE</span></div></div>
         <div class="section-title dashboard-heading"><h2>Tu estudio en cifras</h2><span>{{overview?.counts?'Datos del estudio':'Datos aún no disponibles'}}</span></div>
         <div class="stats"><button v-for="stat in stats" :key="stat.key" class="stat" :disabled="!overview?.ready||busy" @click="openStat(stat.key)"><q-icon :name="stat.icon" size="24px"/><strong>{{overview?.counts?.[stat.key]??'—'}}</strong><span>{{stat.label}}</span><q-icon class="stat-arrow" name="arrow_outward" size="16px"/></button></div>
         <div class="section-title dashboard-heading"><h2>Accesos creativos</h2><q-btn flat color="deep-orange" icon="dashboard_customize" label="Centro de creación" no-caps @click="goSection('creator-workspace')"/></div>
@@ -252,4 +252,22 @@ onMounted(refresh)
 @media(max-width:480px){.creative-hero{grid-template-columns:1fr;padding:20px}.hero-art{display:none}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quick-card{padding:14px 11px}.quick-card .quick-arrow{top:14px;right:10px}.dashboard .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.media-list .media{grid-template-columns:1fr}.media-list .thumbnail{aspect-ratio:16/9;height:auto}.header-actions .q-btn{font-size:12px}.studio-header{gap:10px}.publish-guide{padding:14px}}
 .local-preview{display:block!important;background:#0b0b0f;border:1px solid #ffffff18;border-radius:9px;overflow:hidden}.local-preview img,.local-preview video{display:block;width:100%;max-height:220px;object-fit:contain}.upload-validation{color:#ffb28b!important;margin:0}.upload-status{margin-top:18px;padding:14px;background:#141419;border-radius:9px}.upload-status>div{display:flex;justify-content:space-between;gap:12px}.upload-status small{color:#b8b8bd}
 .poster-tools{display:grid;gap:8px;padding:12px;background:#141419;border:1px solid #ffffff18;border-radius:9px}.poster-options{display:flex;flex-wrap:wrap;gap:8px}.poster-tools p{margin:0;font-size:12px}.poster-tools img{display:block;width:100%;max-height:190px;object-fit:contain;background:#08080a;border-radius:6px}
+
+/* Consistent creative typography without external font requests. */
+.studio{font-family:"Aptos","Segoe UI Variable","Segoe UI",system-ui,sans-serif;background:#111216;letter-spacing:.005em}
+.studio h1,.studio h2{font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;font-weight:650;letter-spacing:-.035em}
+.studio-header h1{font-size:clamp(26px,3.1vw,40px);margin:7px 0}
+.studio-header .eyebrow{font-size:10px;letter-spacing:.12em;font-weight:600}
+.rail{background:#191a20}
+.rail .nav-label{font-weight:600;letter-spacing:.11em;color:#a7a8b4}
+.rail a,.rail button{border-radius:6px;font-size:13px}
+.rail .nav-active{background:#ff985c17;box-shadow:inset 2px 0 #ff985c;color:#ffc3a1}
+.rail a:focus-visible,.rail button:focus-visible,.quick-card:focus-visible,.stat:focus-visible{outline:2px solid #ffb38b;outline-offset:2px}
+.creative-hero{background:linear-gradient(110deg,#25252e,#191a20 65%,#30231f);border-color:#ffffff1c;border-radius:12px}
+.creative-hero h2{font-size:clamp(28px,4vw,43px)}
+.hero-art{transform:none;color:#ff985c55}
+.hero-art>span{font-size:9px;letter-spacing:.13em}
+.quick-card,.dashboard .stat,.section{border-radius:9px;background:#1d1e25}
+.quick-card>strong{font-weight:650}.quick-card>span{color:#b8b9c4}
+@media(prefers-reduced-motion:reduce){.quick-card,.dashboard .stat{transition:none}}
 </style>
