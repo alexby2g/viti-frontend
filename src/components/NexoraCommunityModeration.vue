@@ -8,7 +8,7 @@
     <q-spinner v-if="loading" color="deep-orange" size="30px"/>
     <p v-else-if="!items.length">No hay propuestas en este estado.</p>
     <article v-for="item in items" :key="item.id" class="mod-item">
-      <div class="mod-head"><div><small>{{labels[item.status]}} · {{kinds[item.kind]}}</small><h3>{{item.title}}</h3><strong>{{item.author}}</strong></div></div>
+      <div class="mod-head"><div><small> #{{item.id}} · {{labels[item.status]}} · {{kinds[item.kind]}}</small><h3>{{item.title}}</h3><strong>{{item.author}}</strong></div></div>
       <p>{{item.description}}</p><p class="private-contact">Correo privado: {{item.contact_email}}</p>
       <div v-if="assetsEnabled" class="asset-panel">
         <template v-if="item.asset"><p><strong>Material adjunto</strong> · {{item.asset.visible&&item.status==='approved'?'Visible al público':'Privado'}}</p><q-btn v-if="assetUrl(item.asset)" flat color="grey-3" icon="open_in_new" label="Revisar archivo" no-caps :href="assetUrl(item.asset)" target="_blank" rel="noopener noreferrer"/><q-btn v-if="item.asset.visible||item.status==='approved'" outline color="deep-orange" :label="item.asset.visible?'Ocultar archivo':'Autorizar archivo público'" no-caps :disable="busy||loading" @click="changeAsset(item)"/></template>
