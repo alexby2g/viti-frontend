@@ -27,6 +27,32 @@ export function parseSrt(value){
   for(let i=1;i<cues.length;i++)if(cues[i].start<cues[i-1].end)throw new Error('Los subtítulos no deben superponerse.')
   return cues
 }
+// Build editable, approximately timed SRT cues from transcript blocks.
+export function timedTranscript(text,duration){
+ if(typeof text!=='string'||text.length>12000||!Number.isFinite(duration)||duration<.5||duration>300)throw new Error('Texto o duración inválidos.')
+ const words=text.replace(/[<>]/g,'').trim().split(/\s+/).filter(Boolean)
+ if(!words.length)throw new Error('Escribe o pega una transcripción.')
+ const lines=[];let line=''
+ for(const word of words){if(word.length>70)throw new Error('Hay una palabra demasiado larga. Revisa el texto.')
+ if(line&&(line+' '+word).length>70){lines.push(line);line=word}else line=line?line+' '+word:word}
+ if(line)lines.push(line)
+ if(lines.length>200||duration/lines.length<.5)throw new Error('Demasiado texto para esta duración. Divide o reduce la transcripción.')
+ const weights=lines.map(l=>l.length),sum=weights.reduce((a,b)=>a+b,0)
+ let elapsed=0
+ const remaining=duration-lines.length*.5
+ return lines.map((text,i)=>{const start=elapsed;elapsed+=.5+remaining*weights[i]/sum;return {start,end:i===lines.length-1?duration:elapsed,text}})
+}
+export function serializeSrt(cues){
+ if(!Array.isArray(cues)||!cues.length||cues.length>200)throw new Error('No hay subtítulos válidos.')
+ const stamp=ms=>[Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')+','+String(ms%1000).padStart(3,'0')
+ const srt=cues.map((c,i)=>{
+  if(!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end>300.001||typeof c.text!=='string')throw new Error('Subtítulo inválido.')
+  const a=Math.round(c.start*1000),b=Math.min(300000,Math.round(c.end*1000)),text=c.text.replace(/[<>\r\n]/g,' ').trim()
+  if(b<=a||!text||text.length>180)throw new Error('Subtítulo inválido.')
+  return (i+1)+'\n'+stamp(a)+' --> '+stamp(b)+'\n'+text
+ }).join('\n\n')
+ parseSrt(srt);return srt
+}
 export function captionAt(cues,time){return cues?.find(c=>time>=c.start&&time<c.end)?.text||''}
 export function titleAlpha(animation,time,duration){
   if(animation==='none')return 1
