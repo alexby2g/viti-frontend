@@ -3,7 +3,10 @@ export const soundAssets=[
  {id:'click',label:'Clic digital',duration:.16},{id:'pop',label:'Pop suave',duration:.28},
  {id:'whoosh',label:'Barrido suave',duration:.65},{id:'chime',label:'Campana digital',duration:1.15},
  {id:'impact',label:'Impacto cinematográfico',duration:.8},{id:'rise',label:'Ascenso',duration:1.4},
- {id:'success',label:'Confirmación',duration:.65},{id:'tick',label:'Pulso breve',duration:.12}
+ {id:'success',label:'Confirmación',duration:.65},{id:'tick',label:'Pulso breve',duration:.12},
+ {id:'camera',label:'Obturador',duration:.28},{id:'keyboard',label:'Teclado',duration:.6},{id:'sweep',label:'Barrido ascendente',duration:.9},{id:'spark',label:'Destello',duration:.7},
+ {id:'bass-hit',label:'Golpe de bajo',duration:1},{id:'soft-alert',label:'Aviso suave',duration:.48},{id:'wind',label:'Viento sintético',duration:3},{id:'rain',label:'Lluvia sintética',duration:4},
+ {id:'ambient-loop',label:'Pulso ambiental',duration:8,kind:'music'},{id:'vlog-loop',label:'Ritmo ligero',duration:8,kind:'music'},{id:'arcade-loop',label:'Ritmo arcade',duration:8,kind:'music'},{id:'cinema-loop',label:'Atmósfera de cine',duration:8,kind:'music'}
 ]
 export function soundAssetWav(id){
  const asset=soundAssets.find(a=>a.id===id)
@@ -25,6 +28,26 @@ export function soundAssetWav(id){
   else if(id==='impact')v=(sin(tau*(90*t-35*t*t))*.75+filtered*.7)*Math.exp(-6*t)
   else if(id==='rise')v=(sin(tau*(150*t+280*t*t))*.35+filtered*.8)*p
   else if(id==='success'){const split=.25,local=t<split?t:t-split;v=sin(tau*(t<split?523.25:783.99)*local)*Math.exp(-5*local)}
+  else if(id==='camera'){const a=t<.08?t:t-.08;v=(filtered*2+.25*sin(tau*880*t))*Math.exp(-40*a)}
+  else if(id==='keyboard'){const a=t%.13;v=(filtered*1.6+.3*sin(tau*900*t))*Math.exp(-65*a)}
+  else if(id==='sweep')v=(filtered*1.8+.2*sin(tau*(200*t+480*t*t)))*sin(Math.PI*p)**2
+  else if(id==='spark')v=(sin(tau*1450*t)+.5*sin(tau*1900*t))*.4*Math.exp(-7*t)
+  else if(id==='bass-hit')v=sin(tau*(65*t-18*t*t))*.8*Math.exp(-4*t)
+  else if(id==='soft-alert'){const a=t%.24;v=sin(tau*(t<.24?440:554.37)*a)*Math.exp(-12*a)*.6}
+  else if(id==='wind')v=filtered*1.8*(.6+.4*sin(tau*.4*t))
+  else if(id==='rain')v=(filtered*.7+noise*.18)*(.8+.2*sin(tau*1.5*t))
+  else if(asset.kind==='music'){
+    // Original short synthesized backing beds, no external samples or tracks.
+    const beat=t%.5,bar=Math.floor(t/2)%4,step=Math.floor(t/.5)%4
+    const root=[130.81,110,146.83,98][bar],note=root*[1,1.5,1.25,2][step]
+    const pad=(sin(tau*root*t)+.35*sin(tau*root*1.5*t))*.2
+    const pluck=sin(tau*note*beat)*Math.exp(-6*beat)*.24
+    const drum=sin(tau*(65*beat-35*beat*beat))*Math.exp(-23*beat)*.33
+    if(id==='ambient-loop')v=pad*.9+pluck*.3
+    else if(id==='vlog-loop')v=pad*.4+pluck+drum*.6+filtered*.16*Math.exp(-20*beat)
+    else if(id==='arcade-loop')v=pluck*.8+.15*Math.sign(sin(tau*note*2*beat))*Math.exp(-8*beat)+drum*.6
+    else v=pad+sin(tau*root*.5*t)*.13+drum*.25
+  }
   else v=sin(tau*1600*t)*Math.exp(-50*t)
   const envelope=Math.min(1,t/.008,(asset.duration-t)/.035)
   view.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,v))*envelope*.52*32767),true)
