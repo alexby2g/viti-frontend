@@ -1,7 +1,7 @@
 name: Nexora frontend integration
 on:
   push:
-    branches: [sensaciones-video-lab-67-dev]
+    branches: [sensaciones-video-lab-67-dev, main]
   pull_request:
     branches: [main]
   workflow_dispatch:
