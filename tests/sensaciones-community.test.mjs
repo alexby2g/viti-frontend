@@ -98,3 +98,5 @@ test('cloud recovery only stores safe reservation metadata and checks expiry and
   assert.equal(creatorCloudReservation(raw,file,now+1800000),null)
   assert.equal(creatorCloudReservation({...raw,id:'../other'},file,now),null)
 })
+
+test('Nexora public title cannot regress to the retired stored name',()=>{const branded=publicBrandSettings({brand:'Nexora Studio',seo_title:'Sensaciones Digital · Gestión'});assert.match(branded.seo_title,/^Nexora Studio/);assert.doesNotMatch(branded.seo_title,/Sensaciones Digital/)})
