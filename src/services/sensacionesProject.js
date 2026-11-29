@@ -281,9 +281,39 @@ export function smartMontagePlan(durations,target,anchor='middle'){
   return {start,end:Math.min(durations[i],start+length)}
  })
 }
-export function smartMontageClips(assets,{target=60,anchor='middle',preset='cinema',title='',closing='',format='wide'}={},makeId){
+// Map musical transients to the output clock, respecting the selected audio window.
+export function soundtrackOnsets(onsets,settings,sourceDuration,outputDuration){
+ const w=soundtrackWindow(settings,sourceDuration,outputDuration)
+ if(!w||!Array.isArray(onsets))return []
+ const s=cleanSoundtrack(settings),local=onsets.filter(t=>Number.isFinite(t)&&t>=w.start&&t<w.end).sort((a,b)=>a-b)
+ const result=[]
+ for(let offset=0;offset<w.outputLength&&result.length<6000;offset+=w.length){
+  for(const t of local){const time=offset+t-w.start;if(time<w.outputLength&&result.length<6000)result.push(w.offset+time)}
+  if(!s.loop||!local.length)break
+ }
+ return result
+}
+// Move only adjacent boundaries to nearby transients. Keep total duration,
+// order, minimum clip lengths and original source limits.
+export function rhythmMontagePlan(durations,target,anchor,onsets,tolerance=.5){
+ const base=smartMontagePlan(durations,target,anchor),lengths=base.map(r=>r.end-r.start)
+ if(!Array.isArray(onsets)||!Number.isFinite(tolerance)||tolerance<.1||tolerance>1)throw new Error('Ajustes de ritmo inválidos.')
+ const hits=onsets.filter(Number.isFinite).sort((a,b)=>a-b),cuts=[];let elapsed=0
+ for(let i=0;i<lengths.length-1;i++){
+  const current=elapsed+lengths[i],pair=lengths[i]+lengths[i+1]
+  const min=elapsed+Math.max(.5,pair-durations[i+1]),max=elapsed+Math.min(durations[i],pair-.5)
+  let best=null,distance=Infinity
+  for(const hit of hits){const d=Math.abs(hit-current);if(hit>=min+1e-8&&hit<=max-1e-8&&d<=tolerance&&d<distance){best=hit;distance=d}}
+  if(best!==null){lengths[i]=best-elapsed;lengths[i+1]=pair-lengths[i];cuts.push({time:best,matched:true})}else cuts.push({time:current,matched:false})
+  elapsed+=lengths[i]
+ }
+ const ranges=lengths.map((length,i)=>{const rest=Math.max(0,durations[i]-length),start=anchor==='start'?0:anchor==='end'?rest:rest/2;return {start,end:Math.min(durations[i],start+length)}})
+ return {ranges,cuts}
+}
+export function smartMontageClips(assets,{target=60,anchor='middle',preset='cinema',title='',closing='',format='wide',onsets=null,tolerance=.5}={},makeId){
  if(!Array.isArray(assets)||typeof makeId!=='function'||!productionPresets.some(p=>p.id===preset)||!['original','wide','vertical','square'].includes(format))throw new Error('Plantilla de montaje inválida.')
- const ranges=smartMontagePlan(assets.map(a=>a?.duration),target,anchor)
+ const durations=assets.map(a=>a?.duration)
+ const ranges=onsets===null?smartMontagePlan(durations,target,anchor):rhythmMontagePlan(durations,target,anchor,onsets,tolerance).ranges
  const result=assets.map((asset,i)=>{
   const range=ranges[i],length=range.end-range.start
   const recipe=productionTemplate(preset,Math.max(.5,Math.min(300,length)),()=> 'preset-'+makeId(),{title:i===0?title:'',subtitle:'',closing:i===assets.length-1?closing:'',format})

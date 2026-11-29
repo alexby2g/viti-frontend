@@ -54,6 +54,19 @@ export async function readSilenceEnvelope(file,expectedDuration){
   return silenceEnvelope(Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i)),buffer.sampleRate)
  }finally{await ctx.close().catch(()=>{})}
 }
+// Detect transient rises in short-window RMS. Not a BPM or beat-grid estimator.
+export function musicalOnsets(wave,sensitivity=1){
+ if(!wave?.levels?.length||!Number.isFinite(wave.step)||wave.step<=0||!Number.isFinite(wave.duration)||wave.duration>600||![.7,1,1.4].includes(sensitivity))throw new Error('Análisis musical inválido.')
+ const levels=wave.levels,span=Math.max(1,Math.round(.2/wave.step)),out=[]
+ for(let i=1;i<levels.length;i++){
+  const v=levels[i],previous=levels[i-1]
+  let mean=0;for(let j=Math.max(0,i-span);j<i;j++)mean+=levels[j];mean/=Math.min(i,span)
+  if(!Number.isFinite(v)||v<.018*sensitivity||v-previous<.012*sensitivity||v<mean*1.6*sensitivity)continue
+  const time=i*wave.step;if(time>=wave.duration)break
+  if(!out.length||time-out.at(-1)>=.22)out.push(time)
+ }
+ return out
+}
 export async function readWaveform(file){
   if(!file||file.size>40*1024*1024)throw new Error('La onda local admite archivos de hasta 40 MiB.')
   const Audio=window.AudioContext||window.webkitAudioContext
