@@ -1,6 +1,6 @@
 <template>
 <q-card dark class="montage">
-  <header><div class="brand"><small>SENSACIONES / VIDEO LAB 6.6</small><h2>Estudio de montaje</h2></div><div class="actions"><q-btn flat color="grey-3" icon="arrow_back" label="Volver al editor" no-caps :disable="busy" @click="close"/><q-btn flat icon="undo" label="Deshacer" no-caps :disable="busy||!past.length" @click="undo"/><q-btn flat icon="redo" label="Rehacer" no-caps :disable="busy||!future.length" @click="redo"/><q-btn color="deep-orange" icon="movie" label="Exportar montaje" no-caps :disable="busy||!clips.length||total>300" @click="exportMontage"/><q-btn flat round icon="close" aria-label="Volver al editor" :disable="busy" @click="close"/></div></header>
+  <header><div class="brand"><small>NEXORA / SMART MONTAGE</small><h2>Estudio de montaje</h2></div><div class="actions"><q-btn flat color="grey-3" icon="arrow_back" label="Volver al editor" no-caps :disable="busy" @click="close"/><q-btn flat icon="undo" label="Deshacer" no-caps :disable="busy||!past.length" @click="undo"/><q-btn flat icon="redo" label="Rehacer" no-caps :disable="busy||!future.length" @click="redo"/><q-btn color="deep-orange" icon="movie" label="Exportar montaje" no-caps :disable="busy||!clips.length||total>300" @click="exportMontage"/><q-btn flat round icon="close" aria-label="Volver al editor" :disable="busy" @click="close"/></div></header>
   <q-banner v-if="error" dense class="bg-negative text-white">{{error}}<template #action><q-btn flat round dense icon="close" @click="error=''"/></template></q-banner>
   <nav class="stage-nav"><span class="stage-active"><q-icon name="video_library"/> 01 · Montaje</span><button :disabled="busy||!selected||selected.kind==='freeze'" @click="editSelected"><q-icon name="tune"/> 02 · Editar clip</button><button :disabled="busy||!clips.length||total>300" @click="exportMontage"><q-icon name="movie"/> 03 · Exportar</button><span class="session-note"><q-icon name="check_circle"/> Sesión conservada al volver</span></nav>
   <div class="workspace">
@@ -9,6 +9,19 @@
       <q-file dark outlined multiple :model-value="null" label="Importar MP4 / WebM" accept=".mp4,.webm" :max-file-size="262144000" :disable="busy||clips.length>=12" @update:model-value="importFiles" @rejected="error='Archivo no admitido o superior a 250 MiB.'"/>
       <q-btn v-if="initialFile&&!clips.some(c=>c.file===initialFile)" outline color="deep-orange" label="Añadir video del editor" no-caps :disable="busy||clips.length>=12" @click="importFiles([initialFile])"/>
       <q-file dark dense outlined multiple :model-value="null" label="Añadir solo a biblioteca" accept=".mp4,.webm" :max-file-size="262144000" :disable="busy||library.length>=24" @update:model-value="files=>importFiles(files,true)" @rejected="error='Archivo no admitido o superior a 250 MiB.'"/><p>Hasta 12 clips y 5 minutos de salida. Los archivos no se suben mientras editas.</p><div v-if="library.length" class="media-library"><div class="setting-label"><strong>Biblioteca local</strong><span>{{library.length}} archivos</span></div><div v-for="asset in library" :key="asset.url" class="asset-row"><img v-if="asset.thumbnail" :src="asset.thumbnail" alt=""/><div><strong :title="asset.file.name">{{asset.file.name}}</strong><small>{{fmt(asset.duration)}}</small></div><q-btn flat round dense color="deep-orange" icon="add" aria-label="Añadir otra vez al montaje" :disable="busy||clips.length>=12" @click="reuseAsset(asset)"/></div></div>
+      <section class="clip-settings smart-panel">
+        <div class="section-label">AUTOEDIT PRO</div><h3>Montaje automático</h3><p class="note">Selecciona videos de la biblioteca y crea una secuencia editable en el orden de importación. Los archivos no se suben.</p>
+        <div v-if="library.length"><div class="actions"><q-btn flat dense no-caps color="deep-orange" label="Seleccionar primeros 12" :disable="busy" @click="smartSelected=library.slice(0,12).map(a=>a.url)"/><q-btn flat dense no-caps label="Limpiar" :disable="busy" @click="smartSelected=[]"/></div>
+        <div class="smart-assets"><q-checkbox v-for="asset in library" :key="asset.url" v-model="smartSelected" :val="asset.url" :label="asset.file.name" dark dense :disable="busy||(!smartSelected.includes(asset.url)&&smartSelected.length>=12)"/></div></div>
+        <q-select dark outlined dense v-model="smartTarget" :options="smartDurations" emit-value map-options label="Duración objetivo" :disable="busy"/>
+        <q-select dark outlined dense v-model="smartAnchor" :options="smartAnchors" emit-value map-options label="Fragmento de cada video" :disable="busy"/>
+        <q-select dark outlined dense v-model="smartPreset" :options="smartPresets" emit-value map-options label="Estilo visual" :disable="busy"/>
+        <q-input dark outlined dense v-model="smartTitle" maxlength="80" label="Título inicial (opcional)" :disable="busy"/>
+        <q-input dark outlined dense v-model="smartClosing" maxlength="80" label="Texto final (opcional)" :disable="busy"/>
+        <div v-if="smartPlan" class="smart-summary"><strong>{{smartAssets.length}} clips · {{fmt(smartPlan.reduce((n,r)=>n+r.end-r.start,0))}}</strong><p v-if="smartPlan.reduce((n,r)=>n+r.end-r.start,0)<smartTarget-.01" class="note">El material es más corto que el objetivo; se usará lo disponible.</p></div>
+        <q-btn unelevated color="deep-orange" icon="auto_fix_high" label="Crear montaje editable" no-caps :disable="busy||!smartPlan" @click="applySmartMontage"/>
+        <p class="note">Conserva el formato, transición y banda sonora configurados en Ajustes de salida. No detecta escenas ni ritmos automáticamente. Las fotos todavía no se pueden importar.</p>
+      </section>
       <template v-if="selected">
         <div class="section-label">CLIP SELECCIONADO · {{selectedIndex+1}}</div><h3 class="clip-title">{{selected.kind==='freeze'?'Fotograma fijo · ':''}}{{selected.file.name}}</h3><div class="clip-settings quick-edit"><div class="section-label">EDICIÓN RÁPIDA</div><q-btn outline color="deep-orange" icon="content_copy" label="Duplicar clip" no-caps :disable="busy||clips.length>=12" @click="duplicateSelected"/><q-btn outline color="grey-4" icon="copy_all" label="Copiar ajustes" no-caps :disable="busy" @click="copySelected"/><template v-if="clipboard"><p class="note">Ajustes copiados: {{clipboardName}}. No se copian archivos ni recortes.</p><div class="paste-actions"><q-btn flat dense color="deep-orange" label="Pegar visual" no-caps :disable="busy" @click="pasteSelected('visual')"/><q-btn flat dense color="deep-orange" label="Pegar audio" no-caps :disable="busy||selected.kind==='freeze'" @click="pasteSelected('audio')"/><q-btn flat dense color="deep-orange" label="Pegar todo" no-caps :disable="busy||selected.kind==='freeze'" @click="pasteSelected('all')"/></div></template><p v-if="clipboardStatus" role="status" class="note">{{clipboardStatus}}</p></div><template v-if="selected.kind!=='freeze'"><q-btn unelevated color="deep-orange" icon="tune" label="Editar clip con efectos" no-caps :disable="busy" @click="editSelected"/><p>Abre las herramientas avanzadas sin perder esta secuencia. Guarda recorte, textos, stickers, cámara animada, velocidad, volumen y correcciones visuales directamente, sin crear una copia de video.</p><div v-if="selected.look" class="look-status"><q-icon name="auto_awesome" color="deep-orange"/> {{selected.look.layers?.length||0}} capas · Ajustes activos <q-btn flat dense color="grey-4" label="Quitar" no-caps :disable="busy" @click="applyClipLook(selected.id,null)"/></div>
         <q-range dark color="deep-orange" :model-value="{min:selected.start,max:selected.end}" :min="0" :max="selected.duration" :step=".01" :disable="busy" @change="commitRange"/>
@@ -46,7 +59,7 @@
 </template>
 <script setup>
 import {ref,computed,onBeforeUnmount,onMounted,nextTick,watch} from 'vue'
-import {normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,transitionOptions,speedValues,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,freezeSettings,makeFreezeClip,clipCompositionOptions,orientationDimensions,transitionAt,updateClipLook,montageProjectFileLimit,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackWindow,soundtrackState,renderedClipReplacement} from '../services/sensacionesProject'
+import {normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,transitionOptions,speedValues,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,freezeSettings,makeFreezeClip,clipCompositionOptions,orientationDimensions,transitionAt,updateClipLook,montageProjectFileLimit,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackWindow,soundtrackState,renderedClipReplacement,productionPresets,smartMontagePlan,smartMontageClips} from '../services/sensacionesProject'
 import {renderTrim} from '../services/sensacionesTrim'
 import {drawComposition,outputSize,decodeClipImages,releaseClipImages} from '../services/sensacionesComposition'
 const props=defineProps({initialFile:Object,active:{type:Boolean,default:true},maxBytes:{type:Number,default:262144000}})
@@ -54,6 +67,20 @@ const emit=defineEmits(['close','edit','edit-clip','result','session'])
 const previewCanvas=ref(null),previewReady=ref(false),previewIssue=ref('');let previewFrame=0,singleHold=false,previewImages=new Map(),previewOptions=null,imageController=null,imageRevision=0,previewTask=Promise.resolve(),playbackRevision=0
 const library=ref([]),holdClock=ref(0),clips=ref([]),selectedId=ref(null),preview=ref(null),clock=ref(0),busy=ref(false),progress=ref(0),error=ref(''),stage=ref(''),past=ref([]),future=ref([]),result=ref(null),resultUrl=ref('')
 const clipboard=ref(null),clipboardName=ref(''),clipboardStatus=ref('')
+const smartSelected=ref([]),smartTarget=ref(60),smartAnchor=ref('middle'),smartPreset=ref('cinema'),smartTitle=ref(''),smartClosing=ref('')
+const smartDurations=[15,30,60,120,300].map(value=>({label:value<60?value+' segundos':value/60+' min',value}))
+const smartAnchors=[{label:'Inicio',value:'start'},{label:'Centro',value:'middle'},{label:'Final',value:'end'}]
+const smartPresets=productionPresets.map(p=>({label:p.name,value:p.id}))
+const smartAssets=computed(()=>library.value.filter(a=>smartSelected.value.includes(a.url)))
+const smartPlan=computed(()=>{try{return smartMontagePlan(smartAssets.value.map(a=>a.duration),smartTarget.value,smartAnchor.value)}catch{return null}})
+function applySmartMontage(){
+ if(busy.value||!smartPlan.value||resizing)return
+ try{
+  const next=smartMontageClips(smartAssets.value,{target:smartTarget.value,anchor:smartAnchor.value,preset:smartPreset.value,title:smartTitle.value,closing:smartClosing.value,format:formatMode.value},()=>crypto.randomUUID())
+  if(!window.confirm('¿Crear esta secuencia? Se reemplazará la línea de tiempo actual, pero se conservarán los originales, la biblioteca y los ajustes de salida. Puedes deshacer el cambio. Revisa la posición de la banda sonora.'))return
+  commit(next);choose(next[0].id);error.value=''
+ }catch(e){error.value=e.message||'No se pudo crear el montaje.'}
+}
 const timelineZoom=ref(1),speedOptions=speedValues.map(value=>({label:value+'×',value}))
 const quality=ref(720),formatMode=ref('wide'),transition=ref('cut'),silent=ref(false)
 const soundtrack=ref(cleanSoundtrack()),soundtrackReady=ref(false),soundtrackDuration=ref(0)
@@ -219,4 +246,5 @@ onBeforeUnmount(()=>{++imageRevision;imageController?.abort();releaseClipImages(
 .quick-edit{margin-bottom:7px}.paste-actions{display:flex;flex-wrap:wrap;gap:4px}.paste-actions .q-btn{font-size:11px}
 .soundtrack-lane{display:flex;align-items:center;gap:8px;margin:6px 0;padding:5px;background:#161e1c;border-radius:5px}.soundtrack-track{display:flex;justify-content:space-between;gap:8px;min-width:65px;padding:7px 9px;background:#245849;border:1px solid #5a9b84;border-radius:4px;color:#c9f3e3;font-size:11px;overflow:hidden}.soundtrack-track span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.soundtrack-track small{white-space:nowrap;color:#c9f3e3}
 .soundtrack-ruler{flex:1;min-width:0;background:#202d29;border-radius:4px;min-height:27px;overflow:hidden}.soundtrack-ruler .soundtrack-track{min-width:0;box-sizing:border-box}.soundtrack-ruler>.note{padding:5px;display:block}
+.smart-panel{border-color:#ff780044!important}.smart-assets{display:grid;gap:4px;max-height:190px;overflow:auto}.smart-assets :deep(.q-checkbox__label){font-size:12px;overflow-wrap:anywhere;min-width:0}.smart-summary{padding:10px;border:1px solid #ff780044;background:#ff780012;border-radius:7px;font-size:13px}
 </style>

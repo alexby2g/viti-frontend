@@ -259,6 +259,36 @@ export function findProductionPresets(category='all',query=''){
  return productionPresets.filter(p=>(category==='all'||p.category===category)&&(!q||normalize([p.name,p.description,p.category,p.title,p.id,p.id==='vlog'?'blog videoblog':p.id==='history'?'historia documental':p.id==='gaming'?'videojuegos': ''].join(' ')).includes(q)))
 }
 // User-created presets deliberately exclude files, URLs, identifiers and project data.
+// Divide a requested runtime evenly among assets, redistributing unused time
+// from short sources. No source is repeated or accelerated.
+export function smartMontagePlan(durations,target,anchor='middle'){
+ if(!Array.isArray(durations)||!durations.length||durations.length>12||durations.some(d=>!Number.isFinite(d)||d<.5)||!Number.isFinite(target)||target<durations.length*.5||target>300||!['start','middle','end'].includes(anchor))throw new Error('Selecciona de 1 a 12 videos y una duración válida.')
+ const goal=Math.min(target,durations.reduce((n,d)=>n+d,0))
+ const lengths=Array(durations.length).fill(0)
+ let remaining=goal,pending=durations.map((_,i)=>i)
+ while(pending.length){
+  const share=remaining/pending.length
+  const short=pending.filter(i=>durations[i]<=share)
+  if(!short.length){for(const i of pending)lengths[i]=share;break}
+  for(const i of short){lengths[i]=durations[i];remaining-=lengths[i]}
+  pending=pending.filter(i=>!short.includes(i))
+ }
+ return lengths.map((length,i)=>{
+  const maxStart=Math.max(0,durations[i]-length),start=anchor==='start'?0:anchor==='end'?maxStart:maxStart/2
+  return {start,end:Math.min(durations[i],start+length)}
+ })
+}
+export function smartMontageClips(assets,{target=60,anchor='middle',preset='cinema',title='',closing='',format='wide'}={},makeId){
+ if(!Array.isArray(assets)||typeof makeId!=='function'||!productionPresets.some(p=>p.id===preset)||!['original','wide','vertical','square'].includes(format))throw new Error('Plantilla de montaje inválida.')
+ const ranges=smartMontagePlan(assets.map(a=>a?.duration),target,anchor)
+ const result=assets.map((asset,i)=>{
+  const range=ranges[i],length=range.end-range.start
+  const recipe=productionTemplate(preset,Math.max(.5,Math.min(300,length)),()=> 'preset-'+makeId(),{title:i===0?title:'',subtitle:'',closing:i===assets.length-1?closing:'',format})
+  return {...asset,id:makeId(),...range,kind:'video',...clipAudioSettings(),look:cleanClipLook({...recipe.settings,layers:recipe.layers})}
+ })
+ normalizeMontage(result)
+ return result
+}
 export const quickClipLengths=[15,30,60]
 export function quickClipPlan({duration,current=0,speed=1,seconds=30,anchor='current',format='vertical',fit='contain'}={}){
  if(!Number.isFinite(duration)||duration<.5||!speedValues.includes(speed)||!quickClipLengths.includes(seconds)||!['start','middle','end','current'].includes(anchor)||!['original','wide','vertical','square'].includes(format)||!['contain','cover'].includes(fit))throw new Error('Selecciona un video y ajustes de clip válidos.')
