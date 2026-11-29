@@ -560,3 +560,12 @@ test('extended video pack preserves original framing for vertical gaming and off
  assert.ok(findProductionPresets('story','biografia').some(p=>p.id==='biography'))
  assert.equal(productionTemplate('gaming-short',15,()=> 'extra-'+(++n)).settings.sceneKeys.at(-1).cameraZoom,1)
 })
+
+test('timeline thumbnail plan follows clip order, uses bounded samples and rejects bad ranges',async()=>{
+ const {timelineFrames}=await import('../src/services/nexoraTimeline.js')
+ assert.deepEqual(timelineFrames([{start:10,end:12},{start:0,end:10},{start:3,end:7}],20),[[11],[1.8,5,8.2],[4,6]])
+ assert.deepEqual(timelineFrames([{start:0,end:1},{start:-1,end:1},{start:1,end:30}],20),[[.5],[],[]])
+ assert.deepEqual(timelineFrames(Array(13).fill({start:0,end:1}),20),[])
+ assert.deepEqual(timelineFrames([{start:0,end:1}],NaN),[])
+ assert.equal(timelineFrames(Array(12).fill({start:0,end:10}),20).flat().length,36)
+})
