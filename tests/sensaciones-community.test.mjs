@@ -81,3 +81,6 @@ import {creatorUploadLimit} from '../src/services/sensacionesCommunity.js'
 test('creator cloud limits are bounded and opt-in',()=>{
   const cloud={enabled:true,photo_bytes:15728640,video_bytes:104857600};assert.equal(creatorUploadLimit('video',cloud),104857600);assert.equal(creatorUploadLimit('photo',cloud),15728640);assert.equal(creatorUploadLimit('video',{...cloud,enabled:false}),3145728);assert.equal(creatorUploadLimit('video',{...cloud,video_bytes:999999999}),104857600);assert.equal(creatorUploadError({size:5000000,type:'video/mp4'},'video',cloud),'');assert.ok(creatorUploadError({size:5000000,type:'video/mp4'},'video'))
 })
+
+import {formatMiB,quotaFraction} from '../src/services/nexoraControl.js'
+test('control center distinguishes unavailable measurements from zero',()=>{assert.equal(formatMiB(null),'No disponible');assert.equal(formatMiB(0),'0 MiB');assert.equal(formatMiB(1048576),'1 MiB');assert.equal(quotaFraction(100,50,300),.5);assert.equal(quotaFraction(0,0,300),0);assert.equal(quotaFraction(400,0,300),400/300);assert.equal(quotaFraction(null,0,300),null);assert.equal(quotaFraction(1,1,0),null)})
