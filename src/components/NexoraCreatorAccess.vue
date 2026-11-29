@@ -1,0 +1,65 @@
+<template>
+<section v-if="available" class="access">
+  <div class="access-head"><div><h2>Acceso de creadores</h2><p>Espacio privado para colaboradores invitados por Nexora Studio.</p></div><q-icon name="lock_outline" size="28px" color="deep-orange"/></div>
+  <p v-if="message" role="status">{{message}}</p>
+  <q-form v-if="!token" class="access-form" @submit="exchange"><p>Solicita una invitación al estudio. El código es personal, de un solo uso y vence a las 24 horas.</p><q-input dark outlined type="password" v-model="code" label="Código privado de invitación" maxlength="64" autocomplete="off" :disable="busy"/><q-btn unelevated color="deep-orange" label="Entrar a mi espacio" type="submit" no-caps :loading="busy" :disable="busy||!validSecret(code)"/></q-form>
+  <template v-else>
+    <div class="access-head"><div><h3>{{dashboard?.profile?.name||'Mi espacio'}}</h3><p>Sesión temporal. Si cierras o recargas la página necesitarás otra invitación.</p></div><q-btn outline color="grey-4" label="Cerrar acceso" no-caps :disable="busy" @click="logout"/></div>
+    <q-btn flat color="deep-orange" icon="refresh" label="Actualizar mis trabajos" no-caps :disable="busy||loading" @click="load"/>
+    <q-spinner v-if="loading" color="deep-orange" size="28px"/>
+    <div v-if="dashboard" class="work-list"><h3>Mis trabajos y propuestas</h3><p v-if="!dashboard.proposals.data.length">Todavía no hay trabajos vinculados a tu perfil.</p><article v-for="item in dashboard.proposals.data" :key="item.id" class="work"><strong>{{item.title}}</strong><small>{{labels[item.status]||item.status}} · {{communityKinds.find(k=>k.value===item.kind)?.label}}</small><p>{{item.description}}</p></article><q-pagination v-if="last>1" v-model="page" :max="last" color="deep-orange" :disable="loading||busy" @update:model-value="load"/></div>
+    <q-form class="access-form" @submit="submit"><h3>Presentar una nueva producción</h3><p>Envía la ficha para revisión. Coordina la entrega del archivo con el estudio. El administrador autoriza y vincula los trabajos a tu portafolio.</p><q-input dark outlined v-model="form.title" label="Título" maxlength="120" required :disable="busy||uncertain"/><q-select dark outlined v-model="form.kind" :options="communityKinds" emit-value map-options label="Tipo de producción" :disable="busy||uncertain"/><q-input dark outlined v-model="form.description" type="textarea" label="Descripción" maxlength="600" required :disable="busy||uncertain"/><q-checkbox dark v-model="form.rights" label="Tengo los derechos y permisos necesarios." :disable="busy||uncertain"/><q-checkbox dark v-model="form.review" label="Acepto la revisión antes de publicar." :disable="busy||uncertain"/><q-checkbox dark v-model="form.consent" label="Autorizo guardar y publicar esta ficha solo tras revisión." :disable="busy||uncertain"/><q-btn unelevated color="deep-orange" label="Enviar a revisión" no-caps type="submit" :loading="busy" :disable="busy||uncertain||!form.title.trim()||!form.description.trim()||!form.rights||!form.review||!form.consent"/><p v-if="uncertain">Revisa la lista y consulta al estudio antes de repetir un envío no confirmado.</p><q-btn v-if="uncertain" flat color="grey-4" label="He revisado la lista; habilitar otro envío" no-caps :disable="busy" @click="acknowledge"/></q-form>
+  </template>
+</section>
+</template>
+<script setup>
+import {ref,onMounted,onBeforeUnmount} from 'vue'
+import {api,initCsrf} from '../boot/axios'
+import {communityKinds} from '../services/sensacionesCommunity'
+const props=defineProps({offline:Boolean})
+const root='/sensaciones/creator-access'
+const validSecret=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value.trim())
+const available=ref(false),code=ref(''),token=ref(''),dashboard=ref(null),busy=ref(false),loading=ref(false),message=ref(''),uncertain=ref(false),page=ref(1),last=ref(1)
+const labels={pending:'Pendiente de revisión',approved:'Aprobado',rejected:'Rechazado'}
+const blank=()=>({title:'',kind:'photo',description:'',rights:false,review:false,consent:false})
+const form=ref(blank())
+let disposed=false,revision=0
+const headers=()=>({'X-Nexora-Creator-Token':token.value})
+function reset(){++revision;token.value='';code.value='';dashboard.value=null;form.value=blank();uncertain.value=false;loading.value=false;page.value=1;last.value=1}
+function expired(e){if(e.response?.status===401){reset();message.value='El acceso venció o fue revocado. Solicita una nueva invitación.';return true}return false}
+async function check(){if(props.offline)return;try{const {data}=await api.get(root+'/availability');if(!disposed)available.value=data?.available===true}catch{/* Módulo opcional */}}
+async function load(){
+  if(!token.value||disposed)return
+  const request=++revision;loading.value=true
+  try{const {data}=await api.get(root+'/dashboard',{headers:headers(),params:{page:page.value}});if(disposed||request!==revision)return;if(!data?.profile||!Array.isArray(data?.proposals?.data))throw new Error('Respuesta inválida');dashboard.value=data;last.value=Math.max(1,Number(data.proposals.last_page)||1)}
+  catch(e){if(!disposed&&request===revision&&!expired(e)){dashboard.value=null;message.value='No se pudieron consultar tus trabajos.'}}
+  finally{if(!disposed&&request===revision)loading.value=false}
+}
+async function exchange(){
+  if(busy.value||token.value||!validSecret(code.value))return
+  busy.value=true;message.value=''
+  try{await initCsrf();const {data}=await api.post(root+'/exchange',{code:code.value.trim()});if(!validSecret(data?.token))throw new Error('Sin confirmación');if(disposed){try{await api.post(root+'/logout',{}, {headers:{'X-Nexora-Creator-Token':data.token}})}catch{/* La sesión vence automáticamente. */}return}token.value=data.token;code.value='';await load()}
+  catch{code.value='';message.value='No se confirmó el acceso. Comprueba el código o solicita una invitación nueva.'}
+  finally{busy.value=false}
+}
+async function submit(){
+  if(busy.value||!token.value||uncertain.value||!form.value.title.trim()||!form.value.description.trim()||!form.value.rights||!form.value.review||!form.value.consent)return
+  busy.value=true;message.value=''
+  try{await initCsrf();try{const {data}=await api.post(root+'/proposals',{...form.value},{headers:headers()});if(data?.status!=='pending'||!data?.id)throw new Error('Sin confirmación');form.value=blank();message.value='Propuesta recibida. Está pendiente de revisión.';page.value=1;await load()}catch(e){if(!expired(e)){if(e.response?.status===422||e.response?.status===429){message.value='Revisa los campos y los límites de envío.'}else{uncertain.value=true;message.value='No se confirmó el envío. Revisa tus trabajos antes de repetir.';await load()}}}}
+  catch{message.value='No se pudo iniciar el envío.'}
+  finally{busy.value=false}
+}
+function acknowledge(){if(window.confirm('¿Confirmas que revisaste la lista y quieres habilitar otro envío?'))uncertain.value=false}
+async function logout(){
+  if(busy.value)return
+  busy.value=true
+  try{await initCsrf();await api.post(root+'/logout',{},{headers:headers()});message.value='Acceso cerrado.'}
+  catch{message.value='Se cerró el acceso local. Si necesitas revocar la sesión del servidor, contacta al estudio.'}
+  finally{reset();busy.value=false}
+}
+onMounted(check)
+onBeforeUnmount(()=>{disposed=true;reset()})
+</script>
+<style scoped>
+.access{display:grid;gap:14px;background:#1b1b22;border:1px solid #ffffff18;border-radius:14px;padding:clamp(16px,3vw,26px);color:#f5f4f2}.access-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.access h2,.access h3,.access p{margin:0}.access p,.work small{font-size:13px;color:#bbb;overflow-wrap:anywhere}.access-form,.work-list{display:grid;gap:12px;padding:15px;background:#141419;border-radius:10px}.work{display:grid;gap:6px;border:1px solid #ffffff20;border-radius:8px;padding:12px;overflow-wrap:anywhere}.work small{color:#ffb28b}
+</style>

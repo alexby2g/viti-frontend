@@ -17,12 +17,14 @@
       <div v-if="id" class="works"><h3>Trabajos vinculados</h3><div v-for="work in works" :key="work.id" class="work-row"><div><strong>{{work.title}}</strong><small>#{{work.id}} · {{work.author}} · {{work.status}}</small></div><q-btn v-if="work.id!==anchor" flat dense color="orange-4" label="Desvincular" no-caps :disable="busy" @click="unlink(work)"/></div>
         <q-input dark outlined dense v-model="linkId" type="number" min="1" step="1" label="ID de otra propuesta aprobada" :disable="busy"/><q-checkbox dark v-model="linkAuthorization" label="Confirmo que es el mismo autor y que autorizó la vinculación." :disable="busy"/><q-btn outline color="deep-orange" label="Vincular trabajo" no-caps :disable="busy||!linkAuthorization||!validId(linkId)" @click="link"/></div>
     </q-form>
+    <NexoraCreatorInvitation v-if="id" :key="id" :profile-id="id"/>
   </template>
 </section>
 </template>
 <script setup>
 import {ref,computed,onMounted,onBeforeUnmount} from 'vue'
 import {api,initCsrf} from '../boot/axios'
+import NexoraCreatorInvitation from './NexoraCreatorInvitation.vue'
 const root='/sensaciones/studio/community/creators'
 const labels={photo:'Fotografía',video:'Video',design:'Diseño',mixed:'Multidisciplinario'}
 const options=Object.entries(labels).map(([value,label])=>({value,label}))
