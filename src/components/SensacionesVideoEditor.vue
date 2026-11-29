@@ -177,7 +177,7 @@
         <q-range dark color="deep-orange" :model-value="{min:start,max:end}" :min="0" :max="duration" :step=".1" :disable="working" @update:model-value="changeRange"/>
           <div class="track-board" v-if="totalDuration>0">
             <div class="timeline-head"><strong>Vista de pistas</strong><span>{{format(totalDuration)}}</span></div>
-            <div class="track"><span>Video</span><div class="track-lane video-lane"><button v-for="(block,i) in trackClips" :key="i" type="button" class="track-video" :class="{'clip-dragging':draggedClip===i,'clip-drop-target':dropClip===i&&draggedClip!==i}" :style="{flex:block.length}" :title="'Fragmento '+(i+1)+' · '+format(block.length)+(clips.length>1?' · Arrastra para mover o usa Alt + flechas':'')" :aria-label="'Fragmento '+(i+1)+', '+format(block.length)+(clips.length>1?', Alt más flechas para reordenar':'')" :draggable="!working&&!voiceActive&&clips.length>1" :disabled="working" @click="jumpClip(i)" @dragstart="startClipDrag($event,i)" @dragover="overClipDrag($event,i)" @dragleave="leaveClipDrag(i)" @drop="dropClipDrag($event,i)" @dragend="clearClipDrag" @keydown.alt.left.prevent="reorderTimelineClip(i,i-1)" @keydown.alt.right.prevent="reorderTimelineClip(i,i+1)"><span class="clip-number">{{i+1}}</span><span class="clip-length">{{format(block.length)}}</span></button></div></div>
+            <div class="track"><span>Video</span><div class="track-lane video-lane"><button v-for="(block,i) in trackClips" :key="i" type="button" class="track-video" :class="{'clip-dragging':draggedClip===i,'clip-drop-target':dropClip===i&&draggedClip!==i}" :style="{flex:block.length}" :title="'Fragmento '+(i+1)+' · '+format(block.length)+(clips.length>1?' · Arrastra para mover o usa Alt + flechas':'')" :aria-label="'Fragmento '+(i+1)+', '+format(block.length)+(clips.length>1?', Alt más flechas para reordenar':'')" :draggable="!working&&!voiceActive&&clips.length>1" :disabled="working" @click="jumpClip(i)" @dragstart="startClipDrag($event,i)" @dragover="overClipDrag($event,i)" @dragleave="leaveClipDrag(i)" @drop="dropClipDrag($event,i)" @dragend="clearClipDrag" @keydown.alt.left.prevent="reorderTimelineClip(i,i-1)" @keydown.alt.right.prevent="reorderTimelineClip(i,i+1)"><span class="clip-filmstrip" aria-hidden="true"><img v-for="time in framePlan[i]||[]" :key="time" v-show="frameImages[time]" :src="frameImages[time]||undefined" alt=""/></span><span class="clip-meta"><span class="clip-number">{{i+1}}</span><span class="clip-length">{{format(block.length)}}</span></span></button></div></div>
             <div class="track"><span>Audio original</span><div class="track-lane"><div v-if="!silent" class="track-audio wave-track" :style="{width:'100%'}"><svg v-if="originalTimelineWave.length" viewBox="0 0 240 20" preserveAspectRatio="none" aria-label="Onda de audio original"><line v-for="(peak,i) in originalTimelineWave" :key="i" :x1="i*2+1" :x2="i*2+1" :y1="10-Math.max(.3,peak*9)" :y2="10+Math.max(.3,peak*9)" stroke="#8de1c8" stroke-width="1"/></svg><span v-else>Audio · {{Math.round(volume*100)}}%</span></div></div></div>
             <div class="track"><span>Música</span><div class="track-lane"><div v-if="musicFile" class="track-music wave-track" :style="{width:'100%'}"><svg v-if="extraTimelineWave.length" viewBox="0 0 240 20" preserveAspectRatio="none" aria-label="Onda de pista adicional"><line v-for="(peak,i) in extraTimelineWave" :key="i" :x1="i*2+1" :x2="i*2+1" :y1="10-Math.max(.3,peak*9)" :y2="10+Math.max(.3,peak*9)" stroke="#b7cbff" stroke-width="1"/></svg><span v-else>{{musicLoop?'Música':'Audio adicional'}} · {{Math.round(musicVolume*100)}}%</span></div></div></div>
             <div v-if="sceneKeys.length" class="track"><span>Cámara / color</span><div class="track-lane"><div class="track-scene"></div><button v-for="key in sceneKeys.filter(k=>k.time<=totalDuration)" :key="key.time" class="scene-marker" :style="{left:(key.time/totalDuration*100)+'%'}" :disabled="working" :title="'Fotograma '+format(key.time)" @click="activeTool='motion';chooseScene(key.time)">◆</button></div></div><div class="track"><span>Textos</span><div class="track-lane"><div v-if="overlayTitle||logoFile" class="track-text" :style="{width:'100%'}">{{overlayTitle?'Título':''}}{{overlayTitle&&logoFile?' + ':''}}{{logoFile?'Marca':''}}</div></div></div>
@@ -185,7 +185,7 @@
             <div v-if="effects.pip.enabled" class="track"><span>Video 2</span><div class="track-lane"><button v-if="effects.pip.start<totalDuration" class="track-overlay" :style="{left:(effects.pip.start/totalDuration*100)+'%',width:(Math.max(0,Math.min(effects.pip.end,effects.pip.start+(secondaryDuration||300),totalDuration)-effects.pip.start)/totalDuration*100)+'%',background:'#496693'}" :disabled="working" @click="activeTool='effects';seekOutput(effects.pip.start+.03)">{{secondaryName||'Video superpuesto'}}</button></div></div>
             <div v-if="effects.blur.enabled" class="track"><span>Desenfoque</span><div class="track-lane"><button v-if="effects.blur.start<totalDuration" class="track-overlay" :style="{left:(effects.blur.start/totalDuration*100)+'%',width:(Math.max(0,Math.min(effects.blur.end,totalDuration)-effects.blur.start)/totalDuration*100)+'%',background:'#575a68'}" :disabled="working" @click="activeTool='effects';seekOutput(effects.blur.start+.03)">Zona</button></div></div>
             <div class="track"><span>Subtítulos</span><div class="track-lane caption-lane"><div v-for="(cue,i) in trackCues" :key="i" class="track-caption" :style="{left:(cue.start/totalDuration*100)+'%',width:((cue.end-cue.start)/totalDuration*100)+'%'}" :title="cue.text">{{i+1}}</div><div v-if="!captions&&subtitle" class="track-caption" style="width:100%">Fijo</div></div></div>
-            <p v-if="clips.length>1" class="timeline-tip"><q-icon name="drag_indicator"/> Arrastra los fragmentos de video para cambiar el orden. También puedes usar Alt + flechas o los botones del panel Recortar. Los textos y efectos conservan sus tiempos de salida; revísalos después.</p><p v-if="clipMoveNotice" class="timeline-tip" role="status">{{clipMoveNotice}}</p><p class="note">Edita los ajustes de las demás pistas en sus controles correspondientes.</p>
+            <p v-if="thumbnailStatus" class="timeline-tip" role="status">{{thumbnailStatus}}</p><p v-if="clips.length>1" class="timeline-tip"><q-icon name="drag_indicator"/> Arrastra los fragmentos de video para cambiar el orden. También puedes usar Alt + flechas o los botones del panel Recortar. Los textos y efectos conservan sus tiempos de salida; revísalos después.</p><p v-if="clipMoveNotice" class="timeline-tip" role="status">{{clipMoveNotice}}</p><p class="note">Edita los ajustes de las demás pistas en sus controles correspondientes.</p>
           </div>
 </div>
       </div>
@@ -200,6 +200,7 @@
 </template>
 <script setup>
 import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
+import {timelineFrames,captureTimelineFrames} from '../services/nexoraTimeline'
 import SensacionesMontage from './SensacionesMontage.vue'
 import {recoveryKey,recoveryLimit,readRecoveryEntries,storeRecoveryEntry,sameRecoverySource} from '../services/nexoraRecovery'
 import {workspaceTool,workspaceTools} from '../services/nexoraWorkspace'
@@ -577,6 +578,29 @@ function checkCaptions(){const cues=parseCues();captionsChecked.value=cues?cues.
 function parseCues(){try{const cues=parseSrt(captions.value);if(cues.some(c=>c.end>totalDuration.value+.02))throw new Error('Hay subtítulos fuera de la duración final.');return cues}catch(e){error.value=e.message;return null}}
 const draggedClip=ref(null),dropClip=ref(null),clipMoveNotice=ref('')
 const trackClips=computed(()=>(clips.value.length?clips.value:[{start:start.value,end:end.value}]).map(c=>({length:(c.end-c.start)/speed.value})))
+const framePlan=computed(()=>timelineFrames(clips.value.length?clips.value:[{start:start.value,end:end.value}],duration.value))
+const frameImages=ref({}),thumbnailStatus=ref('')
+let frameController=null,frameTimer=null
+function cancelFrames(){clearTimeout(frameTimer);frameController?.abort();frameController=null}
+watch(source,()=>{cancelFrames();frameImages.value={};thumbnailStatus.value=''})
+watch([source,framePlan,working],()=>{
+ cancelFrames();thumbnailStatus.value=''
+ if(!source.value||working.value||!duration.value)return
+ const file=source.value,times=[...new Set(framePlan.value.flat())]
+ const retained=Object.fromEntries(times.filter(t=>frameImages.value[t]).map(t=>[t,frameImages.value[t]]))
+ frameImages.value=retained
+ const missing=times.filter(t=>!retained[t])
+ if(!missing.length)return
+ frameTimer=setTimeout(async()=>{
+  const controller=new AbortController();frameController=controller
+  thumbnailStatus.value='Preparando miniaturas locales…'
+  try{await captureTimelineFrames(file,missing,{signal:controller.signal,onFrame:(time,data)=>{
+   if(!controller.signal.aborted&&source.value===file)frameImages.value={...frameImages.value,[time]:data}
+  }});if(!controller.signal.aborted)thumbnailStatus.value=''}
+  catch{if(!controller.signal.aborted)thumbnailStatus.value='Miniaturas no disponibles para este video. Puedes seguir editando.'}
+  finally{if(frameController===controller)frameController=null}
+ },350)
+},{flush:'post'})
 const trackCues=computed(()=>{try{return parseSrt(captions.value).filter(c=>c.end<=totalDuration.value+.02)}catch{return []}})
 watch([captions,totalDuration],()=>{captionsChecked.value=''})
 const originalTimelineWave=computed(()=>sequenceWaveform(originalWave.value,clips.value.length?clips.value:[{start:start.value,end:end.value}]))
@@ -880,7 +904,7 @@ watch([showOriginal,height,formatMode,fit,filter,brightness,contrast,saturation,
 watch([speed,silent,volume],syncAudio)
 watch(logoFile,async file=>{const id=++logoRevision;monitorLogo?.close();monitorLogo=null;if(file){try{const bitmap=await createImageBitmap(file);if(disposed||id!==logoRevision){bitmap.close();return}if(bitmap.width*bitmap.height>16000000){bitmap.close();error.value='Logotipo demasiado grande.';return}monitorLogo=bitmap}catch{error.value='No se pudo abrir el logotipo.'}}renderMonitor()})
 onMounted(()=>{monitorFrame=requestAnimationFrame(monitorLoop)})
-onBeforeUnmount(()=>{if(recoveryAuto.value)writeRecovery('auto');pauseRecovery();releasePreviewEq();clearTimeout(historyTimer);window.removeEventListener('keydown',editKeyboard);disposed=true;stopNarration();window.speechSynthesis?.removeEventListener?.('voiceschanged',refreshNarrationVoices);cancelCaption();cancelVoice();clearVoicePreview();++waveRevision;++logoRevision;cancelAnimationFrame(monitorFrame);monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);clearResult()})
+onBeforeUnmount(()=>{cancelFrames();if(recoveryAuto.value)writeRecovery('auto');pauseRecovery();releasePreviewEq();clearTimeout(historyTimer);window.removeEventListener('keydown',editKeyboard);disposed=true;stopNarration();window.speechSynthesis?.removeEventListener?.('voiceschanged',refreshNarrationVoices);cancelCaption();cancelVoice();clearVoicePreview();++waveRevision;++logoRevision;cancelAnimationFrame(monitorFrame);monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);clearResult()})
 </script>
 <style scoped>
 .editor{width:min(100%,980px);max-width:980px!important;background:#16161c;color:#fff;border:1px solid #ffffff20}.editor-header{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:24px}.eyebrow{color:#ff9b6a;font-size:11px;font-weight:800;letter-spacing:.18em}.editor h2{font-size:30px;line-height:1.1;margin:10px 0}.editor h3{font-size:20px;line-height:1.2}.editor p{color:#bab9c0;line-height:1.6;margin:8px 0}.editor-content{display:grid;gap:14px;padding:0 24px 24px}.editor video{display:block;width:100%;max-height:52vh;background:black;border-radius:10px}.source,.timeline-head,.progress-label{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.timeline{position:relative;height:32px;border:1px solid #45434b;background:repeating-linear-gradient(90deg,#292930 0 19px,#3a3940 19px 20px);border-radius:6px;overflow:hidden}.selected{position:absolute;top:0;bottom:0;background:#ff681e55;border:2px solid #ff681e}.cursor{position:absolute;top:0;bottom:0;width:2px;background:#fff}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.options{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.options .q-select{min-width:200px;flex:1}.volume{display:flex;align-items:center;gap:16px}.volume .q-slider{flex:1}.note{font-size:12px}.result{background:#222229;padding:16px;border-radius:12px;display:grid;gap:12px}.progress{display:grid;gap:6px}@media(max-width:600px){.editor-header,.editor-content{padding:16px}.controls{grid-template-columns:1fr}.volume{flex-direction:column;align-items:stretch}}
@@ -967,4 +991,12 @@ onBeforeUnmount(()=>{if(recoveryAuto.value)writeRecovery('auto');pauseRecovery()
 .workflow-editor .timeline-dock .track-video.clip-drop-target{outline:2px solid #ffcca6;outline-offset:-2px;background:#bb6945}
 .clip-number{font-weight:700}.clip-length{font-size:9px;color:#ffdec9;overflow:hidden;text-overflow:ellipsis}
 .timeline-tip{font-size:11px;color:#b9bac5;line-height:1.4;margin:6px 0}
+
+.workflow-editor .timeline-dock .track-lane.video-lane{height:42px}
+.workflow-editor .timeline-dock .track-video{position:relative;isolation:isolate;height:100%;padding:0;justify-content:flex-start;background:#493127}
+.clip-filmstrip{position:absolute;inset:0;display:flex;overflow:hidden;z-index:-1;background:#493127}
+.clip-filmstrip img{min-width:0;flex:1;width:0;height:100%;object-fit:cover;opacity:.85;pointer-events:none}
+.clip-meta{display:flex;align-items:center;gap:5px;min-width:0;max-width:100%;margin:3px;padding:3px 5px;background:#101116cc;border-radius:4px;color:white}
+.workflow-editor .timeline-dock .track-video:focus-visible{outline:2px solid #ffbd95;outline-offset:-2px}
+@media(max-width:760px){.workflow-editor .timeline-dock .track-lane.video-lane{height:34px}}
 </style>
