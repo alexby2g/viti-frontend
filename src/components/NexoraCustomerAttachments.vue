@@ -5,7 +5,7 @@
     <q-file v-model="selected" dark outlined multiple append clearable :max-file-size="3145728" :max-files="5" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mov,.mp3,.m4a,.wav,.ogg,.aac,.pdf" label="Seleccionar fotos, videos, audios o PDF" :disable="locked||externalBusy||queue.length>0" @rejected="notice='Revisa los formatos y el límite de 3 MiB por archivo.'"><template #prepend><q-icon name="attach_file"/></template></q-file>
     <p>JPG, PNG, WebP, MP4, MOV, WebM, MP3, M4A, WAV, OGG, AAC y PDF · 3 MiB por archivo en esta etapa.</p>
     <q-checkbox v-model="rights" dark label="Tengo autorización para compartir este material con Nexora Studio." :disable="locked||externalBusy"/>
-    <q-btn color="deep-orange" unelevated no-caps icon="cloud_upload" :label="queue.length?'Reintentar archivos pendientes':'Enviar material'" :loading="locked" :disable="externalBusy||locked||!rights||(!selected.length&&!queue.length)" @click="upload"/>
+    <q-btn color="deep-orange" unelevated no-caps icon="cloud_upload" :label="queue.length?'Reintentar archivos pendientes':'Enviar material'" :loading="locked" :disable="externalBusy||locked||!rights||(!selected?.length&&!queue.length)" @click="upload"/>
     <div v-if="locked"><q-linear-progress color="deep-orange" :value="progress??0" :indeterminate="progress===null"/><small>{{progress===null?'Guardando archivo…':Math.round(progress*100)+'% del archivo actual'}}</small></div>
     <p v-if="queue.length&&!locked">{{queue.length}} archivo(s) pendiente(s). Los reintentos usan la misma referencia para evitar duplicados.</p>
     <q-btn v-if="queue.length&&!locked" flat no-caps label="Descartar cola local" :disable="externalBusy" @click="discard"/>
@@ -56,7 +56,7 @@ async function download(file){
   try{const result=props.admin?await api.get('/sensaciones/studio/customer-attachments/'+file.id+'/file',{responseType:'blob'}):await customerRequest('get','/attachments/'+file.id+'/file',undefined,undefined,{responseType:'blob'})
     if(disposed)return
     const url=URL.createObjectURL(new Blob([result.data],{type:'application/octet-stream'}))
-    const link=document.createElement('a');link.href=url;link.download=String(file.name||'archivo').replace(/[\\/]/g,'_');document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
+    const link=document.createElement('a');link.href=url;link.download='nexora-archivo-'+Number(file.id)+'.'+(String(file.name||'').match(/\.(jpe?g|png|webp|mp4|webm|mov|mp3|m4a|wav|ogg|aac|pdf)$/i)?.[1]||'bin');document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
   }catch{if(!disposed)notice.value='No se pudo descargar el archivo. Comprueba tu acceso y vuelve a intentar.'}
   finally{downloading.value=false}
 }
