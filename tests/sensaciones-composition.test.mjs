@@ -609,3 +609,19 @@ test('timed effects preserve only portable validated settings and mix at output 
  for(let i=44;i<mixed.byteLength;i+=2)assert.ok(Math.abs(mixed.getInt16(i,true))<=32767)
  assert.deepEqual(new Uint8Array(mixSoundCues(cues,1)),new Uint8Array(data))
 })
+
+test('live audio preview maps reordered fragments and repeated source ranges to the output clock',async()=>{
+ const {previewOutputTime,previewTrackPosition}=await import('../src/services/nexoraAudioPreview.js')
+ const clips=[{start:10,end:14},{start:2,end:6},{start:10,end:14}]
+ assert.equal(previewOutputTime(clips,11,1),1)
+ assert.equal(previewOutputTime(clips,11,1,2),9)
+ assert.equal(previewOutputTime(clips,3,2),2.5)
+ assert.equal(previewOutputTime(clips,7,1),null)
+ assert.equal(previewOutputTime(clips,14,1),null)
+ assert.equal(previewOutputTime(clips,11,0),null)
+ assert.equal(previewTrackPosition(9,4,true),1)
+ assert.equal(previewTrackPosition(4,4,false),null)
+ assert.equal(previewTrackPosition(2,4,false),2)
+ assert.equal(previewTrackPosition(null,4,true),null)
+ assert.equal(previewTrackPosition(1,0,true),null)
+})

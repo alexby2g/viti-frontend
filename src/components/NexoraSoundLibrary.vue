@@ -10,7 +10,7 @@
 import {ref,computed,nextTick,watch,onBeforeUnmount} from 'vue'
 import {soundAssets,soundAssetWav} from '../services/nexoraAssets'
 const props=defineProps({disabled:Boolean})
-const emit=defineEmits(['use'])
+const emit=defineEmits(['use','audition'])
 const previewUrl=ref(''),player=ref(null),message=ref('')
 const category=ref('all'),query=ref('')
 const tabs=[{value:'all',label:'Todos'},{value:'effect',label:'Efectos'},{value:'music',label:'Música'}]
@@ -18,8 +18,9 @@ const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 const visibleAssets=computed(()=>soundAssets.filter(a=>(category.value==='all'||(a.kind||'effect')===category.value)&&normalize(a.label+' '+a.id).includes(normalize(query.value))))
 let rev=0,disposed=false
 function stop(){++rev;player.value?.pause();if(previewUrl.value)URL.revokeObjectURL(previewUrl.value);previewUrl.value=''}
+defineExpose({stop})
 function file(asset){return new File([soundAssetWav(asset.id)],'nexora-'+asset.id+'.wav',{type:'audio/wav'})}
-async function preview(asset){if(props.disabled)return;stop();const request=rev;try{previewUrl.value=URL.createObjectURL(file(asset));await nextTick();if(disposed||request!==rev)return;await player.value?.play();message.value=asset.label}catch(e){if(!disposed&&request===rev)message.value='No se pudo reproducir. Puedes descargar el WAV.'}}
+async function preview(asset){if(props.disabled)return;emit('audition');stop();const request=rev;try{previewUrl.value=URL.createObjectURL(file(asset));await nextTick();if(disposed||request!==rev)return;await player.value?.play();message.value=asset.label}catch(e){if(!disposed&&request===rev)message.value='No se pudo reproducir. Puedes descargar el WAV.'}}
 function download(asset){if(props.disabled)return;try{const f=file(asset),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}catch(e){message.value=e.message}}
 function use(asset){if(props.disabled)return;try{stop();emit('use',file(asset),asset.kind||'effect',asset.id)}catch(e){message.value=e.message}}
 watch(()=>props.disabled,v=>{if(v)stop()})
