@@ -82,7 +82,7 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "sensaciones-video-lab-67-dev": false
+      "sensaciones-video-lab-67-dev": true
     }
   }
 }
