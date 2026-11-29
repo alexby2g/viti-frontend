@@ -1,6 +1,6 @@
 <template>
 <q-expansion-item dense expand-separator icon="library_music"  :label="'Biblioteca gratuita · '+soundAssets.length+' recursos'" default-opened class="sound-library">
- <p class="sound-note">Sonidos y bases musicales originales, creados en tu navegador. Escucha, descarga en WAV o usa como pista adicional. No necesitas una suscripción.</p>
+ <p class="sound-note">Sonidos y bases musicales originales, creados en tu navegador. Escucha, descarga en WAV, añade efectos en el punto actual o usa una base musical. No necesitas una suscripción.</p>
  <div class="sound-filters"><q-btn v-for="tab in tabs" :key="tab.value" dense no-caps :outline="category!==tab.value" :color="category===tab.value?'deep-orange':'grey-4'" :label="tab.label" :aria-pressed="category===tab.value" @click="category=tab.value"/></div><q-input dark dense outlined v-model="query" clearable placeholder="Buscar sonido o música" aria-label="Buscar recursos de audio"><template #prepend><q-icon name="search"/></template></q-input><p v-if="!visibleAssets.length" class="sound-note">No encontramos ese sonido. Prueba otra palabra.</p><div v-for="asset in visibleAssets" :key="asset.id" class="sound-row"><div><strong>{{asset.label}}</strong><small>{{asset.kind==='music'?'Base musical · ':'Efecto · '}}{{asset.duration}} s</small></div><q-btn flat round dense icon="play_arrow" color="deep-orange" :disable="disabled" :aria-label="'Escuchar '+asset.label" @click="preview(asset)"/><q-btn flat round dense icon="download" :disable="disabled" :aria-label="'Descargar '+asset.label" @click="download(asset)"/><q-btn flat round dense icon="add" color="deep-orange" :disable="disabled" :aria-label="'Usar '+asset.label" @click="use(asset)"/></div>
  <audio v-if="previewUrl" ref="player" :src="previewUrl" controls preload="auto" style="width:100%"/>
  <p v-if="message" role="status" class="sound-note">{{message}}</p>
@@ -21,7 +21,7 @@ function stop(){++rev;player.value?.pause();if(previewUrl.value)URL.revokeObject
 function file(asset){return new File([soundAssetWav(asset.id)],'nexora-'+asset.id+'.wav',{type:'audio/wav'})}
 async function preview(asset){if(props.disabled)return;stop();const request=rev;try{previewUrl.value=URL.createObjectURL(file(asset));await nextTick();if(disposed||request!==rev)return;await player.value?.play();message.value=asset.label}catch(e){if(!disposed&&request===rev)message.value='No se pudo reproducir. Puedes descargar el WAV.'}}
 function download(asset){if(props.disabled)return;try{const f=file(asset),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}catch(e){message.value=e.message}}
-function use(asset){if(props.disabled)return;try{stop();emit('use',file(asset),asset.kind||'effect')}catch(e){message.value=e.message}}
+function use(asset){if(props.disabled)return;try{stop();emit('use',file(asset),asset.kind||'effect',asset.id)}catch(e){message.value=e.message}}
 watch(()=>props.disabled,v=>{if(v)stop()})
 onBeforeUnmount(()=>{disposed=true;stop()})
 </script>

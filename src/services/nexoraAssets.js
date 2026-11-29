@@ -54,3 +54,22 @@ export function soundAssetWav(id){
  }
  return buffer
 }
+
+// Mix only original synthesized effects into a separate mono PCM track.
+// Timing is relative to edited output, not the original source video.
+export function mixSoundCues(cues,duration){
+ if(!Array.isArray(cues)||cues.length>16||!Number.isFinite(duration)||duration<.5||duration>300)throw new Error('Duración o efectos inválidos.')
+ if(!cues.length)return null
+ const rate=24000,count=Math.round(duration*rate),mix=new Float32Array(count)
+ for(const cue of cues){
+  const asset=soundAssets.find(a=>a.id===cue?.asset&&a.kind!=='music')
+  if(!asset||!Number.isFinite(cue.start)||cue.start<0||cue.start>=duration||!Number.isFinite(cue.volume)||cue.volume<0||cue.volume>1)throw new Error('Revisa los efectos fuera de la duración del montaje.')
+  const pcm=new DataView(soundAssetWav(asset.id)),offset=Math.round(cue.start*rate),n=Math.min(Math.floor((pcm.byteLength-44)/2),count-offset)
+  for(let i=0;i<n;i++)mix[offset+i]+=pcm.getInt16(44+i*2,true)*cue.volume*Math.min(1,(n-i)/240)
+ }
+ const buffer=new ArrayBuffer(44+count*2),v=new DataView(buffer)
+ const header=new Uint8Array(soundAssetWav('click'),0,44)
+ new Uint8Array(buffer,0,44).set(header);v.setUint32(4,36+count*2,true);v.setUint32(40,count*2,true)
+ for(let i=0;i<count;i++)v.setInt16(44+i*2,Math.round(Math.max(-32767,Math.min(32767,mix[i]))),true)
+ return buffer
+}
