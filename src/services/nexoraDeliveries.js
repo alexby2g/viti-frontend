@@ -24,3 +24,14 @@ export function deliveryPreviewSignature(mime,bytes){
  if(mime==='video/webm')return match(0,[26,69,223,163])
  return false
 }
+
+export function deliverySummary(files){
+ const counts={draft:0,ready:0,approved:0,revision:0,withdrawn:0}
+ for(const item of Array.isArray(files)?files:[])if(Object.hasOwn(counts,item?.status))counts[item.status]++
+ return counts
+}
+export function deliveryActionAllowed(item,action,admin){
+ if(!item||!Number.isSafeInteger(Number(item.id))||Number(item.id)<=0)return false
+ if(admin)return action==='ready'?item.status==='draft':action==='withdrawn'&&['draft','ready','approved','revision'].includes(item.status)
+ return ['approved','revision'].includes(action)&&item.status==='ready'
+}

@@ -48,5 +48,5 @@ onBeforeUnmount(()=>{disposed=true;++revision})
 </script>
 <style scoped>
 .control{display:grid;gap:16px}.control-head,.check,.search{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.control h2,.control h3,.control p{margin:0}.control p,.control small,.metrics span{color:#b8b8c0;font-size:13px;overflow-wrap:anywhere}.note,.control-block,.metrics article{background:#18181e;border:1px solid #ffffff18;border-radius:10px;padding:16px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.metrics article,.control-block,.profile{display:grid;gap:9px}.metrics strong{font-size:26px;color:#f5f4f2}.check{padding:8px 0;border-bottom:1px solid #ffffff12}.profile{padding:12px;border:1px solid #ffffff18;border-radius:8px}.search .q-input{flex:1;min-width:140px}
-.control-block a{color:#ffb082}
+.control-block a{color:#ffb082}.control h2{font-size:25px;line-height:1.25;font-weight:650}.control h3{font-size:20px;line-height:1.3;font-weight:600}
 </style>
