@@ -18,7 +18,29 @@ export function normalizeSegments(segments,duration){
   return result
 }
 const bound=(n,min,max,fallback)=>Number.isFinite(Number(n))?Math.max(min,Math.min(max,Number(n))):fallback
-const presets={normal:'',cinema:' contrast(1.12) saturate(0.82)',warm:' sepia(0.22) saturate(1.15)',mono:' grayscale(1)',vivid:' saturate(1.35) contrast(1.05)'}
+const presets={normal:'',cinema:' contrast(1.12) saturate(0.82)',warm:' sepia(0.22) saturate(1.15)',mono:' grayscale(1)',vivid:' saturate(1.35) contrast(1.05)',vhs:' saturate(0.72) contrast(0.94) sepia(0.12)',glitch:' saturate(1.2) contrast(1.12)',vignette:' contrast(1.08)',lightleak:' saturate(1.08) sepia(0.12)',dream:' contrast(0.9) saturate(0.9) brightness(1.08) blur(1px)'}
+// Draw only over the footage, before captions, logos and independent layers.
+// Deterministic time-based accents, no random flicker or repeated bright flashes.
+export function drawCreativeOverlay(ctx,mode,time=0){
+ const w=ctx.canvas.width,h=ctx.canvas.height
+ if(!['vhs','glitch','vignette','lightleak','dream'].includes(mode))return
+ ctx.save()
+ if(mode==='vhs'){
+  ctx.fillStyle='rgba(0,0,0,0.12)';const step=Math.max(4,Math.round(h/180))
+  for(let y=0;y<h;y+=step)ctx.fillRect(0,y,w,Math.max(1,Math.round(step*.25)))
+  ctx.fillStyle='rgba(225,240,255,0.09)';const band=(Math.max(0,time)*h*.08)%h;ctx.fillRect(0,band,w,Math.max(2,h*.015))
+ }else if(mode==='glitch'){
+  const phase=Math.floor(Math.max(0,Number.isFinite(time)?time:0)*3)%7
+  for(let i=0;i<3;i++){const y=((phase*19+i*31)%100)/100*h;ctx.fillStyle=i%2?'rgba(255,40,130,0.13)':'rgba(45,210,255,0.13)';ctx.fillRect(i*w*.08,y,w*(.75-i*.12),Math.max(2,h*.014))}
+ }else{
+  const g=mode==='lightleak'?ctx.createLinearGradient(0,0,w,h):ctx.createRadialGradient(w*.5,h*.5,Math.min(w,h)*.15,w*.5,h*.5,Math.hypot(w,h)*.5)
+  if(mode==='vignette'){g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.55,'rgba(0,0,0,0.05)');g.addColorStop(1,'rgba(0,0,0,0.72)')}
+  else if(mode==='lightleak'){g.addColorStop(0,'rgba(255,146,55,0.35)');g.addColorStop(.45,'rgba(255,183,95,0.06)');g.addColorStop(1,'rgba(255,146,55,0)')}
+  else{g.addColorStop(0,'rgba(255,245,225,0.02)');g.addColorStop(1,'rgba(255,228,206,0.22)')}
+  ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
+ }
+ ctx.restore()
+}
 export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,duration=0){
   if(options.sceneKeys?.length)options={...options,...sceneAt(options.sceneKeys,time,options)}
   const w=ctx.canvas.width,h=ctx.canvas.height
@@ -36,6 +58,7 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
     }else ctx.drawImage(video,dx,dy,dw,dh)
     ctx.filter='none'
   }
+  drawCreativeOverlay(ctx,options.filter,time)
   drawVideoEffects(ctx,options.effects,options.secondaryVideo,time)
   const base=Math.min(w,h)
   function textLine(value,y,size,x=w/2){
@@ -61,7 +84,9 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
   if(fade>0){
     const amount=bound(fade,0,1,0)
     if(options.transition==='shutter'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h*amount/2);ctx.fillRect(0,h-h*amount/2,w,h*amount/2)}
-    else {ctx.fillStyle=(options.transition==='flash'?'rgba(255,255,255,':'rgba(0,0,0,')+amount+')';ctx.fillRect(0,0,w,h)}
+    else if(options.transition==='curtain'){ctx.fillStyle='#000';ctx.fillRect(0,0,w*amount/2,h);ctx.fillRect(w-w*amount/2,0,w*amount/2,h)}
+    else if(options.transition==='wipe'){ctx.fillStyle='#000';ctx.fillRect(0,0,w*amount,h)}
+    else {ctx.fillStyle=(options.transition==='flash'?'rgba(255,255,255,':options.transition==='warmdip'?'rgba(80,35,12,':'rgba(0,0,0,')+amount+')';ctx.fillRect(0,0,w,h)}
   }
   ctx.restore()
 }

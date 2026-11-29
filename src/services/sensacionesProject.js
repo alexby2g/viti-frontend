@@ -1,5 +1,7 @@
 // Portable editing instructions, never media files or account credentials.
 export const speedValues=[.5,.75,1,1.25,1.5,2]
+export const creativeFilters=[{label:'Natural',value:'normal'},{label:'Cinematográfico',value:'cinema'},{label:'Cálido',value:'warm'},{label:'Blanco y negro',value:'mono'},{label:'Vívido',value:'vivid'},{label:'VHS retro',value:'vhs'},{label:'Glitch digital',value:'glitch'},{label:'Viñeta cinematográfica',value:'vignette'},{label:'Luz cálida',value:'lightleak'},{label:'Sueño suave',value:'dream'}]
+export const creativeFilterModes=creativeFilters.map(p=>p.value)
 const clamp=(value,min,max,fallback)=>typeof value==='number'&&Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback
 const choice=(value,values,fallback)=>values.includes(value)?value:fallback
 const cleanText=(value,max=180)=>typeof value==='string'?value.slice(0,max):''
@@ -70,7 +72,7 @@ export function projectSettings(raw){
   const total=clips.length?clips.reduce((n,c)=>n+c.end-c.start,0):selection.end-selection.start
   if(clips.length&&total>300)throw new Error('Secuencia demasiado larga.')
   const captions=cleanText(s.captions,65536);parseSrt(captions)
-  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,['normal','cinema','warm','mono','vivid'],'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
+  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,creativeFilterModes,'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
 }
 
 export const layerLimit=12
@@ -365,7 +367,7 @@ export function cleanPersonalProduction(raw){
  const c=raw.copy||{},v=raw.visual||{}
  return {id:raw.id,name:text(raw.name,60),baseId:raw.baseId,copy:{title:text(c.title,80),subtitle:text(c.subtitle,100),closing:text(c.closing,80),format:choice(c.format,['original','wide','vertical','square'],'original')},visual:{
  brightness:clamp(v.brightness,.5,1.5,1),contrast:clamp(v.contrast,.5,1.5,1),saturation:clamp(v.saturation,0,2,1),hue:clamp(v.hue,-180,180,0),
- filter:choice(v.filter,['normal','cinema','warm','mono','vivid'],'normal'),fit:choice(v.fit,['contain','cover'],'contain'),transition:choice(v.transition,['cut','fade','flash','shutter'],'cut'),zoom:clamp(v.zoom,1,3,1)
+ filter:choice(v.filter,creativeFilterModes,'normal'),fit:choice(v.fit,['contain','cover'],'contain'),transition:choice(v.transition,transitionModes,'cut'),zoom:clamp(v.zoom,1,3,1)
  }}
 }
 export function cleanPersonalProductions(raw){
@@ -402,8 +404,8 @@ export function productionTemplate(id,duration,makeId,copy={}){
  return {settings,layers:cleanLayers(layers)}
 }
 
-export const transitionModes=['cut','fade','flash','shutter']
-export const transitionOptions=[{label:'Corte directo',value:'cut'},{label:'Fundido a negro',value:'fade'},{label:'Destello blanco',value:'flash'},{label:'Cortinilla horizontal',value:'shutter'}]
+export const transitionModes=['cut','fade','flash','shutter','curtain','wipe','warmdip']
+export const transitionOptions=[{label:'Corte directo',value:'cut'},{label:'Fundido a negro',value:'fade'},{label:'Destello blanco',value:'flash'},{label:'Cortinilla horizontal',value:'shutter'},{label:'Cortinilla vertical',value:'curtain'},{label:'Barrido lateral',value:'wipe'},{label:'Fundido cálido',value:'warmdip'}]
 export function transitionAt(mode,localTime,length){
  if(!transitionModes.includes(mode)||mode==='cut'||!Number.isFinite(length)||length<=0)return 0
  const edge=Math.min(.5,length/3)
@@ -471,7 +473,7 @@ export function makeFreezeClip(c,time,id){
 
 export function cleanClipLook(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
- return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,['normal','cinema','warm','mono','vivid'],'normal'),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04),layers:cleanLayers(raw.layers),sceneKeys:cleanSceneKeys(raw.sceneKeys,raw)}
+ return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,creativeFilterModes,'normal'),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04),layers:cleanLayers(raw.layers),sceneKeys:cleanSceneKeys(raw.sceneKeys,raw)}
 }
 export function clipCompositionOptions(base,clip){
  const look=cleanClipLook(clip?.look)
