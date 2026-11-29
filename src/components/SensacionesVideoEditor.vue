@@ -643,6 +643,7 @@ async function openProject(file){
     musicFile.value=null;logoFile.value=null;releaseSecondary();effects.value=s.effects;secondaryName.value=typeof raw.attachments?.secondary==='string'?raw.attachments.secondary.slice(0,255):'';clearResult()
     if(preview.value)preview.value.currentTime=start.value
     error.value='';if(raw.attachments?.music||raw.attachments?.logo||raw.attachments?.secondary||s.effects.pip.enabled)error.value='Proyecto restaurado. Vuelve a adjuntar los archivos de música, logotipo y segundo video que utilizaste.'
+    return true
   }catch(e){error.value=e.message||'No se pudo abrir el proyecto.'}
   finally{if(!adopted)for(const bitmap of restored.values())bitmap.close();working.value=false}
 }
@@ -676,8 +677,9 @@ async function restoreRecovery(entry){
  if(recoveryAuto.value)writeRecovery('auto')
  pauseRecovery()
  const file=new File([JSON.stringify(entry.project)],'nexora-recovery.json',{type:'application/json'})
- await openProject(file)
- recoveryStatus.value='Revisa los ajustes y vuelve a adjuntar los archivos externos. Activa el guardado automático si deseas continuar.'
+ const restored=await openProject(file)
+ if(restored)recoveryStatus.value='Versión restaurada. Revisa los ajustes y vuelve a adjuntar los archivos externos. Activa el guardado automático si deseas continuar.'
+ else recoveryStatus.value='La restauración no se completó. Revisa el aviso del editor.'
 }
 function downloadRecovery(entry){downloadProjectJson(entry.project,'nexora-version-'+entry.id+'.json')}
 function deleteRecovery(entry){
