@@ -625,3 +625,22 @@ test('live audio preview maps reordered fragments and repeated source ranges to 
  assert.equal(previewTrackPosition(null,4,true),null)
  assert.equal(previewTrackPosition(1,0,true),null)
 })
+
+test('independent narration settings restore safely and preserve music settings',async()=>{
+ const raw={format:'sensaciones-video-lab-v1',source:{name:'source.mp4',size:1000,duration:12},settings:{selection:{start:0,end:12},clips:[],musicVolume:.3,musicLoop:true,voiceVolume:.75,voiceOffset:2.5},attachments:{music:'music.wav',voice:'narration.webm'}}
+ const s=projectSettings(raw)
+ assert.equal(s.musicVolume,.3);assert.equal(s.musicLoop,true)
+ assert.equal(s.voiceVolume,.75);assert.equal(s.voiceOffset,2.5)
+ const legacy=projectSettings({...raw,settings:{...raw.settings,voiceVolume:undefined,voiceOffset:undefined}})
+ assert.equal(legacy.voiceVolume,.8);assert.equal(legacy.voiceOffset,0)
+ const bounded=projectSettings({...raw,settings:{...raw.settings,voiceVolume:2,voiceOffset:-5}})
+ assert.equal(bounded.voiceVolume,1);assert.equal(bounded.voiceOffset,0)
+ const narration={volume:s.voiceVolume,offset:s.voiceOffset,loop:false}
+ assert.deepEqual(soundtrackState(narration,2,4,12),{position:null,gain:0})
+ assert.deepEqual(soundtrackState(narration,3.5,4,12),{position:1,gain:.75})
+ assert.deepEqual(soundtrackState(narration,6.5,4,12),{position:null,gain:0})
+ const {cleanRecoveryEntry}=await import('../src/services/nexoraRecovery.js')
+ const entry=cleanRecoveryEntry({id:'voice-test',kind:'version',savedAt:1,project:raw},projectSettings)
+ assert.equal(entry.project.attachments.voice,'narration.webm')
+ assert.equal(entry.project.settings.voiceOffset,2.5)
+})
