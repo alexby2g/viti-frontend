@@ -1,0 +1,3 @@
+# Nexora 9.2 release candidate
+Recover cloud confirmation when the upload dialog is closed and reopened within the same creator session. Keep only ticket ID, expiry, MIME and size in memory; no signed URL or original file is persisted. Retry requires selecting the same file (size/type validation is not a cryptographic content comparison). Refreshing or logging out clears the local reservation metadata; server reservation expiry remains unchanged.
+Backend counterpart: nexora-community-84-dev with scoped rate limits and ownership validation. Full CI, browser auth, isolated R2 and PostgreSQL remain required before release. No main merge or deployment.

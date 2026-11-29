@@ -84,3 +84,17 @@ test('creator cloud limits are bounded and opt-in',()=>{
 
 import {formatMiB,quotaFraction} from '../src/services/nexoraControl.js'
 test('control center distinguishes unavailable measurements from zero',()=>{assert.equal(formatMiB(null),'No disponible');assert.equal(formatMiB(0),'0 MiB');assert.equal(formatMiB(1048576),'1 MiB');assert.equal(quotaFraction(100,50,300),.5);assert.equal(quotaFraction(0,0,300),0);assert.equal(quotaFraction(400,0,300),400/300);assert.equal(quotaFraction(null,0,300),null);assert.equal(quotaFraction(1,1,0),null)})
+
+import {creatorCloudReservation,creatorCloudRetryError} from '../src/services/sensacionesCommunity.js'
+test('cloud recovery only stores safe reservation metadata and checks expiry and file size',()=>{
+  const now=Date.parse('2026-01-01T00:00:00Z'),file={size:5000000,type:'video/mp4'}
+  const raw={id:'12345678-1234-1234-1234-123456789abc',expires_at:'2026-01-01T00:30:00Z',url:'https://private.example',headers:{secret:'test'}}
+  const reservation=creatorCloudReservation(raw,file,now)
+  assert.deepEqual(reservation,{id:raw.id,expires:now+1800000,mime:file.type,bytes:file.size})
+  assert.equal(creatorCloudRetryError(reservation,file,now),'')
+  assert.ok(creatorCloudRetryError(reservation,{...file,size:5000001},now))
+  assert.ok(creatorCloudRetryError(reservation,{...file,type:'video/webm'},now))
+  assert.ok(creatorCloudRetryError(reservation,file,now+1800000))
+  assert.equal(creatorCloudReservation(raw,file,now+1800000),null)
+  assert.equal(creatorCloudReservation({...raw,id:'../other'},file,now),null)
+})

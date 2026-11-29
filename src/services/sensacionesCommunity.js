@@ -43,3 +43,17 @@ export function creatorUploadError(file,kind,cloud){
   if((kind==='photo'||kind==='design')&&photo||kind==='video'&&video)return ''
   return 'El archivo no coincide con el tipo de propuesta.'
 }
+
+export function creatorCloudReservation(raw,file,now=Date.now()){
+  if(!raw||!file||typeof raw.id!=='string'||! /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(raw.id))return null
+  const expires=Date.parse(raw.expires_at)
+  if(!Number.isFinite(expires)||expires<=now)return null
+  if(!Number.isSafeInteger(file.size)||file.size<=3145728||typeof file.type!=='string')return null
+  return {id:raw.id,expires,mime:file.type,bytes:file.size}
+}
+export function creatorCloudRetryError(reservation,file,now=Date.now()){
+  if(!reservation)return ''
+  if(reservation.expires<=now)return 'La reserva venció. Cierra el diálogo y vuelve a abrirlo para iniciar una nueva carga.'
+  if(!file||file.size!==reservation.bytes||file.type!==reservation.mime)return 'Selecciona el mismo archivo (tamaño y formato de la reserva).'
+  return ''
+}
