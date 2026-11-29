@@ -258,6 +258,31 @@ export function findProductionPresets(category='all',query=''){
  const q=normalize(query)
  return productionPresets.filter(p=>(category==='all'||p.category===category)&&(!q||normalize([p.name,p.description,p.category,p.title,p.id,p.id==='vlog'?'blog videoblog':p.id==='history'?'historia documental':p.id==='gaming'?'videojuegos': ''].join(' ')).includes(q)))
 }
+// User-created presets deliberately exclude files, URLs, identifiers and project data.
+export const personalProductionLimit=30
+export function cleanPersonalProduction(raw){
+ if(!raw||typeof raw.id!=='string'||!/^[-a-zA-Z0-9]{1,80}$/.test(raw.id)||typeof raw.name!=='string'||!raw.name.trim()||!productionPresets.some(p=>p.id===raw.baseId))throw new Error('Plantilla personal inválida.')
+ const text=(v,max)=>typeof v==='string'?v.trim().slice(0,max):''
+ const c=raw.copy||{},v=raw.visual||{}
+ return {id:raw.id,name:text(raw.name,60),baseId:raw.baseId,copy:{title:text(c.title,80),subtitle:text(c.subtitle,100),closing:text(c.closing,80),format:choice(c.format,['original','wide','vertical','square'],'original')},visual:{
+ brightness:clamp(v.brightness,.5,1.5,1),contrast:clamp(v.contrast,.5,1.5,1),saturation:clamp(v.saturation,0,2,1),hue:clamp(v.hue,-180,180,0),
+ filter:choice(v.filter,['normal','cinema','warm','mono','vivid'],'normal'),fit:choice(v.fit,['contain','cover'],'contain'),transition:choice(v.transition,['cut','fade','flash','shutter'],'cut'),zoom:clamp(v.zoom,1,3,1)
+ }}
+}
+export function cleanPersonalProductions(raw){
+ if(!Array.isArray(raw))return []
+ const seen=new Set(),out=[]
+ for(const entry of raw.slice(0,personalProductionLimit)){try{const p=cleanPersonalProduction(entry);if(!seen.has(p.id)){seen.add(p.id);out.push(p)}}catch{/* ignore invalid entries */}}
+ return out
+}
+export function personalProductionTemplate(raw,duration,makeId,copy={}){
+ const p=cleanPersonalProduction(raw),v=p.visual
+ const recipe=productionTemplate(p.baseId,duration,makeId,{...p.copy,...copy})
+ const {zoom,...visual}=v
+ const {brightness,contrast,saturation,hue}=visual
+ const pose={brightness,contrast,saturation,hue,cameraZoom:1,cameraX:0,cameraY:0}
+ return {...recipe,settings:{...recipe.settings,...visual,sceneKeys:cleanSceneKeys([{time:0,...pose},{time:duration,...pose,cameraZoom:zoom}],pose)}}
+}
 export function productionTemplate(id,duration,makeId,copy={}){
  const p=productionPresets.find(p=>p.id===id)
  if(!p||!Number.isFinite(duration)||duration<.5||duration>300||typeof makeId!=='function')throw new Error('Selecciona una plantilla y un recorte de 0,5 a 300 segundos.')
