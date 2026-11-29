@@ -8,7 +8,7 @@
     <q-banner v-if="error" dense class="bg-negative text-white editor-error">{{error}}<template #action><q-btn flat round dense icon="close" aria-label="Cerrar aviso" @click="error=''"/></template></q-banner>
     <div class="work-grid adjustable-grid" :style="{'--inspector-width':inspectorWidth+'px'}">
       <aside ref="inspector" class="inspector">
-        <div v-show="activeTool==='media'" class="tool-panel"><h3>Archivos multimedia</h3>      <div v-if="item" class="source"><strong>{{item.title}}</strong><q-btn outline color="deep-orange" icon="download" label="Cargar video de la biblioteca" no-caps :disable="working" @click="loadRemote"/></div>
+        <div v-show="activeTool==='media'" class="tool-panel"><h3>Archivos multimedia</h3><q-banner v-if="workspaceEntryHint" dense class="bg-grey-9 text-white q-mb-sm">{{workspaceEntryHint}}</q-banner>      <div v-if="item" class="source"><strong>{{item.title}}</strong><q-btn outline color="deep-orange" icon="download" label="Cargar video de la biblioteca" no-caps :disable="working" @click="loadRemote"/></div>
       <q-file dark outlined :model-value="localFile" label="Seleccionar video original (MP4 o WebM)" accept=".mp4,.webm" :max-file-size="262144000" :disable="working" @update:model-value="selectLocal" @rejected="error='Archivo no admitido o mayor de 250 MiB.'"/>
       <p v-if="item&&!source">Puedes utilizar la copia de la biblioteca o elegir el archivo original de tu computadora.</p>
 <q-btn outline color="deep-orange" icon="video_library" label="Unir varios videos" no-caps :disable="working" @click="openMontage"/><p class="note">Selecciona un MP4 o WebM para empezar. Tus originales no se modificarán.</p></div>
@@ -201,6 +201,7 @@
 <script setup>
 import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
 import SensacionesMontage from './SensacionesMontage.vue'
+import {workspaceTool,workspaceTools} from '../services/nexoraWorkspace'
 import NexoraThumbnailStudio from './NexoraThumbnailStudio.vue'
 import NexoraBrandKit from './NexoraBrandKit.vue'
 import {brandTextLayers,brandLogoFile} from '../services/nexoraBrandKit'
@@ -212,10 +213,10 @@ import {drawComposition,outputSize,hitLayer,drawLayerSelection,layerActive,syncS
 import {mediaUrl} from '../services/sensacionesMedia'
 import {canTrim,renderTrim} from '../services/sensacionesTrim'
 import {speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers,transitionOptions,creativeFilters,transitionAt,editorHistoryPush,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,eqPresets,cleanClipLook,productionCategories,findProductionPresets,productionTemplate,personalProductionLimit,cleanPersonalProduction,cleanPersonalProductions,personalProductionTemplate,quickClipPlan,quickClipLengths,timedTranscript,serializeSrt} from '../services/sensacionesProject'
-const props=defineProps({item:Object,initialFile:Object,maxBytes:{type:Number,default:262144000}})
+const props=defineProps({item:Object,initialFile:Object,initialTool:{type:String,default:'media'},maxBytes:{type:Number,default:262144000}})
 const emit=defineEmits(['close','result'])
 const supported=canTrim(),montageOpen=ref(false),montageInitialized=ref(false),montageRef=ref(null),montageCount=ref(0),montageInitialFile=ref(null),editingClipId=ref(null)
-let pendingClipRange=null
+let pendingClipRange=null,pendingWorkspaceTool=workspaceTool(props.initialTool)
 function openMontage(){if(working.value||voiceActive.value)return;stopNarration();stopSelection();secondaryNode?.pause();if(!montageInitialized.value){montageInitialFile.value=source.value;montageInitialized.value=true}montageOpen.value=true}
 function updateMontageCount(n){montageCount.value=n;if(editingClipId.value&&!montageRef.value?.hasClip(editingClipId.value))editingClipId.value=null}
 function editMontage(file){if(!file||working.value)return;if(source.value&&!window.confirm('¿Usar el montaje generado como nuevo video de origen? Se reemplazarán el origen y los recortes actuales; los demás ajustes se conservarán. La secuencia seguirá disponible.'))return;montageOpen.value=false;selectLocal(file)}
@@ -248,6 +249,7 @@ async function applyClipResult(){if(!result.value||!editingClipId.value||working
 function saveMontageResult(file){if(!file||working.value)return;emit('result',file)}
 const localFile=ref(null),source=ref(null),url=ref(''),preview=ref(null),duration=ref(0),start=ref(0),end=ref(0),current=ref(0),height=ref(720),silent=ref(false),volume=ref(1)
 const working=ref(false),progress=ref(0),stage=ref(''),error=ref(''),result=ref(null),resultUrl=ref('')
+const workspaceEntryHint=computed(()=>pendingWorkspaceTool!=='media'&&!duration.value?'Selecciona un video original para abrir '+(workspaceTools.find(t=>t.id===pendingWorkspaceTool)?.label||'la herramienta')+(pendingWorkspaceTool==='project'?'. Después adjunta el proyecto JSON.':'.'):'')
 const inspector=ref(null),activeTool=ref('media'),showOriginal=ref(false),monitorCanvas=ref(null),playing=ref(false),hue=ref(0)
 const tools=[{id:'media',label:'Archivos',icon:'folder_open'},{id:'trim',label:'Recortar',icon:'content_cut'},{id:'color',label:'Color y formato',icon:'palette'},{id:'motion',label:'Cámara animada',icon:'motion_photos_on'},{id:'templates',label:'Plantillas',icon:'dashboard_customize'},{id:'text',label:'Textos y marca',icon:'title'},{id:'layers',label:'Stickers y capas',icon:'layers'},{id:'effects',label:'Composición',icon:'auto_fix_high'},{id:'audio',label:'Audio',icon:'graphic_eq'},{id:'project',label:'Proyecto',icon:'settings'}]
 const clips=ref([]),transition=ref('cut'),formatMode=ref('original'),fit=ref('contain'),filter=ref('normal'),brightness=ref(1),contrast=ref(1),saturation=ref(1)
@@ -646,7 +648,7 @@ let controller=null,selectionPlaying=false
 function clearResult(){if(resultUrl.value)URL.revokeObjectURL(resultUrl.value);resultUrl.value='';result.value=null}
 function setSource(file){sceneKeys.value=[];sceneSelected.value=null;editingClipId.value=null;pendingClipRange=null;selectionPlaying=false;preview.value?.pause();if(url.value)URL.revokeObjectURL(url.value);clearResult();source.value=file;clips.value=[];duration.value=0;start.value=0;end.value=0;current.value=0;playing.value=false;url.value=file?URL.createObjectURL(file):''}
 function selectLocal(file){editingClipId.value=null;pendingClipRange=null;error.value='';localFile.value=file;setSource(file)}
-function metadata(){const d=preview.value?.duration;if(!Number.isFinite(d)||d<=0){error.value='No se pudo determinar la duración del video. Prueba el archivo original.';return}duration.value=d;start.value=0;end.value=d;current.value=0;activeTool.value=pendingClipRange?'color':'templates';applyPendingRange();nextTick(()=>{syncAudio();renderMonitor()})}
+function metadata(){const d=preview.value?.duration;if(!Number.isFinite(d)||d<=0){error.value='No se pudo determinar la duración del video. Prueba el archivo original.';return}duration.value=d;start.value=0;end.value=d;current.value=0;activeTool.value=pendingClipRange?'color':pendingWorkspaceTool!=='media'?pendingWorkspaceTool:'templates';pendingWorkspaceTool='media';applyPendingRange();nextTick(()=>{syncAudio();renderMonitor()})}
 function format(n){const s=Math.round(Math.max(0,n)*10)/10;return Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0')}
 function stopSelection(){selectionPlaying=false;preview.value?.pause()}
 function setStart(n){if(!Number.isFinite(n))return;stopSelection();start.value=Math.min(Math.max(0,n),Math.max(0,end.value-.5));if(preview.value)preview.value.currentTime=start.value;clearResult()}
@@ -692,7 +694,7 @@ async function generate(){
 }
 function download(){if(!result.value)return;const a=document.createElement('a');a.href=resultUrl.value;a.download=result.value.name;a.click()}
 function useResult(){if(result.value)emit('result',result.value)}
-onMounted(()=>{if(props.initialFile)selectLocal(props.initialFile)})
+onMounted(()=>{if(props.initialFile)selectLocal(props.initialFile);const entry=workspaceTool(props.initialTool);if(['montage','thumbnail','brand'].includes(entry)){pendingWorkspaceTool='media';nextTick(()=>{if(entry==='montage')openMontage();else if(entry==='thumbnail')openThumbnail();else openBrandKit()})}})
 watch([speed,titleAnimation,captions,height,silent,volume,clips,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,overlayTitle,subtitle,logoFile,logoOpacity,musicFile,musicVolume,musicLoop,cameraZoom,cameraX,cameraY],clearResult)
 let monitorTime=0,clipHint=null,drag=null,monitorFrame=0,monitorLogo=null,logoRevision=0,disposed=false
 let previewEq=null,eqUnavailableVideo=null

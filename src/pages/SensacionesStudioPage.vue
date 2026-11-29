@@ -6,6 +6,7 @@
       <button :class="{'nav-active':activeSection==='inicio'}" :aria-current="activeSection==='inicio'?'page':undefined" @click="goSection('inicio')"><q-icon name="dashboard"/> Panel creativo</button>
       <button :class="{'nav-active':activeSection==='biblioteca'}" :aria-current="activeSection==='biblioteca'?'page':undefined" @click="goSection('biblioteca')"><q-icon name="movie"/> Biblioteca multimedia</button>
       <button :class="{'nav-active':activeSection==='publicar'}" :aria-current="activeSection==='publicar'?'page':undefined" @click="goSection('publicar')"><q-icon name="cloud_upload"/> Nueva publicación</button>
+      <button :class="{'nav-active':activeSection==='creator-workspace'}" :aria-current="activeSection==='creator-workspace'?'page':undefined" @click="goSection('creator-workspace')"><q-icon name="dashboard_customize"/> Creator Workspace</button>
       <button :disabled="busy" @click="openVideoEditor()"><q-icon name="content_cut"/> Editor de video</button>
       <router-link to="/sensaciones/studio/colecciones"><q-icon name="collections"/> Álbumes y proyectos</router-link>
       <router-link to="/sensaciones/studio/marca"><q-icon name="palette"/> Nexora Brand Studio</router-link>
@@ -27,10 +28,11 @@
         <div class="creative-hero"><div class="hero-content"><span class="eyebrow">ESPACIO CREATIVO · 9.6</span><h2>De la idea a la pantalla.</h2><p>Produce, edita y organiza tu contenido desde un solo espacio. Tus archivos originales se conservan al trabajar en Nexora Video Lab.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Abrir Nexora Video Lab" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREATE / EDIT / PUBLISH</span></div></div>
         <div class="section-title dashboard-heading"><h2>Tu estudio en cifras</h2><span>{{overview?.counts?'Datos del estudio':'Datos aún no disponibles'}}</span></div>
         <div class="stats"><button v-for="stat in stats" :key="stat.key" class="stat" :disabled="!overview?.ready||busy" @click="openStat(stat.key)"><q-icon :name="stat.icon" size="24px"/><strong>{{overview?.counts?.[stat.key]??'—'}}</strong><span>{{stat.label}}</span><q-icon class="stat-arrow" name="arrow_outward" size="16px"/></button></div>
-        <div class="section-title dashboard-heading"><h2>Accesos creativos</h2></div>
+        <div class="section-title dashboard-heading"><h2>Accesos creativos</h2><q-btn flat color="deep-orange" icon="dashboard_customize" label="Centro de creación" no-caps @click="goSection('creator-workspace')"/></div>
         <div class="quick-grid"><button class="quick-card" :disabled="busy" @click="openVideoEditor()"><q-icon name="content_cut"/><strong>Nexora Video Lab</strong><span>Montaje, sonido y efectos visuales</span><q-icon class="quick-arrow" name="arrow_forward"/></button><button class="quick-card" @click="goSection('publicar')"><q-icon name="cloud_upload"/><strong>Nueva publicación</strong><span>Sube una foto o un video como borrador</span><q-icon class="quick-arrow" name="arrow_forward"/></button><router-link class="quick-card" to="/sensaciones/studio/colecciones"><q-icon name="collections_bookmark"/><strong>Álbumes y proyectos</strong><span>Organiza tus producciones y comparaciones</span><q-icon class="quick-arrow" name="arrow_forward"/></router-link><router-link class="quick-card" to="/sensaciones/studio/marca"><q-icon name="palette"/><strong>Nexora Brand Studio</strong><span>Personaliza marca, servicios y colores</span><q-icon class="quick-arrow" name="arrow_forward"/></router-link></div>
         <button class="health-shortcut" @click="goSection('estado')"><q-icon :name="overview?.ready?'check_circle':'info'" :color="overview?.ready?'positive':'orange-4'" size="28px"/><span><strong>{{overview?.ready?'Módulo habilitado':'Revisar estado del estudio'}}</strong><small>{{overview?.uploads_available?'Carga de archivos disponible':'Consulta la configuración de carga y almacenamiento'}}</small></span><q-icon name="chevron_right"/></button>
       </section>
+      <section v-if="activeSection==='creator-workspace'" class="section"><NexoraCreatorWorkspace :user-id="auth.user?.id" :disabled="busy" @open="openWorkspaceTool" @drafts="openStat('drafts')"/></section>
       <section v-if="activeSection==='customers'" class="section"><NexoraCustomerAdmin/></section>
       <section v-if="activeSection==='community'" class="section"><NexoraCommunityModeration :active="true"/></section>
       <section v-if="activeSection==='creators'" class="section"><NexoraCreatorAdmin/></section>
@@ -76,7 +78,7 @@
         </div>
         <q-pagination v-if="last>1" v-model="page" :max="last" color="deep-orange" @update:model-value="load"/>
       </section>
-      <q-dialog v-model="videoEditor" persistent maximized><SensacionesVideoEditor v-if="videoEditor" :item="editorItem" :initial-file="editorFile" :max-bytes="overview?.max_video_bytes||3145728" @close="videoEditor=false" @result="acceptVideoEdit"/></q-dialog>
+      <q-dialog v-model="videoEditor" persistent maximized><SensacionesVideoEditor v-if="videoEditor" :item="editorItem" :initial-file="editorFile" :initial-tool="editorTool" :max-bytes="overview?.max_video_bytes||3145728" @close="videoEditor=false" @result="acceptVideoEdit"/></q-dialog>
       <q-dialog v-model="editing"><q-card dark class="dialog"><q-card-section><h2>Editar publicación</h2></q-card-section><q-form @submit="saveEdit"><q-card-section class="form"><q-input dark outlined v-model="editTitle" label="Título" maxlength="150" :rules="[v=>!!v?.trim()||'Escribe un título']"/><q-input dark outlined v-model="editDescription" label="Descripción" type="textarea" maxlength="2000"/></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" v-close-popup/><q-btn color="deep-orange" label="Guardar" type="submit" :loading="busy"/></q-card-actions></q-form></q-card></q-dialog>
       <q-dialog v-model="posterDialog"><q-card dark class="dialog"><q-card-section><h2>Portada del video</h2><p>Sube una imagen o selecciona el archivo original para capturar un fotograma.</p></q-card-section><q-card-section class="form"><q-file dark outlined v-model="replacementPoster" label="Imagen (hasta 1 MiB)" accept=".jpg,.jpeg,.png,.webp" :max-file-size="1048576" clearable/><q-file dark outlined v-model="originalVideo" label="Video original (captura local)" accept=".mp4,.webm" clearable/><p v-if="posterError">{{posterError}}</p></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" v-close-popup :disable="busy"/><q-btn color="deep-orange" label="Guardar portada" :disable="!replacementPoster&&!originalVideo" :loading="busy" @click="replacePoster"/></q-card-actions></q-card></q-dialog>
       <q-dialog :model-value="!!preview" @update:model-value="v=>{if(!v)preview=null}" maximized><div class="preview"><q-btn flat color="white" label="Cerrar" @click="preview=null"/><video v-if="preview?.kind==='video'" :src="mediaUrl(preview.url)" :poster="mediaUrl(preview.poster_url)" controls playsinline preload="metadata"/><img v-else-if="preview" :src="mediaUrl(preview.url)" :alt="preview.title"/><p v-if="preview">{{preview.title}}</p></div></q-dialog>
@@ -93,6 +95,8 @@ import {mediaUrl} from '../services/sensacionesMedia'
 import {capturePoster} from '../services/sensacionesPoster'
 import {validateUpload,uploadFraction,requiresDirectUpload} from '../services/sensacionesUpload'
 import SensacionesVideoEditor from '../components/SensacionesVideoEditor.vue'
+import NexoraCreatorWorkspace from '../components/NexoraCreatorWorkspace.vue'
+import {workspaceTool} from '../services/nexoraWorkspace'
 import NexoraBatchUpload from '../components/NexoraBatchUpload.vue'
 import NexoraCommunityModeration from '../components/NexoraCommunityModeration.vue'
 import NexoraCreatorAdmin from '../components/NexoraCreatorAdmin.vue'
@@ -101,7 +105,7 @@ import NexoraCustomerAdmin from '../components/NexoraCustomerAdmin.vue'
 const router=useRouter(),auth=useAuthStore()
 const overview=ref(null),title=ref(''),description=ref(''),file=ref(null),items=ref([]),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false),page=ref(1),last=ref(1),progress=ref(0)
 const batchBusy=ref(false)
-const videoEditor=ref(false),editorItem=ref(null),editorFile=ref(null)
+const videoEditor=ref(false),editorItem=ref(null),editorFile=ref(null),editorTool=ref('media')
 const posterFile=ref(null),posterDialog=ref(false),replacementPoster=ref(null),originalVideo=ref(null),posterTarget=ref(null),posterError=ref('')
 const localPreview=ref(''),uploadStage=ref(''),uploadProgressKnown=ref(false)
 const localVideo=ref(null),previewDuration=ref(0),posterPreview=ref(''),posterWorking=ref(false),posterCaptureError=ref('')
@@ -153,7 +157,7 @@ const healthChecks=computed(()=>{const d=overview.value?.diagnostics;if(!d)retur
 ]})
 const fileLabel=computed(()=>overview.value?.direct_uploads?'Foto (15 MiB) o video (250 MiB)':'Foto o video (3 MiB)')
 const workspace=ref(null),activeSection=ref('inicio'),libraryView=ref('grid')
-const sectionCopy={inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
+const sectionCopy={'creator-workspace':{label:'CREATOR WORKSPACE',title:'Centro de creación',description:'Organiza tu próxima producción y accede directamente a las herramientas.'},inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
 function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;activeSection.value=id;nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
 function resetFilters(){search.value='';kind.value='';status.value='';return applyFilters()}
 function openStat(key){if(['albums','projects','comparisons'].includes(key)){router.push('/sensaciones/studio/colecciones');return}search.value='';kind.value=key==='photos'?'photo':key==='videos'?'video':'';status.value=key==='published'?'published':key==='drafts'?'draft':'';goSection('biblioteca');applyFilters()}
@@ -212,9 +216,10 @@ async function saveEdit(){if(busy.value)return;busy.value=true;error.value='';tr
 async function savePoster(id,image){const data=new FormData();data.append('poster',image);await api.post('/sensaciones/studio/media/'+id+'/poster',data)}
 function openPoster(item){posterTarget.value=item.id;replacementPoster.value=null;originalVideo.value=null;posterError.value='';posterDialog.value=true}
 async function replacePoster(){if(busy.value)return;busy.value=true;posterError.value='';try{const image=replacementPoster.value||await capturePoster(originalVideo.value);await initCsrf();await savePoster(posterTarget.value,image);posterDialog.value=false;notice.value='Portada guardada.';await refresh()}catch{posterError.value='No se pudo guardar la portada. Prueba una imagen JPG de menos de 1 MiB.'}finally{busy.value=false}}
-function openVideoEditor(item=null,initial=null){
+function openWorkspaceTool(tool){openVideoEditor(null,null,workspaceTool(tool))}
+function openVideoEditor(item=null,initial=null,tool='media'){
   if(busy.value)return
-  editorItem.value=item;editorFile.value=initial;videoEditor.value=true
+  editorItem.value=item;editorFile.value=initial;editorTool.value=workspaceTool(tool);videoEditor.value=true
 }
 function acceptVideoEdit(output){
   if(busy.value)return
