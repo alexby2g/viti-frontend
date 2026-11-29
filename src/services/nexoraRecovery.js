@@ -11,7 +11,7 @@ export function cleanRecoveryEntry(raw,validate){
  const p=raw.project,s=validate(p),a=p.attachments||{}
  if(typeof p.source.name!=='string'||!p.source.name||p.source.name.length>255)throw Error('Nombre de origen inválido.')
  const attachment=v=>typeof v==='string'?v.slice(0,255):null
- return {id:raw.id,kind:raw.kind,savedAt:raw.savedAt,label:typeof raw.label==='string'?raw.label.trim().slice(0,80):'',project:{format:'sensaciones-video-lab-v1',source:{name:p.source.name,size:p.source.size,duration:p.source.duration},settings:s,attachments:{music:attachment(a.music),logo:attachment(a.logo),secondary:attachment(a.secondary)}}}
+ return {id:raw.id,kind:raw.kind,savedAt:raw.savedAt,label:typeof raw.label==='string'?raw.label.trim().slice(0,80):'',project:{format:'sensaciones-video-lab-v1',source:{name:p.source.name,size:p.source.size,duration:p.source.duration},settings:s,attachments:{music:attachment(a.music),voice:attachment(a.voice),logo:attachment(a.logo),secondary:attachment(a.secondary)}}}
 }
 export function readRecoveryEntries(text,validate){
  if(!text)return []
