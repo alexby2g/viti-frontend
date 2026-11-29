@@ -12,7 +12,18 @@
       <q-file dark outlined :model-value="localFile" label="Seleccionar video original (MP4 o WebM)" accept=".mp4,.webm" :max-file-size="262144000" :disable="working" @update:model-value="selectLocal" @rejected="error='Archivo no admitido o mayor de 250 MiB.'"/>
       <p v-if="item&&!source">Puedes utilizar la copia de la biblioteca o elegir el archivo original de tu computadora.</p>
 <q-btn outline color="deep-orange" icon="video_library" label="Unir varios videos" no-caps :disable="working" @click="openMontage"/><p class="note">Selecciona un MP4 o WebM para empezar. Tus originales no se modificarán.</p></div>
-        <div v-if="duration>0" v-show="activeTool==='trim'" class="tool-panel"><h3>Recortar y dividir</h3>        <div class="controls">
+        <div v-if="duration>0" v-show="activeTool==='trim'" class="tool-panel"><h3>Recortar y dividir</h3><section class="quick-clip lab-panel">
+ <div class="quick-head"><q-icon name="bolt" color="deep-orange" size="25px"/><div><h4>Clips rápidos</h4><p class="note">Crea un fragmento para redes desde el archivo original.</p></div></div>
+ <div class="quick-lengths"><q-btn v-for="n in quickClipLengths" :key="n" :outline="quickSeconds!==n" :color="quickSeconds===n?'deep-orange':'grey-5'" :label="n+' s'" no-caps :disable="working||voiceActive" @click="quickSeconds=n"/></div>
+ <q-select dark dense outlined v-model="quickAnchor" :options="quickAnchors" emit-value map-options label="Ubicación del fragmento" :disable="working||voiceActive"/>
+ <q-select dark dense outlined v-model="quickFormat" :options="productionFormats" emit-value map-options label="Formato de salida" :disable="working||voiceActive"/>
+ <q-select dark dense outlined v-model="quickFit" :options="[{label:'Conservar imagen completa',value:'contain'},{label:'Llenar pantalla (puede recortar)',value:'cover'}]" emit-value map-options label="Encuadre" :disable="working||voiceActive"/>
+ <div v-if="quickPlan" class="quick-summary"><strong>{{format(quickPlan.outputDuration)}} de salida</strong><span>Origen: {{format(quickPlan.start)}} – {{format(quickPlan.end)}}</span><small v-if="quickPlan.shorter">El video es más corto; se usará lo disponible.</small></div>
+ <p v-if="captions.trim()" class="note">Los subtítulos existentes se conservarán. Revisa su sincronización y duración al cambiar de fragmento.</p>
+ <q-btn color="deep-orange" unelevated no-caps icon="content_cut" label="Preparar clip editable" :disable="working||voiceActive||!quickPlan" @click="applyQuickClip"/>
+ <q-btn flat color="deep-orange" no-caps label="Ir a plantillas" :disable="working||voiceActive" @click="activeTool='templates'"/>
+ <p class="note">No detecta automáticamente las mejores escenas. Los recortes y el encuadre siguen siendo editables.</p>
+ </section>        <div class="controls">
           <div><q-input dark outlined type="number" :model-value="start" label="Inicio (segundos)" :min="0" :max="duration" step=".1" :disable="working" @update:model-value="v=>setStart(Number(v))"/><q-btn flat color="deep-orange" label="Usar posición actual" no-caps :disable="working" @click="setStart(current)"/></div>
           <div><q-input dark outlined type="number" :model-value="end" label="Final (segundos)" :min="0" :max="duration" step=".1" :disable="working" @update:model-value="v=>setEnd(Number(v))"/><q-btn flat color="deep-orange" label="Usar posición actual" no-caps :disable="working" @click="setEnd(current)"/></div>
         </div>
@@ -192,7 +203,7 @@ import {readWaveform,recordVoice,sequenceWaveform,additionalWaveform,createPrevi
 import {drawComposition,outputSize,hitLayer,drawLayerSelection,layerActive,syncSecondary} from '../services/sensacionesComposition'
 import {mediaUrl} from '../services/sensacionesMedia'
 import {canTrim,renderTrim} from '../services/sensacionesTrim'
-import {speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers,transitionOptions,transitionAt,editorHistoryPush,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,eqPresets,cleanClipLook,productionCategories,findProductionPresets,productionTemplate,personalProductionLimit,cleanPersonalProduction,cleanPersonalProductions,personalProductionTemplate} from '../services/sensacionesProject'
+import {speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers,transitionOptions,transitionAt,editorHistoryPush,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,eqPresets,cleanClipLook,productionCategories,findProductionPresets,productionTemplate,personalProductionLimit,cleanPersonalProduction,cleanPersonalProductions,personalProductionTemplate,quickClipPlan,quickClipLengths} from '../services/sensacionesProject'
 const props=defineProps({item:Object,initialFile:Object,maxBytes:{type:Number,default:262144000}})
 const emit=defineEmits(['close','result'])
 const supported=canTrim(),montageOpen=ref(false),montageInitialized=ref(false),montageRef=ref(null),montageCount=ref(0),montageInitialFile=ref(null),editingClipId=ref(null)
@@ -466,6 +477,18 @@ const queuedDuration=computed(()=>clips.value.reduce((sum,clip)=>sum+clip.end-cl
 const speed=ref(1),titleAnimation=ref('none'),captions=ref('')
 const speedOptions=speedValues.map(value=>({label:value+'×',value}))
 const sampleSrt='1\n00:00:00,000 --> 00:00:01,000\nMi primer subtítulo'
+const quickSeconds=ref(30),quickAnchor=ref('current'),quickFormat=ref('vertical'),quickFit=ref('contain')
+const quickAnchors=[{label:'Desde el cursor (ajusta al final si es necesario)',value:'current'},{label:'Inicio',value:'start'},{label:'Centro',value:'middle'},{label:'Final',value:'end'}]
+const quickPlan=computed(()=>{try{return quickClipPlan({duration:duration.value,current:current.value,speed:speed.value,seconds:quickSeconds.value,anchor:quickAnchor.value,format:quickFormat.value,fit:quickFit.value})}catch{return null}})
+function applyQuickClip(){
+ if(working.value||voiceActive.value||historyApplying||!quickPlan.value)return
+ const plan=quickPlan.value
+ try{
+   if(parseSrt(captions.value).some(c=>c.end>plan.outputDuration+.02))throw new Error('Hay subtítulos fuera del nuevo clip. Ajusta los subtítulos en Textos y marca antes de aplicar el recorte.')
+   if(!window.confirm('¿Preparar este fragmento? Se sustituirá la secuencia de recortes actual y se cambiará el formato. Los textos, capas, animaciones y audio conservan sus tiempos de salida: revisa su sincronización. Puedes deshacer el cambio. El original no se modifica.'))return
+   flushEditHistory();stopSelection();clips.value=[];start.value=plan.start;end.value=plan.end;formatMode.value=plan.format;fit.value=plan.fit;showOriginal.value=false;clearResult();error.value='';flushEditHistory();seekSource(plan.start);nextTick(renderMonitor)
+ }catch(e){error.value=e.message||'No se pudo preparar el clip.'}
+}
 const totalDuration=computed(()=>(clips.value.length?queuedDuration.value:end.value-start.value)/speed.value)
 async function loadCaptions(file){if(!file)return;try{const raw=await file.text();parseSrt(raw);captions.value=raw;error.value=''}catch(e){error.value=e.message}}
 const captionsChecked=ref('')
@@ -708,4 +731,5 @@ onBeforeUnmount(()=>{releasePreviewEq();clearTimeout(historyTimer);window.remove
 .workspace-grip,.dock-grip{display:none}.dock-grip span,.workspace-grip span{background:#757580;border-radius:8px}.workspace-grip:focus-visible,.dock-grip:focus-visible{outline:2px solid #ff985c;outline-offset:-2px}@media(min-width:900px){.work-grid.adjustable-grid{grid-template-columns:minmax(240px,var(--inspector-width)) 8px minmax(0,1fr)}.workspace-grip{display:flex;align-items:center;justify-content:center;background:#1d1d24;cursor:col-resize;touch-action:none}.workspace-grip span{width:3px;height:35px}.timeline-dock.adjustable-dock{height:min(var(--dock-height),45vh);max-height:45vh;position:relative}.dock-grip{display:flex;align-items:center;justify-content:center;height:12px;cursor:row-resize;touch-action:none;flex-shrink:0}.dock-grip span{width:40px;height:3px}.workspace-grip:hover,.dock-grip:hover{background:#ff681e33}}
 .production-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.production-grid button{display:grid;justify-items:start;text-align:left;gap:6px;border:1px solid #ffffff20;background:#27272e;color:#fff;padding:10px;border-radius:8px;cursor:pointer}.production-grid button.chosen{border-color:#ff985c;background:#ff681e20}.production-grid button:disabled{opacity:.5;cursor:default}.production-grid small{font-size:10px;color:#b9b9c1;line-height:1.4}.production-grid .q-icon{color:#ff985c}.format-tag{font-size:10px;color:#ffb38b;border:1px solid #ff985c44;border-radius:4px;padding:2px 4px}.production-fields{display:grid;gap:8px;padding:10px;border:1px solid #ffffff20;border-radius:8px}
 .personal-presets,.personal-save{display:grid;gap:8px;padding:10px;border:1px solid #ffffff20;border-radius:8px;background:#222229}.personal-heading,.personal-row{display:flex;align-items:center;justify-content:space-between;gap:5px}.personal-heading span{font-size:11px;color:#aaa}.personal-row .q-btn:first-child{min-width:0;flex:1;justify-content:flex-start}.personal-row .q-btn:first-child :deep(.q-btn__content){overflow-wrap:anywhere;justify-content:flex-start}.personal-row .q-btn{font-size:12px}
+.quick-clip{display:grid;gap:10px;border-color:#ff780044;background:#1c1c23}.quick-head{display:flex;align-items:center;gap:10px}.quick-head h4{font-size:14px;font-weight:650;line-height:1.4;margin:0}.quick-lengths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.quick-summary{display:grid;gap:4px;padding:10px;border-radius:7px;background:#ff780012;border:1px solid #ff780044}.quick-summary span,.quick-summary small{font-size:11px;color:#ccc}
 </style>

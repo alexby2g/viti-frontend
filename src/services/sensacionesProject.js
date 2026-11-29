@@ -259,6 +259,16 @@ export function findProductionPresets(category='all',query=''){
  return productionPresets.filter(p=>(category==='all'||p.category===category)&&(!q||normalize([p.name,p.description,p.category,p.title,p.id,p.id==='vlog'?'blog videoblog':p.id==='history'?'historia documental':p.id==='gaming'?'videojuegos': ''].join(' ')).includes(q)))
 }
 // User-created presets deliberately exclude files, URLs, identifiers and project data.
+export const quickClipLengths=[15,30,60]
+export function quickClipPlan({duration,current=0,speed=1,seconds=30,anchor='current',format='vertical',fit='contain'}={}){
+ if(!Number.isFinite(duration)||duration<.5||!speedValues.includes(speed)||!quickClipLengths.includes(seconds)||!['start','middle','end','current'].includes(anchor)||!['original','wide','vertical','square'].includes(format)||!['contain','cover'].includes(fit))throw new Error('Selecciona un video y ajustes de clip válidos.')
+ const length=Math.min(duration,seconds*speed)
+ if(length/speed<.5)throw new Error('El video es demasiado corto para generar este clip.')
+ const maxStart=Math.max(0,duration-length)
+ const start=anchor==='start'?0:anchor==='middle'?maxStart/2:anchor==='end'?maxStart:clamp(current,0,maxStart,0)
+ const end=Math.min(duration,start+length)
+ return {start,end,outputDuration:(end-start)/speed,format,fit,shorter:length<seconds*speed}
+}
 export const personalProductionLimit=30
 export function cleanPersonalProduction(raw){
  if(!raw||typeof raw.id!=='string'||!/^[-a-zA-Z0-9]{1,80}$/.test(raw.id)||typeof raw.name!=='string'||!raw.name.trim()||!productionPresets.some(p=>p.id===raw.baseId))throw new Error('Plantilla personal inválida.')
