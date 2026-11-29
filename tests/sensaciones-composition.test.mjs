@@ -569,3 +569,18 @@ test('timeline thumbnail plan follows clip order, uses bounded samples and rejec
  assert.deepEqual(timelineFrames([{start:0,end:1}],NaN),[])
  assert.equal(timelineFrames(Array(12).fill({start:0,end:10}),20).flat().length,36)
 })
+
+test('contextual fragment edits are immutable and respect range, count and duration constraints',async()=>{
+ const {editTimelineFragment}=await import('../src/services/nexoraTimeline.js')
+ const clips=[{start:2,end:6},{start:8,end:10}]
+ assert.deepEqual(editTimelineFragment(clips,0,'range',{start:3,end:5},12),{clips:[{start:3,end:5},{start:8,end:10}],index:0})
+ assert.deepEqual(editTimelineFragment(clips,0,'split',4,12).clips,[{start:2,end:4},{start:4,end:6},{start:8,end:10}])
+ assert.equal(editTimelineFragment(clips,0,'duplicate',undefined,12).index,1)
+ assert.deepEqual(editTimelineFragment(clips,1,'remove',undefined,12),{clips:[{start:2,end:6}],index:0})
+ assert.deepEqual(clips,[{start:2,end:6},{start:8,end:10}])
+ assert.throws(()=>editTimelineFragment(clips,0,'split',2.1,12))
+ assert.throws(()=>editTimelineFragment(clips,0,'range',{start:-1,end:5},12))
+ assert.throws(()=>editTimelineFragment(clips.slice(0,1),0,'remove',undefined,12))
+ assert.throws(()=>editTimelineFragment(Array(12).fill(clips[0]),0,'duplicate',undefined,12))
+ assert.throws(()=>editTimelineFragment([{start:0,end:200}],0,'duplicate',undefined,300))
+})
