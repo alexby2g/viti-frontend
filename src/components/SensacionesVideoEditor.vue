@@ -340,7 +340,6 @@ function listenNarration(){
 function copyNarrationTranscript(){if(narrationPlaying.value||!captionTranscript.value.trim())return;if(narrationText.value.trim()&&!window.confirm('¿Reemplazar el guion actual?'))return;narrationText.value=captionTranscript.value.slice(0,6000);narrationStatus.value=captionTranscript.value.length>6000?'Se copiaron los primeros 6000 caracteres.':'Transcripción copiada al guion.'}
 function downloadNarration(){if(!narrationInfo.value)return;const blob=new Blob([narrationInfo.value.text],{type:'text/plain;charset=utf-8'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='nexora-guion.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function narrationToCaptions(){if(working.value||voiceActive.value||captionBusy.value||!narrationInfo.value)return;if(captionTranscript.value.trim()&&!window.confirm('¿Copiar el guion a la transcripción de subtítulos?'))return;stopNarration();captionTranscript.value=narrationInfo.value.text;activeTool.value='text';captionStatus.value='Guion listo. Genera y revisa los subtítulos.'}
-watch([source,activeTool,montageOpen,working,voiceActive,captionBusy],stopNarration)
 const originalWave=ref(null),extraWave=ref(null),waveform=ref([]),waveStatus=ref(''),waveBusy=ref(false),voiceActive=ref(false),voiceSeconds=ref(0),voiceUrl=ref('')
 let waveRevision=0,voiceSession=null,voiceController=null
 function clearVoicePreview(){if(voiceUrl.value)URL.revokeObjectURL(voiceUrl.value);voiceUrl.value=''}
@@ -527,6 +526,7 @@ async function loadCaptions(file){if(!file)return;try{const raw=await file.text(
 const captionLanguage=ref('es-ES'),captionLanguages=[{label:'Español',value:'es-ES'},{label:'Español (México)',value:'es-MX'},{label:'Inglés',value:'en-US'},{label:'Portugués',value:'pt-BR'}]
 const captionPack=ref(''),captionStatus=ref(''),captionTranscript=ref(''),captionBusy=ref(false),captionProgress=ref(0)
 let captionRevision=0,captionController=null
+watch([source,activeTool,montageOpen,working,voiceActive,captionBusy],stopNarration)
 function cancelCaption(){++captionRevision;captionController?.abort();captionController=null;captionBusy.value=false;captionStatus.value='Operación cancelada.'}
 watch([source,captionLanguage],()=>{cancelCaption();captionPack.value='';captionStatus.value='';captionTranscript.value=''})
 watch([start,end,clips,speed],()=>{if(captionBusy.value&&captionController)cancelCaption()},{deep:true})
