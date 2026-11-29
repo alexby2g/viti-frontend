@@ -177,7 +177,7 @@
         <q-range dark color="deep-orange" :model-value="{min:start,max:end}" :min="0" :max="duration" :step=".1" :disable="working" @update:model-value="changeRange"/>
           <div class="track-board" v-if="totalDuration>0">
             <div class="timeline-head"><strong>Vista de pistas</strong><span>{{format(totalDuration)}}</span></div>
-            <div class="track"><span>Video</span><div class="track-lane video-lane"><button v-for="(block,i) in trackClips" :key="i" type="button" class="track-video" :style="{flex:block.length}" :title="'Ir al fragmento '+(i+1)+' · '+format(block.length)" :disabled="working" @click="jumpClip(i)">{{i+1}}</button></div></div>
+            <div class="track"><span>Video</span><div class="track-lane video-lane"><button v-for="(block,i) in trackClips" :key="i" type="button" class="track-video" :class="{'clip-dragging':draggedClip===i,'clip-drop-target':dropClip===i&&draggedClip!==i}" :style="{flex:block.length}" :title="'Fragmento '+(i+1)+' · '+format(block.length)+(clips.length>1?' · Arrastra para mover o usa Alt + flechas':'')" :aria-label="'Fragmento '+(i+1)+', '+format(block.length)+(clips.length>1?', Alt más flechas para reordenar':'')" :draggable="!working&&!voiceActive&&clips.length>1" :disabled="working" @click="jumpClip(i)" @dragstart="startClipDrag($event,i)" @dragover="overClipDrag($event,i)" @dragleave="leaveClipDrag(i)" @drop="dropClipDrag($event,i)" @dragend="clearClipDrag" @keydown.alt.left.prevent="reorderTimelineClip(i,i-1)" @keydown.alt.right.prevent="reorderTimelineClip(i,i+1)"><span class="clip-number">{{i+1}}</span><span class="clip-length">{{format(block.length)}}</span></button></div></div>
             <div class="track"><span>Audio original</span><div class="track-lane"><div v-if="!silent" class="track-audio wave-track" :style="{width:'100%'}"><svg v-if="originalTimelineWave.length" viewBox="0 0 240 20" preserveAspectRatio="none" aria-label="Onda de audio original"><line v-for="(peak,i) in originalTimelineWave" :key="i" :x1="i*2+1" :x2="i*2+1" :y1="10-Math.max(.3,peak*9)" :y2="10+Math.max(.3,peak*9)" stroke="#8de1c8" stroke-width="1"/></svg><span v-else>Audio · {{Math.round(volume*100)}}%</span></div></div></div>
             <div class="track"><span>Música</span><div class="track-lane"><div v-if="musicFile" class="track-music wave-track" :style="{width:'100%'}"><svg v-if="extraTimelineWave.length" viewBox="0 0 240 20" preserveAspectRatio="none" aria-label="Onda de pista adicional"><line v-for="(peak,i) in extraTimelineWave" :key="i" :x1="i*2+1" :x2="i*2+1" :y1="10-Math.max(.3,peak*9)" :y2="10+Math.max(.3,peak*9)" stroke="#b7cbff" stroke-width="1"/></svg><span v-else>{{musicLoop?'Música':'Audio adicional'}} · {{Math.round(musicVolume*100)}}%</span></div></div></div>
             <div v-if="sceneKeys.length" class="track"><span>Cámara / color</span><div class="track-lane"><div class="track-scene"></div><button v-for="key in sceneKeys.filter(k=>k.time<=totalDuration)" :key="key.time" class="scene-marker" :style="{left:(key.time/totalDuration*100)+'%'}" :disabled="working" :title="'Fotograma '+format(key.time)" @click="activeTool='motion';chooseScene(key.time)">◆</button></div></div><div class="track"><span>Textos</span><div class="track-lane"><div v-if="overlayTitle||logoFile" class="track-text" :style="{width:'100%'}">{{overlayTitle?'Título':''}}{{overlayTitle&&logoFile?' + ':''}}{{logoFile?'Marca':''}}</div></div></div>
@@ -185,7 +185,7 @@
             <div v-if="effects.pip.enabled" class="track"><span>Video 2</span><div class="track-lane"><button v-if="effects.pip.start<totalDuration" class="track-overlay" :style="{left:(effects.pip.start/totalDuration*100)+'%',width:(Math.max(0,Math.min(effects.pip.end,effects.pip.start+(secondaryDuration||300),totalDuration)-effects.pip.start)/totalDuration*100)+'%',background:'#496693'}" :disabled="working" @click="activeTool='effects';seekOutput(effects.pip.start+.03)">{{secondaryName||'Video superpuesto'}}</button></div></div>
             <div v-if="effects.blur.enabled" class="track"><span>Desenfoque</span><div class="track-lane"><button v-if="effects.blur.start<totalDuration" class="track-overlay" :style="{left:(effects.blur.start/totalDuration*100)+'%',width:(Math.max(0,Math.min(effects.blur.end,totalDuration)-effects.blur.start)/totalDuration*100)+'%',background:'#575a68'}" :disabled="working" @click="activeTool='effects';seekOutput(effects.blur.start+.03)">Zona</button></div></div>
             <div class="track"><span>Subtítulos</span><div class="track-lane caption-lane"><div v-for="(cue,i) in trackCues" :key="i" class="track-caption" :style="{left:(cue.start/totalDuration*100)+'%',width:((cue.end-cue.start)/totalDuration*100)+'%'}" :title="cue.text">{{i+1}}</div><div v-if="!captions&&subtitle" class="track-caption" style="width:100%">Fijo</div></div></div>
-            <p class="note">Representación de las pistas de salida. Edita sus ajustes en los controles correspondientes.</p>
+            <p v-if="clips.length>1" class="timeline-tip"><q-icon name="drag_indicator"/> Arrastra los fragmentos de video para cambiar el orden. También puedes usar Alt + flechas o los botones del panel Recortar. Los textos y efectos conservan sus tiempos de salida; revísalos después.</p><p v-if="clipMoveNotice" class="timeline-tip" role="status">{{clipMoveNotice}}</p><p class="note">Edita los ajustes de las demás pistas en sus controles correspondientes.</p>
           </div>
 </div>
       </div>
@@ -213,7 +213,7 @@ import {readWaveform,recordVoice,sequenceWaveform,additionalWaveform,createPrevi
 import {drawComposition,outputSize,hitLayer,drawLayerSelection,layerActive,syncSecondary} from '../services/sensacionesComposition'
 import {mediaUrl} from '../services/sensacionesMedia'
 import {canTrim,renderTrim} from '../services/sensacionesTrim'
-import {speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers,transitionOptions,creativeFilters,transitionAt,editorHistoryPush,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,eqPresets,cleanClipLook,productionCategories,findProductionPresets,productionTemplate,personalProductionLimit,cleanPersonalProduction,cleanPersonalProductions,personalProductionTemplate,quickClipPlan,quickClipLengths,timedTranscript,serializeSrt} from '../services/sensacionesProject'
+import {speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers,transitionOptions,creativeFilters,transitionAt,editorHistoryPush,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,eqPresets,cleanClipLook,productionCategories,findProductionPresets,productionTemplate,personalProductionLimit,cleanPersonalProduction,cleanPersonalProductions,personalProductionTemplate,quickClipPlan,quickClipLengths,timedTranscript,serializeSrt,moveMontage} from '../services/sensacionesProject'
 const props=defineProps({item:Object,initialFile:Object,initialTool:{type:String,default:'media'},userId:[String,Number],maxBytes:{type:Number,default:262144000}})
 const emit=defineEmits(['close','result'])
 const supported=canTrim(),montageOpen=ref(false),montageInitialized=ref(false),montageRef=ref(null),montageCount=ref(0),montageInitialFile=ref(null),editingClipId=ref(null)
@@ -575,6 +575,7 @@ function applyTranscript(){
 const captionsChecked=ref('')
 function checkCaptions(){const cues=parseCues();captionsChecked.value=cues?cues.length+' subtítulos válidos.':'';if(cues)error.value=''}
 function parseCues(){try{const cues=parseSrt(captions.value);if(cues.some(c=>c.end>totalDuration.value+.02))throw new Error('Hay subtítulos fuera de la duración final.');return cues}catch(e){error.value=e.message;return null}}
+const draggedClip=ref(null),dropClip=ref(null),clipMoveNotice=ref('')
 const trackClips=computed(()=>(clips.value.length?clips.value:[{start:start.value,end:end.value}]).map(c=>({length:(c.end-c.start)/speed.value})))
 const trackCues=computed(()=>{try{return parseSrt(captions.value).filter(c=>c.end<=totalDuration.value+.02)}catch{return []}})
 watch([captions,totalDuration],()=>{captionsChecked.value=''})
@@ -763,6 +764,27 @@ watch(preview,v=>{if(previewEq&&previewEq.video!==v)releasePreviewEq();if(eqUnav
 function seekSource(value){if(!preview.value||!Number.isFinite(value))return;clipHint=null;selectionPlaying=false;preview.value.currentTime=Math.max(0,Math.min(duration.value,value));current.value=preview.value.currentTime}
 async function togglePlayback(){const v=preview.value;if(!v)return;if(!v.paused){stopSelection();return}selectionPlaying=false;syncAudio();try{await enablePreviewEq();if(preview.value!==v)return;await v.play()}catch{error.value='No se pudo iniciar la reproducción.'}}
 function seekTimeline(event){if(working.value)return;const rect=event.currentTarget.getBoundingClientRect();seekSource((event.clientX-rect.left)/rect.width*duration.value)}
+function clearClipDrag(){draggedClip.value=null;dropClip.value=null}
+function startClipDrag(event,index){
+ if(working.value||voiceActive.value||clips.value.length<2||!clips.value[index]||!event.dataTransfer){event.preventDefault();return}
+ draggedClip.value=index;dropClip.value=null
+ event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',String(index))
+}
+function overClipDrag(event,index){
+ if(draggedClip.value===null||working.value||voiceActive.value||!clips.value[index])return
+ event.preventDefault();if(event.dataTransfer)event.dataTransfer.dropEffect='move';dropClip.value=index
+}
+function leaveClipDrag(index){if(dropClip.value===index)dropClip.value=null}
+function dropClipDrag(event,index){
+ if(draggedClip.value===null)return
+ event.preventDefault();const from=draggedClip.value;clearClipDrag();reorderTimelineClip(from,index)
+}
+function reorderTimelineClip(from,to){
+ if(working.value||voiceActive.value||!Number.isInteger(from)||!Number.isInteger(to)||from===to||!clips.value[from]||!clips.value[to])return
+ stopSelection();clips.value=moveMontage(clips.value,from,to);clipHint=null;clearResult();jumpClip(to)
+ clipMoveNotice.value='Fragmento '+(from+1)+' movido a la posición '+(to+1)+'.'
+}
+watch(source,()=>{clearClipDrag();clipMoveNotice.value=''})
 function jumpClip(index){const clip=(clips.value.length?clips.value:[{start:start.value,end:end.value}])[index];if(clip){stopSelection();seekSource(clip.start);clipHint=index}}
 watch(activeTool,()=>nextTick(()=>{if(inspector.value)inspector.value.scrollTop=0}))
 function fullscreenMonitor(){const node=monitorCanvas.value?.parentElement;if(node?.requestFullscreen)node.requestFullscreen().catch(()=>{error.value='No se pudo ampliar el monitor.'})}
@@ -938,4 +960,11 @@ onBeforeUnmount(()=>{if(recoveryAuto.value)writeRecovery('auto');pauseRecovery()
 .workflow-editor .timeline-dock .track-video{border-radius:4px;color:#fff;background:#a84c2b}
 .workflow-editor .timeline-dock .track-video:hover{background:#bd613e}
 @media(max-width:760px){.editor-byline{display:none}.workflow-editor .tool-tabs{padding:6px 8px;gap:8px}.tool-group>span{font-size:8px}.workflow-editor .editor-brand h2{font-size:15px}.workflow-editor .inspector{padding:9px 12px}.inspector-intro{margin-bottom:8px}.empty-monitor h3{font-size:15px}.empty-monitor p{display:none}}
+
+.workflow-editor .timeline-dock .track-video{display:flex;align-items:center;justify-content:center;gap:5px;overflow:hidden;min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums;border:1px solid #f0b29430}
+.workflow-editor .timeline-dock .track-video[draggable="true"]{cursor:grab}
+.workflow-editor .timeline-dock .track-video.clip-dragging{opacity:.45;cursor:grabbing}
+.workflow-editor .timeline-dock .track-video.clip-drop-target{outline:2px solid #ffcca6;outline-offset:-2px;background:#bb6945}
+.clip-number{font-weight:700}.clip-length{font-size:9px;color:#ffdec9;overflow:hidden;text-overflow:ellipsis}
+.timeline-tip{font-size:11px;color:#b9bac5;line-height:1.4;margin:6px 0}
 </style>
