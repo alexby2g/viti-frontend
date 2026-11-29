@@ -10,9 +10,13 @@
     <article v-for="item in items" :key="item.id" class="mod-item">
       <div class="mod-head"><div><small> #{{item.id}} · {{labels[item.status]}} · {{kinds[item.kind]}}</small><h3>{{item.title}}</h3><strong>{{item.author}}</strong></div></div>
       <p>{{item.description}}</p><p class="private-contact">Correo privado: {{item.contact_email}}</p>
+      <div v-if="creatorUploadsEnabled&&item.creator_upload" class="asset-panel">
+        <p><strong>Archivo enviado por el creador</strong> · {{uploadLabels[item.creator_upload.status]}} · {{(item.creator_upload.bytes/1048576).toFixed(2)}} MiB</p>
+        <template v-if="item.creator_upload.status==='pending'"><q-btn flat color="grey-3" icon="download" label="Descargar para revisión" no-caps :href="reviewUrl(item.creator_upload.id)" target="_blank" rel="noopener noreferrer"/><q-btn v-if="item.status!=='rejected'&&!item.asset" outline color="positive" label="Aceptar archivo privado" no-caps :disable="busy||loading" @click="reviewUpload(item,'accepted')"/><q-btn outline color="orange-4" label="Rechazar archivo" no-caps :disable="busy||loading" @click="reviewUpload(item,'rejected')"/></template>
+      </div>
       <div v-if="assetsEnabled" class="asset-panel">
         <template v-if="item.asset"><p><strong>Material adjunto</strong> · {{item.asset.visible&&item.status==='approved'?'Visible al público':'Privado'}}</p><q-btn v-if="assetUrl(item.asset)" flat color="grey-3" icon="open_in_new" label="Revisar archivo" no-caps :href="assetUrl(item.asset)" target="_blank" rel="noopener noreferrer"/><q-btn v-if="item.asset.visible||item.status==='approved'" outline color="deep-orange" :label="item.asset.visible?'Ocultar archivo':'Autorizar archivo público'" no-caps :disable="busy||loading" @click="changeAsset(item)"/></template>
-        <template v-else-if="item.status!=='rejected'"><q-btn outline color="grey-4" icon="attach_file" label="Adjuntar material autorizado" no-caps :disable="busy||loading" @click="openAttachment(item)"/></template>
+        <template v-else-if="item.status!=='rejected'&&item.creator_upload?.status!=='pending'"><q-btn outline color="grey-4" icon="attach_file" label="Adjuntar material autorizado" no-caps :disable="busy||loading" @click="openAttachment(item)"/></template>
       </div>
       <div class="mod-actions"><q-btn v-if="item.status!=='approved'" color="positive" outline label="Aprobar ficha" no-caps :disable="busy||loading" @click="review(item,'approved')"/><q-btn v-if="item.status!=='rejected'" color="orange-4" outline :label="item.status==='approved'?'Retirar ficha':'Rechazar'" no-caps :disable="busy||loading" @click="review(item,'rejected')"/></div>
     </article>
@@ -30,6 +34,9 @@ const status=ref('pending'),page=ref(1),last=ref(1),items=ref([]),loading=ref(fa
 const labels={pending:'Pendiente',approved:'Aprobada',rejected:'Rechazada'}
 const kinds={photo:'Fotografía',video:'Video',design:'Diseño'}
 const filters=[{label:'Pendientes',value:'pending'},{label:'Aprobadas',value:'approved'},{label:'Rechazadas',value:'rejected'},{label:'Todas',value:''}]
+const creatorUploadsEnabled=ref(false)
+const uploadLabels={pending:'Pendiente',accepted:'Aceptado en privado',rejected:'Rechazado'}
+const reviewUrl=id=>String(api.defaults.baseURL||'/api/v1').replace(/\/$/,'')+'/sensaciones/studio/community/creator-uploads/'+Number(id)+'/file'
 const assetsEnabled=ref(false),attachDialog=ref(false),target=ref(null),attachment=ref(null),rights=ref(false),attachmentError=ref(''),attempted=ref(false)
 const assetUrl=asset=>communityAssetUrl(asset,api.defaults.baseURL)
 let revision=0,disposed=false
@@ -57,6 +64,15 @@ async function changeAsset(item){
   catch{message.value='No se confirmó el cambio. Revisa el estado actualizado.'}
   finally{await load();busy.value=false}
 }
+async function reviewUpload(item,status){
+  if(busy.value||loading.value||item.creator_upload?.status!=='pending')return
+  const question=status==='accepted'?'¿Confirmas que revisaste el archivo y tienes autorización documentada del autor? Se guardará en privado.':'¿Rechazar este archivo? Permanecerá privado.'
+  if(!window.confirm(question))return
+  busy.value=true;message.value=''
+  try{await initCsrf();await api.patch('/sensaciones/studio/community/creator-uploads/'+item.creator_upload.id,{status,rights:status==='accepted'});message.value=status==='accepted'?'Archivo aceptado. Falta autorizar su visibilidad.':'Archivo rechazado.'}
+  catch{message.value='No se confirmó la revisión. Actualiza la lista.'}
+  finally{await load();busy.value=false}
+}
 async function load(){
   if(!props.active||disposed)return
   const current=++revision;loading.value=true;unavailable.value=false
@@ -64,9 +80,9 @@ async function load(){
     const {data}=await api.get('/sensaciones/studio/community',{params:{status:status.value||undefined,page:page.value}})
     if(disposed||current!==revision)return
     if(!Array.isArray(data?.data))throw new Error('Respuesta inválida')
-    assetsEnabled.value=data.assets_enabled===true;items.value=data.data;last.value=Math.max(1,Number(data.last_page)||1)
+    creatorUploadsEnabled.value=data.creator_uploads_enabled===true;assetsEnabled.value=data.assets_enabled===true;items.value=data.data;last.value=Math.max(1,Number(data.last_page)||1)
     if(page.value>last.value){page.value=last.value;return await load()}
-  }catch(e){if(!disposed&&current===revision){assetsEnabled.value=false;items.value=[];unavailable.value=e.response?.status===404;if(!unavailable.value)message.value='No se pudo consultar la comunidad.'}}
+  }catch(e){if(!disposed&&current===revision){creatorUploadsEnabled.value=false;assetsEnabled.value=false;items.value=[];unavailable.value=e.response?.status===404;if(!unavailable.value)message.value='No se pudo consultar la comunidad.'}}
   finally{if(!disposed&&current===revision)loading.value=false}
 }
 async function review(item,target){

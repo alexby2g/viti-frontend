@@ -7,25 +7,29 @@
     <div class="access-head"><div><h3>{{dashboard?.profile?.name||'Mi espacio'}}</h3><p>Sesión temporal. Si cierras o recargas la página necesitarás otra invitación.</p></div><q-btn outline color="grey-4" label="Cerrar acceso" no-caps :disable="busy" @click="logout"/></div>
     <q-btn flat color="deep-orange" icon="refresh" label="Actualizar mis trabajos" no-caps :disable="busy||loading" @click="load"/>
     <q-spinner v-if="loading" color="deep-orange" size="28px"/>
-    <div v-if="dashboard" class="work-list"><h3>Mis trabajos y propuestas</h3><p v-if="!dashboard.proposals.data.length">Todavía no hay trabajos vinculados a tu perfil.</p><article v-for="item in dashboard.proposals.data" :key="item.id" class="work"><strong>{{item.title}}</strong><small>{{labels[item.status]||item.status}} · {{communityKinds.find(k=>k.value===item.kind)?.label}}</small><p>{{item.description}}</p></article><q-pagination v-if="last>1" v-model="page" :max="last" color="deep-orange" :disable="loading||busy" @update:model-value="load"/></div>
-    <q-form class="access-form" @submit="submit"><h3>Presentar una nueva producción</h3><p>Envía la ficha para revisión. Coordina la entrega del archivo con el estudio. El administrador autoriza y vincula los trabajos a tu portafolio.</p><q-input dark outlined v-model="form.title" label="Título" maxlength="120" required :disable="busy||uncertain"/><q-select dark outlined v-model="form.kind" :options="communityKinds" emit-value map-options label="Tipo de producción" :disable="busy||uncertain"/><q-input dark outlined v-model="form.description" type="textarea" label="Descripción" maxlength="600" required :disable="busy||uncertain"/><q-checkbox dark v-model="form.rights" label="Tengo los derechos y permisos necesarios." :disable="busy||uncertain"/><q-checkbox dark v-model="form.review" label="Acepto la revisión antes de publicar." :disable="busy||uncertain"/><q-checkbox dark v-model="form.consent" label="Autorizo guardar y publicar esta ficha solo tras revisión." :disable="busy||uncertain"/><q-btn unelevated color="deep-orange" label="Enviar a revisión" no-caps type="submit" :loading="busy" :disable="busy||uncertain||!form.title.trim()||!form.description.trim()||!form.rights||!form.review||!form.consent"/><p v-if="uncertain">Revisa la lista y consulta al estudio antes de repetir un envío no confirmado.</p><q-btn v-if="uncertain" flat color="grey-4" label="He revisado la lista; habilitar otro envío" no-caps :disable="busy" @click="acknowledge"/></q-form>
+    <div v-if="dashboard" class="work-list"><h3>Mis trabajos y propuestas</h3><p v-if="!dashboard.proposals.data.length">Todavía no hay trabajos vinculados a tu perfil.</p><article v-for="item in dashboard.proposals.data" :key="item.id" class="work"><strong>{{item.title}}</strong><small>{{labels[item.status]||item.status}} · {{communityKinds.find(k=>k.value===item.kind)?.label}}</small><p>{{item.description}}</p><small v-if="item.upload">Archivo: {{uploadLabels[item.upload.status]||item.upload.status}}</small><q-btn v-if="dashboard.uploads_enabled&&item.can_upload" outline color="deep-orange" icon="cloud_upload" label="Adjuntar archivo privado" no-caps :disable="busy||loading" @click="openUpload(item)"/></article><q-pagination v-if="last>1" v-model="page" :max="last" color="deep-orange" :disable="loading||busy" @update:model-value="load"/></div>
+    <q-form class="access-form" @submit="submit"><h3>Presentar una nueva producción</h3><p>Envía la ficha para revisión. Si está habilitada la carga, adjunta tu archivo desde Mis trabajos. El administrador autoriza y vincula los trabajos a tu portafolio.</p><q-input dark outlined v-model="form.title" label="Título" maxlength="120" required :disable="busy||uncertain"/><q-select dark outlined v-model="form.kind" :options="communityKinds" emit-value map-options label="Tipo de producción" :disable="busy||uncertain"/><q-input dark outlined v-model="form.description" type="textarea" label="Descripción" maxlength="600" required :disable="busy||uncertain"/><q-checkbox dark v-model="form.rights" label="Tengo los derechos y permisos necesarios." :disable="busy||uncertain"/><q-checkbox dark v-model="form.review" label="Acepto la revisión antes de publicar." :disable="busy||uncertain"/><q-checkbox dark v-model="form.consent" label="Autorizo guardar y publicar esta ficha solo tras revisión." :disable="busy||uncertain"/><q-btn unelevated color="deep-orange" label="Enviar a revisión" no-caps type="submit" :loading="busy" :disable="busy||uncertain||!form.title.trim()||!form.description.trim()||!form.rights||!form.review||!form.consent"/><p v-if="uncertain">Revisa la lista y consulta al estudio antes de repetir un envío no confirmado.</p><q-btn v-if="uncertain" flat color="grey-4" label="He revisado la lista; habilitar otro envío" no-caps :disable="busy" @click="acknowledge"/></q-form>
+  <q-dialog v-model="uploadDialog" :persistent="busy"><q-card dark class="upload-card"><q-card-section><h3>Adjuntar material privado</h3><p>{{uploadTarget?.title}}</p><p>Un archivo de hasta 3 MiB. Se guarda para revisión, no se publica automáticamente.</p></q-card-section><q-card-section class="upload-fields"><q-file dark outlined clearable v-model="uploadFile" accept=".jpg,.jpeg,.png,.webp,.mp4,.webm" :max-file-size="3145728" label="Seleccionar archivo" :disable="busy||uploadUncertain" @rejected="uploadMessage='Archivo no admitido o mayor a 3 MiB.'"/><q-checkbox dark v-model="uploadRights" label="Autorizo almacenar este archivo y revisar su publicación; tengo los derechos y permisos necesarios." :disable="busy||uploadUncertain"/><p v-if="uploadMessage" role="status">{{uploadMessage}}</p><q-linear-progress v-if="busy" color="deep-orange" :value="uploadProgress||0" :indeterminate="uploadProgress===null||uploadProgress===1"/><small v-if="busy">{{uploadProgress===null?'Transfiriendo…':uploadProgress===1?'Guardando en privado…':Math.round(uploadProgress*100)+'%'}}</small></q-card-section><q-card-actions align="right"><q-btn flat label="Cerrar" :disable="busy" v-close-popup/><q-btn color="deep-orange" label="Enviar archivo" no-caps :loading="busy" :disable="busy||uploadUncertain||!uploadFile||!uploadRights" @click="sendUpload"/></q-card-actions></q-card></q-dialog>
   </template>
 </section>
 </template>
 <script setup>
 import {ref,onMounted,onBeforeUnmount} from 'vue'
 import {api,initCsrf} from '../boot/axios'
-import {communityKinds} from '../services/sensacionesCommunity'
+import {communityKinds,creatorUploadError} from '../services/sensacionesCommunity'
+import {uploadFraction} from '../services/sensacionesUpload'
 const props=defineProps({offline:Boolean})
 const root='/sensaciones/creator-access'
 const validSecret=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value.trim())
 const available=ref(false),code=ref(''),token=ref(''),dashboard=ref(null),busy=ref(false),loading=ref(false),message=ref(''),uncertain=ref(false),page=ref(1),last=ref(1)
+const uploadDialog=ref(false),uploadTarget=ref(null),uploadFile=ref(null),uploadRights=ref(false),uploadMessage=ref(''),uploadProgress=ref(null),uploadUncertain=ref(false)
+const uploadLabels={pending:'En revisión',accepted:'Aceptado para publicación posterior',rejected:'Rechazado'}
 const labels={pending:'Pendiente de revisión',approved:'Aprobado',rejected:'Rechazado'}
 const blank=()=>({title:'',kind:'photo',description:'',rights:false,review:false,consent:false})
 const form=ref(blank())
 let disposed=false,revision=0
 const headers=()=>({'X-Nexora-Creator-Token':token.value})
-function reset(){++revision;token.value='';code.value='';dashboard.value=null;form.value=blank();uncertain.value=false;loading.value=false;page.value=1;last.value=1}
+function reset(){uploadDialog.value=false;uploadTarget.value=null;uploadFile.value=null;uploadRights.value=false;uploadUncertain.value=false;++revision;token.value='';code.value='';dashboard.value=null;form.value=blank();uncertain.value=false;loading.value=false;page.value=1;last.value=1}
 function expired(e){if(e.response?.status===401){reset();message.value='El acceso venció o fue revocado. Solicita una nueva invitación.';return true}return false}
 async function check(){if(props.offline)return;try{const {data}=await api.get(root+'/availability');if(!disposed)available.value=data?.available===true}catch{/* Módulo opcional */}}
 async function load(){
@@ -49,6 +53,31 @@ async function submit(){
   catch{message.value='No se pudo iniciar el envío.'}
   finally{busy.value=false}
 }
+function openUpload(item){
+  if(busy.value||!dashboard.value?.uploads_enabled||!item.can_upload)return
+  uploadTarget.value=item;uploadFile.value=null;uploadRights.value=false;uploadUncertain.value=false;uploadMessage.value='';uploadProgress.value=null;uploadDialog.value=true
+}
+async function sendUpload(){
+  if(busy.value||!token.value||!uploadTarget.value||!uploadRights.value||uploadUncertain.value)return
+  const issue=creatorUploadError(uploadFile.value,uploadTarget.value.kind)
+  if(issue){uploadMessage.value=issue;return}
+  const id=uploadTarget.value.id,body=new FormData();body.append('file',uploadFile.value);body.append('rights','1')
+  busy.value=true;uploadMessage.value='';uploadProgress.value=null
+  try{
+    await initCsrf()
+    try{
+      const {data}=await api.post(root+'/proposals/'+id+'/upload',body,{headers:headers(),onUploadProgress:event=>{uploadProgress.value=uploadFraction(event)}})
+      if(data?.status!=='pending'||!data?.id)throw new Error('Sin confirmación')
+      uploadDialog.value=false;uploadFile.value=null;message.value='Archivo recibido para revisión privada.';await load()
+    }catch(e){
+      if(!expired(e)){
+        if(e.response?.status===422||e.response?.status===429){uploadMessage.value='Revisa el archivo, los permisos o el límite de envíos.'}
+        else{uploadUncertain.value=true;uploadMessage.value='No se confirmó la carga. Cierra y revisa el estado de la propuesta antes de intentar nuevamente.';await load()}
+      }
+    }
+  }catch{uploadMessage.value='No se pudo iniciar la carga.'}
+  finally{busy.value=false}
+}
 function acknowledge(){if(window.confirm('¿Confirmas que revisaste la lista y quieres habilitar otro envío?'))uncertain.value=false}
 async function logout(){
   if(busy.value)return
@@ -62,4 +91,5 @@ onBeforeUnmount(()=>{disposed=true;reset()})
 </script>
 <style scoped>
 .access{display:grid;gap:14px;background:#1b1b22;border:1px solid #ffffff18;border-radius:14px;padding:clamp(16px,3vw,26px);color:#f5f4f2}.access-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.access h2,.access h3,.access p{margin:0}.access p,.work small{font-size:13px;color:#bbb;overflow-wrap:anywhere}.access-form,.work-list{display:grid;gap:12px;padding:15px;background:#141419;border-radius:10px}.work{display:grid;gap:6px;border:1px solid #ffffff20;border-radius:8px;padding:12px;overflow-wrap:anywhere}.work small{color:#ffb28b}
+.upload-card{width:min(500px,94vw)}.upload-fields{display:grid;gap:12px}.upload-card h3{margin:0 0 8px}
 </style>

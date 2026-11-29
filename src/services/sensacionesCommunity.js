@@ -28,3 +28,12 @@ export function communityAssetUrl(asset,apiBase='/api/v1'){
   if(asset.url!==expected)return undefined
   return String(apiBase).replace(/\/api\/v1\/?$/,'')+expected
 }
+
+export function creatorUploadError(file,kind){
+  if(!file)return 'Selecciona un archivo.'
+  if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>3145728)return 'El archivo debe tener entre 1 byte y 3 MiB.'
+  const photo=['image/jpeg','image/png','image/webp'].includes(file.type),video=['video/mp4','video/webm'].includes(file.type)
+  if(!photo&&!video)return 'Formato no admitido.'
+  if((kind==='photo'||kind==='design')&&photo||kind==='video'&&video)return ''
+  return 'El archivo no coincide con el tipo de propuesta.'
+}

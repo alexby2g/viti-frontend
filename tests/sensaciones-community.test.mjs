@@ -69,3 +69,10 @@ test('mixed batch creates a project with photo cover and stable order',()=>{cons
 
 import {communityAssetUrl} from '../src/services/sensacionesCommunity.js'
 test('community assets accept only their own validated relative file route',()=>{const asset={id:7,kind:'photo',url:'/api/v1/sensaciones/community/assets/7/file'};assert.equal(communityAssetUrl(asset),asset.url);assert.equal(communityAssetUrl(asset,'https://api.example.com/api/v1'), 'https://api.example.com'+asset.url);for(const patch of [{url:'https://evil.example/x'},{url:'/api/v1/sensaciones/media/7/file'},{id:8},{kind:'html'},{id:0}])assert.equal(communityAssetUrl({...asset,...patch}),undefined)})
+
+import {creatorUploadError} from '../src/services/sensacionesCommunity.js'
+test('creator uploads enforce size, type and proposal kind',()=>{
+  assert.equal(creatorUploadError({size:3145728,type:'video/mp4'},'video'),'')
+  assert.equal(creatorUploadError({size:100,type:'image/webp'},'design'),'')
+  for(const file of [null,{size:0,type:'image/png'},{size:3145729,type:'image/png'},{size:100,type:'text/html'},{size:100,type:'video/mp4'}])assert.ok(creatorUploadError(file,'photo'))
+})
