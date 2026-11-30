@@ -1,6 +1,7 @@
 <template>
  <q-card dark class="photo-studio">
-  <header><div><small>NEXORA / PHOTO STUDIO</small><h2>Editor de fotografías</h2></div><q-btn flat round icon="close" aria-label="Cerrar editor de fotos" :disable="busy" @click="close"/></header>
+  <header><div><small>NEXORA / PHOTO STUDIO</small><h2>Editor de fotografías</h2></div><div class="photo-actions"><q-btn outline color="deep-orange" icon="dashboard" label="Collages y comparador" no-caps :disable="busy" @click="multiPhotoOpen=true"/><q-btn flat round icon="close" aria-label="Cerrar editor de fotos" :disable="busy" @click="close"/></div></header>
+  <q-dialog v-model="multiPhotoOpen" persistent maximized><NexoraMultiPhotoStudio v-if="multiPhotoOpen" @close="multiPhotoOpen=false"/></q-dialog>
   <q-banner v-if="error" dense class="bg-negative text-white">{{error}}</q-banner>
   <div class="photo-work">
    <main><div class="photo-monitor"><canvas v-show="hasImage" ref="canvas" aria-label="Vista previa de fotografía"/><div v-if="!hasImage" class="photo-empty"><q-icon name="photo" size="54px"/><h3>Una nueva mirada</h3><p>Importa una fotografía para empezar.</p></div></div>
@@ -30,11 +31,13 @@ import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {photoSettings,photoFormats,photoLooks,photoOutputSize,drawPhoto} from '../services/nexoraPhoto'
 import NexoraFilterLibrary from './NexoraFilterLibrary.vue'
 import NexoraVisualEffects from './NexoraVisualEffects.vue'
+import NexoraMultiPhotoStudio from './NexoraMultiPhotoStudio.vue'
 import {allGraphicAssets,graphicCategories,graphicPreview,graphicExportCanvas} from '../services/nexoraGraphics'
 import {photoStickerLimit,cleanPhotoStickers,movePhotoSticker} from '../services/nexoraPhotoStickers'
 import {useStickerFavorites,browseStickers} from '../services/nexoraStickerFavorites'
 import {photoSourceIdentity,cleanPhotoBackup,readPhotoBackup,matchesPhotoSource,photoBackupLimit} from '../services/nexoraPhotoBackup'
 const emit=defineEmits(['close'])
+const multiPhotoOpen=ref(false)
 const canvas=ref(null),settings=ref(photoSettings()),original=ref(false),busy=ref(false),error=ref(''),status=ref(''),fileName=ref(''),sourceSize=ref(null)
 let image=null,sourceFile=null,disposed=false,downloaded=false
 const {favorites:stickerFavorites,storageWarning:stickerWarning,toggle:toggleStickerFavorite}=useStickerFavorites()
