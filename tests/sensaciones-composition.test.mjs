@@ -876,3 +876,21 @@ test('seven reusable template themes preserve editable text and media slots',asy
   assert.deepEqual(clips.map(c=>c.file),assets.map(a=>a.file))
  }
 })
+
+test('public gallery highlights only catalog media with valid covers on the unfiltered first page',async()=>{
+ const {gallerySpotlight,galleryViewMode}=await import('../src/services/nexoraGallery.js')
+ const url=p=>typeof p==='string'&&/^\/api\/v1\/sensaciones\/media\/\d+\/(file|poster)$/.test(p)?p:undefined
+ const photo={id:1,kind:'photo',url:'/api/v1/sensaciones/media/1/file',title:'Fotografía'}
+ const noPoster={id:2,kind:'video',url:'/api/v1/sensaciones/media/2/file'}
+ const video={id:3,kind:'video',url:'/api/v1/sensaciones/media/3/file',poster_url:'/api/v1/sensaciones/media/3/poster'}
+ assert.deepEqual(gallerySpotlight([noPoster,photo,video],{},url),{item:photo,cover:photo.url})
+ assert.deepEqual(gallerySpotlight([video,photo],{},url),{item:video,cover:video.poster_url})
+ assert.equal(gallerySpotlight([noPoster],{},url),null)
+ assert.equal(gallerySpotlight([{...photo,url:'https://external.invalid/image.png'}],{},url),null)
+ assert.equal(gallerySpotlight([photo],{page:2},url),null)
+ assert.equal(gallerySpotlight([photo],{kind:'photo'},url),null)
+ assert.equal(gallerySpotlight([photo],{search:'boda'},url),null)
+ assert.equal(galleryViewMode('grid'),'grid')
+ assert.equal(galleryViewMode('list'),'list')
+ assert.equal(galleryViewMode('unknown'),'cinema')
+})
