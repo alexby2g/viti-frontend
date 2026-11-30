@@ -526,7 +526,7 @@ test('narration previews only explicitly local voices and keeps playback separat
 
 test('thumbnail layouts preserve format dimensions, bound settings and cover original image',async()=>{const {thumbnailPresets,thumbnailSizes,thumbnailSettings,thumbnailCrop,thumbnailLines}=await import('../src/services/nexoraThumbnail.js');assert.equal(thumbnailPresets.length,8);assert.equal(thumbnailSizes.length,4);const p=thumbnailSettings({preset:'history',size:999,zoom:0,bg:'invalid',format:'bad'});assert.equal(p.size,150);assert.equal(p.zoom,1);assert.equal(p.bg,'#352719');assert.equal(p.format,'youtube');assert.deepEqual(thumbnailCrop(100,100,200,100),[0,-50,200,200]);assert.deepEqual(thumbnailCrop(100,100,200,100,1,0,1),[0,-100,200,200]);assert.deepEqual(thumbnailLines('uno dos tres',t=>t.length,7),['uno dos','tres']);assert.throws(()=>thumbnailCrop(0,100,200,100))})
 
-test('FX Pro persists creative filters and new transitions in clips, templates and montage projects',()=>{assert.equal(creativeFilterModes.length,16);assert.equal(transitionModes.length,7);for(const filter of ['vhs','glitch','vignette','lightleak','dream']){assert.equal(cleanClipLook({filter}).filter,filter);assert.equal(cleanPersonalProduction({id:'fx',name:'FX',baseId:'cinema',copy:{},visual:{filter,transition:'warmdip'}}).visual.filter,filter)}for(const mode of ['curtain','wipe','warmdip']){assert.equal(transitionAt(mode,0,4),1);assert.equal(transitionAt(mode,2,4),0);assert.equal(transitionAt(mode,4,4),1)}assert.equal(cleanClipLook({filter:'invalid'}).filter,'normal')})
+test('FX Pro persists creative filters and new transitions in clips, templates and montage projects',()=>{assert.equal(creativeFilterModes.length,63);assert.deepEqual(creativeFilterModes.slice(0,16),['normal','cinema','warm','mono','vivid','vhs','glitch','vignette','lightleak','dream','super8','disposable','camcorder','filmmono','filmwarm','instant']);assert.equal(transitionModes.length,7);for(const filter of ['vhs','glitch','vignette','lightleak','dream']){assert.equal(cleanClipLook({filter}).filter,filter);assert.equal(cleanPersonalProduction({id:'fx',name:'FX',baseId:'cinema',copy:{},visual:{filter,transition:'warmdip'}}).visual.filter,filter)}for(const mode of ['curtain','wipe','warmdip']){assert.equal(transitionAt(mode,0,4),1);assert.equal(transitionAt(mode,2,4),0);assert.equal(transitionAt(mode,4,4),1)}assert.equal(cleanClipLook({filter:'invalid'}).filter,'normal')})
 test('FX Pro overlays are deterministic and preserve canvas state',()=>{const run=(mode,time)=>{const calls=[];const g={addColorStop:(...x)=>calls.push(x)};const ctx={canvas:{width:1280,height:720},save:()=>calls.push('save'),restore:()=>calls.push('restore'),fillRect:(...x)=>calls.push(x),createLinearGradient:()=>g,createRadialGradient:()=>g};drawCreativeOverlay(ctx,mode,time);return calls};for(const mode of ['vhs','glitch','vignette','lightleak','dream']){const a=run(mode,2);assert.deepEqual(a,run(mode,2));assert.equal(a[0],'save');assert.equal(a.at(-1),'restore');assert.ok(a.length>2)}assert.deepEqual(run('normal',0),[])})
 
 test('procedural sound assets generate bounded deterministic PCM WAV files',async()=>{const {soundAssets,soundAssetWav}=await import('../src/services/nexoraAssets.js');assert.equal(soundAssets.length,20);assert.equal(new Set(soundAssets.map(s=>s.id)).size,20);assert.equal(soundAssets.filter(s=>s.kind==='music').length,4);for(const s of soundAssets){const a=soundAssetWav(s.id),b=soundAssetWav(s.id),v=new DataView(a);assert.deepEqual(new Uint8Array(a),new Uint8Array(b));assert.equal(String.fromCharCode(...new Uint8Array(a,0,4)),'RIFF');assert.equal(v.getUint32(24,true),24000);assert.equal(v.getUint16(34,true),16);assert.equal(v.getUint32(40,true),Math.round(24000*s.duration)*2);assert.equal(v.getInt16(44,true),0);let peak=0;for(let i=44;i<a.byteLength;i+=2)peak=Math.max(peak,Math.abs(v.getInt16(i,true)));assert.ok(peak>0&&peak<=17040)}assert.throws(()=>soundAssetWav('unknown'))})
@@ -985,4 +985,21 @@ test('long montage supports 30 minutes, preserves project and soundtrack offsets
  assert.equal(restored.settings.soundtrack.offset,900)
  assert.equal(montagePosition(restored.clips,1250).index,2)
  assert.throws(()=>normalizeMontage(Array.from({length:13},()=>({...asset,start:0,end:1}))))
+})
+
+
+test('Effects Pack color catalog is shared by photo, video and montage with safe stable IDs',async()=>{
+ const {packColorFilters,packColorFilter,findCreativeFilters,creativeFilters}=await import(projectUrl)
+ const {photoLooks,photoSettings,drawPhoto}=await import('../src/services/nexoraPhoto.js')
+ assert.equal(packColorFilters.length,47);assert.equal(new Set(packColorFilters.map(p=>p.value)).size,47);assert.equal(new Set(packColorFilters.map(p=>p.filter)).size,47)
+ assert.equal(photoLooks.length,53);assert.equal(creativeFilters.length,63)
+ assert.equal(packColorFilter('constructor'),'');assert.equal(packColorFilter('url(https://invalid.example)'),'')
+ assert.ok(findCreativeFilters(creativeFilters,'NEÓN').some(p=>p.value==='pack-cyberpunk'))
+ assert.ok(findCreativeFilters(creativeFilters,'blanco negro').some(p=>p.value==='pack-noir'))
+ for(const p of packColorFilters){
+  assert.match(p.value,/^pack-[a-z0-9-]+$/);assert.match(p.filter,/^(?: (?:sepia|contrast|brightness|saturate|hue-rotate|grayscale)\(-?\d+(?:\.\d+)?(?:deg)?\))+$/)
+  assert.equal(photoSettings({look:p.value}).look,p.value);assert.equal(cleanClipLook({filter:p.value}).filter,p.value);assert.equal(projectSettings({format:'sensaciones-video-lab-v1',source:{name:'demo.mp4',size:1024,duration:6},settings:{selection:{start:0,end:4},clips:[],filter:p.value}}).filter,p.value)
+  const calls=[],ctx={canvas:{width:640,height:360},save(){},restore(){},fillRect(){},clearRect(){},translate(){},rotate(){},scale(){},drawImage(){calls.push(this.filter)},filter:'none'}
+  drawComposition(ctx,{videoWidth:640,videoHeight:360},{filter:p.value});drawPhoto(ctx,{width:640,height:360},{look:p.value});assert.ok(calls[0].endsWith(p.filter));assert.equal(calls[0],calls[1])
+ }
 })
