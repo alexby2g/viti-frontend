@@ -1,4 +1,6 @@
 // Portable editing instructions, never media files or account credentials.
+export const localVideoLimit=2*1024*1024*1024
+export const localExportLimit=512*1024*1024
 export const speedValues=[.5,.75,1,1.25,1.5,2]
 export const creativeFilters=[{label:'Natural',value:'normal'},{label:'Cinematográfico',value:'cinema'},{label:'Cálido',value:'warm'},{label:'Blanco y negro',value:'mono'},{label:'Vívido',value:'vivid'},{label:'VHS retro',value:'vhs'},{label:'Glitch digital',value:'glitch'},{label:'Viñeta cinematográfica',value:'vignette'},{label:'Luz cálida',value:'lightleak'},{label:'Sueño suave',value:'dream'}]
 export const creativeFilterModes=creativeFilters.map(p=>p.value)
@@ -64,7 +66,7 @@ export function titleAlpha(animation,time,duration){
 export function projectSettings(raw){
   if(!raw||raw.format!=='sensaciones-video-lab-v1'||!raw.source||!raw.settings||typeof raw.source.name!=='string'||!Number.isFinite(raw.source.size)||!Number.isFinite(raw.source.duration))throw new Error('Archivo de proyecto inválido.')
   const s=raw.settings,d=raw.source.duration
-  if(d<=0||raw.source.size<=0||raw.source.size>262144000)throw new Error('Archivo de origen inválido.')
+  if(d<=0||raw.source.size<=0||raw.source.size>localVideoLimit)throw new Error('Archivo de origen inválido.')
   const range=(r)=>{if(!r||!Number.isFinite(r.start)||!Number.isFinite(r.end)||r.start<0||r.end>d+.02||r.end-r.start<.5)throw new Error('Intervalo inválido.');return {start:r.start,end:Math.min(d,r.end)}}
   const selection=range(s.selection)
   if(!Array.isArray(s.clips)||s.clips.length>12)throw new Error('Secuencia inválida.')
@@ -170,7 +172,7 @@ export const montagePhotoDuration=10
 export function normalizeMontage(input){
   if(!Array.isArray(input)||!input.length||input.length>12)throw new Error('Selecciona entre 1 y 12 clips.')
   const clips=input.map(c=>{
-    if(!c||!c.file||!Number.isFinite(c.file.size)||c.file.size<=0||c.file.size>262144000||!(['video/mp4','video/webm'].includes(c.file.type)||(isMontagePhoto(c.file)&&c.file.size<=15728640&&c.kind==='freeze'&&c.duration===montagePhotoDuration)))throw new Error('Selecciona videos MP4/WebM de hasta 250 MiB o fotos JPG/PNG/WebP de hasta 15 MiB.')
+    if(!c||!c.file||!Number.isFinite(c.file.size)||c.file.size<=0||c.file.size>localVideoLimit||!(['video/mp4','video/webm'].includes(c.file.type)||(isMontagePhoto(c.file)&&c.file.size<=15728640&&c.kind==='freeze'&&c.duration===montagePhotoDuration)))throw new Error('Selecciona videos MP4/WebM de hasta 2 GiB o fotos JPG/PNG/WebP de hasta 15 MiB.')
     if(!Number.isFinite(c.duration)||!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end>c.duration+.02||c.end-c.start<.5)throw new Error('Recorte de clip inválido.')
     return {file:c.file,duration:c.duration,start:c.start,end:Math.min(c.duration,c.end),...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)}
   })

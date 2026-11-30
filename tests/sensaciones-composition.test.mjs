@@ -162,7 +162,7 @@ test('montage rejects unsupported files, invalid trims and duration overflow',()
   assert.throws(()=>normalizeMontage([{...clip,end:.2}]))
   assert.throws(()=>normalizeMontage([{...clip,end:401}]))
   assert.throws(()=>normalizeMontage([{...clip,file:{size:1024,type:'image/png'}}]))
-  assert.throws(()=>normalizeMontage([{...clip,file:{size:262144001,type:'video/mp4'}}]))
+  assert.throws(()=>normalizeMontage([{...clip,file:{size:2147483649,type:'video/mp4'}}]))
   assert.throws(()=>normalizeMontage([]))
 })
 test('direct trim handles cannot reverse a clip or extend beyond source',()=>{
@@ -643,4 +643,38 @@ test('independent narration settings restore safely and preserve music settings'
  const entry=cleanRecoveryEntry({id:'voice-test',kind:'version',savedAt:1,project:raw},projectSettings)
  assert.equal(entry.project.attachments.voice,'narration.webm')
  assert.equal(entry.project.settings.voiceOffset,2.5)
+})
+
+test('original graphic library has 24 unique searchable assets and uses isolated canvas state',async()=>{
+ const {graphicAssets,graphicCategories,findGraphicAssets,drawGraphicAsset}=await import('../src/services/nexoraGraphics.js')
+ assert.equal(graphicAssets.length,24)
+ assert.equal(new Set(graphicAssets.map(a=>a.id)).size,24)
+ assert.ok(graphicAssets.every(a=>graphicCategories.some(c=>c.id===a.category)))
+ assert.equal(findGraphicAssets('all','corazon')[0].id,'heart')
+ assert.equal(findGraphicAssets('frames','cine')[0].id,'film')
+ assert.equal(findGraphicAssets('signals','trofeo').length,0)
+ assert.equal(findGraphicAssets('all','inexistente').length,0)
+ for(const asset of graphicAssets){
+  const calls=[]
+  const ctx=new Proxy({},{get:(_target,key)=>(...args)=>calls.push([key,...args]),set:()=>true})
+  drawGraphicAsset(ctx,asset.id,'#ffffff')
+  assert.equal(calls[0][0],'save')
+  assert.equal(calls.at(-1)[0],'restore')
+  assert.ok(calls.some(c=>['fill','stroke','fillRect','strokeRect','fillText'].includes(c[0])),asset.id)
+ }
+ assert.throws(()=>drawGraphicAsset({},'unknown','#ffffff'))
+ assert.throws(()=>drawGraphicAsset({},'heart','invalid'))
+})
+
+test('large local video sources remain independent of server publication limits',async()=>{
+ const {localVideoLimit,localExportLimit}=await import(projectUrl)
+ assert.equal(localVideoLimit,2147483648)
+ assert.equal(localExportLimit,536870912)
+ const file={name:'large.mp4',type:'video/mp4',size:1073741824}
+ const raw={format:'sensaciones-video-lab-v1',source:{name:file.name,size:file.size,duration:600},settings:{selection:{start:30,end:90},clips:[]}}
+ assert.deepEqual(projectSettings(raw).selection,{start:30,end:90})
+ assert.throws(()=>projectSettings({...raw,source:{...raw.source,size:localVideoLimit+1}}))
+ const clip={id:'large',file,duration:600,start:30,end:90}
+ assert.equal(normalizeMontage([clip])[0].file.size,file.size)
+ assert.throws(()=>normalizeMontage([{...clip,file:{...file,size:localVideoLimit+1}}]))
 })
