@@ -30,7 +30,7 @@ export async function recordMultiVideo({canvas,videos,settings,duration,signal,o
  const d=multiVideoDuration(videos.map(v=>v.duration),duration),ctx=canvas.getContext('2d',{alpha:false})
  if(!ctx)throw Error('Canvas no disponible.')
  if(signal?.aborted)throw new DOMException('Cancelado','AbortError')
- let stream,recorder,frame=0,timeout=0,stopping=false,failure=null,totalBytes=0
+ let stream,recorder,frame=0,timeout=0,playTimer=0,stopping=false,failure=null,totalBytes=0
  const chunks=[]
  const stop=err=>{if(err&&!failure)failure=err;if(stopping)return;stopping=true;cancelAnimationFrame(frame);clearTimeout(timeout);videos.forEach(v=>v.pause());if(recorder?.state==='recording')recorder.stop()}
  const abort=()=>stop(new DOMException('Cancelado','AbortError'))
@@ -51,8 +51,9 @@ export async function recordMultiVideo({canvas,videos,settings,duration,signal,o
   recorder.start(250)
   signal?.addEventListener('abort',abort,{once:true});document.addEventListener('visibilitychange',hidden)
   timeout=setTimeout(()=>stop(Error('La grabación superó el tiempo permitido.')),Math.ceil(d*1000)+15000)
-  try{await Promise.race([Promise.all(videos.map(v=>v.play())),new Promise((_,reject)=>setTimeout(()=>reject(Error('No se pudo iniciar la reproducción.')),8000))])}catch(e){stop(e);return await result}
+  try{await Promise.race([Promise.all(videos.map(v=>v.play())),new Promise((_,reject)=>playTimer=setTimeout(()=>reject(Error('No se pudo iniciar la reproducción.')),8000))])}catch(e){stop(e);return await result}
   if(signal?.aborted||document.hidden){stop(new DOMException('Cancelado','AbortError'));return await result}
+  clearTimeout(playTimer)
   const start=performance.now()
   const tick=()=>{
    if(stopping)return
@@ -67,6 +68,6 @@ export async function recordMultiVideo({canvas,videos,settings,duration,signal,o
   }
   tick()
   return await result
- }finally{cancelAnimationFrame(frame);clearTimeout(timeout);signal?.removeEventListener('abort',abort);document.removeEventListener('visibilitychange',hidden);videos.forEach(v=>v.pause());if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop())}
+ }finally{cancelAnimationFrame(frame);clearTimeout(timeout);clearTimeout(playTimer);signal?.removeEventListener('abort',abort);document.removeEventListener('visibilitychange',hidden);videos.forEach(v=>v.pause());if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop())}
 }
 export function multiVideoSize(template){const d=multiPhotoSize(template,720);return {width:Math.round(d.width/2)*2,height:720}}

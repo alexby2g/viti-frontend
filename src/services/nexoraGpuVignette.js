@@ -35,7 +35,7 @@ export function tryGpuVignette(ctx,amount){
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   gl.viewport(0,0,w,h);gl.useProgram(s.program);gl.bindTexture(gl.TEXTURE_2D,s.texture)
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ctx.canvas)
-  gl.uniform2f(s.size,w,h);gl.uniform1f(s.amount,amount);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  gl.uniform2f(s.size,w/Math.min(w,h),h/Math.min(w,h));gl.uniform1f(s.amount,amount);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
   if(gl.getError()!==gl.NO_ERROR||gl.isContextLost())return false
   ctx.save();try{ctx.filter='none';ctx.globalAlpha=1;ctx.globalCompositeOperation='copy';ctx.drawImage(canvas,0,0)}finally{ctx.restore()}
   return true

@@ -1,0 +1,76 @@
+// Real browser media smoke with synthetic assets. No production network or accounts.
+import {spawn,execFileSync} from 'node:child_process'
+import {mkdtemp,readFile,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join,resolve} from 'node:path'
+import {createServer} from 'node:http'
+const tmp=await mkdtemp(join(tmpdir(),'nexora-media-')),root=resolve('.')
+let chrome,server,socket
+const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+const chromeBin=process.env.CHROME_BIN||execFileSync('bash',['-c','command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser'],{encoding:'utf8'}).trim()
+async function browserCheck(){
+ const {drawMultiPhoto}=await import('/src/services/nexoraMultiPhoto.js')
+ const {recordMultiVideo}=await import('/src/services/nexoraMultiVideo.js')
+ const {tryGpuVignette,releaseGpuVignette}=await import('/src/services/nexoraGpuVignette.js')
+ const {makeMultiPhotoBackup,verifyMultiPhotoSources}=await import('/src/services/nexoraMultiPhotoBackup.js')
+ const assert=(value,message)=>{if(!value)throw Error(message)}
+ const canvas=(w,h,color)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');if(color){ctx.fillStyle=color;ctx.fillRect(0,0,w,h)}return c}
+ const encode=(c,type)=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('Encoding failed')),type,.94))
+ const pixel=(ctx,x,y)=>Array.from(ctx.getImageData(x,y,1,1).data)
+ const red=canvas(160,120,'#f02020'),blue=canvas(160,120,'#2020f0'),c=canvas(320,320),ctx=c.getContext('2d')
+ const s={template:'before-after',split:.5,before:'',after:'',strength:0}
+ drawMultiPhoto(ctx,[red,blue],s)
+ const png=await encode(c,'image/png'),jpg=await encode(c,'image/jpeg')
+ assert(png.type==='image/png'&&png.size>100,'PNG invalid');assert(jpg.type==='image/jpeg'&&jpg.size>100,'JPG invalid')
+ for(const b of [png,jpg]){const bm=await createImageBitmap(b);const d=canvas(320,320),dc=d.getContext('2d');dc.drawImage(bm,0,0);bm.close();assert(pixel(dc,60,160)[0]>180&&pixel(dc,260,160)[2]>180,'Photo export lost a source')}
+ const originals=[new File([png],'one.png',{type:png.type}),new File([jpg],'two.jpg',{type:jpg.type})]
+ const backup=await makeMultiPhotoBackup(originals,s,2048);await verifyMultiPhotoSources(backup,originals)
+ let refused=false;try{await verifyMultiPhotoSources(backup,[originals[1],originals[0]])}catch{refused=true}assert(refused,'Backup accepted wrong source order')
+ const g=canvas(160,160,'#ee3030'),gc=g.getContext('2d');gc.fillStyle='#3030ee';gc.fillRect(0,80,160,80)
+ const available=!!canvas(32,32).getContext('webgl')
+ const gpu=tryGpuVignette(gc,.75)
+ if(available){assert(gpu,'WebGL available but vignette failed');const top=pixel(gc,80,40),bottom=pixel(gc,80,120);assert(top[0]>top[2]&&bottom[2]>bottom[0],'WebGL flipped source');assert(pixel(gc,1,1)[0]<top[0],'WebGL vignette did not darken edge')}
+ releaseGpuVignette(gc)
+ const open=async url=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=()=>reject(Error('Video fixture cannot decode'));v.src=url});return v}
+ const videos=await Promise.all(['/red.webm','/blue.webm'].map(open))
+ const out=canvas(320,320)
+ const blob=await recordMultiVideo({canvas:out,videos,settings:s,duration:1.4})
+ assert(blob.size>500&&blob.type.startsWith('video/'),'Video export empty')
+ const url=URL.createObjectURL(blob)
+ try{
+  const v=await open(url),d=canvas(320,320),dc=d.getContext('2d');dc.drawImage(v,0,0,320,320)
+  const l=pixel(dc,60,160),r=pixel(dc,260,160)
+  assert(l[0]>120&&l[0]>l[2]*1.5&&r[2]>120&&r[2]>r[0]*1.5,'Video export lost a source')
+  v.pause();v.removeAttribute('src');v.load()
+ }finally{URL.revokeObjectURL(url);videos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
+ return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified'}
+}
+try{
+ for(const color of ['red','blue'])execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','color=c='+color+':s=160x120:r=25:d=3','-c:v','libvpx','-b:v','150k','-an',join(tmp,color+'.webm')],{timeout:15000})
+ server=createServer(async(req,res)=>{
+  try{
+   const path=new URL(req.url,'http://localhost').pathname
+   if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Nexora media smoke</title><body>Media smoke</body>');return}
+   if(/^\/src\/services\/[a-zA-Z0-9]+\.js$/.test(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(join(root,path.slice(1))));return}
+   if(/^\/(red|blue)\.webm$/.test(path)){const b=await readFile(join(tmp,path.slice(1)));res.setHeader('Content-Type','video/webm');res.setHeader('Content-Length',b.length);res.end(b);return}
+   res.writeHead(404);res.end()
+  }catch{res.writeHead(500);res.end()}
+ })
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port
+ chrome=spawn(chromeBin,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--remote-debugging-port=0','--user-data-dir='+join(tmp,'profile'),base],{stdio:'ignore'})
+ let port
+ for(let i=0;i<100&&!port;i++){try{port=(await readFile(join(tmp,'profile','DevToolsActivePort'),'utf8')).split('\n')[0]}catch{await sleep(100)}}
+ if(!port)throw Error('Chrome CDP unavailable')
+ let target
+ for(let i=0;i<100&&!target;i++){try{target=(await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(t=>t.type==='page'&&t.url.startsWith(base))}catch{}if(!target)await sleep(100)}
+ if(!target)throw Error('Chrome test page unavailable')
+ socket=new WebSocket(target.webSocketDebuggerUrl)
+ await new Promise((r,j)=>{socket.addEventListener('open',r,{once:true});socket.addEventListener('error',j,{once:true})})
+ const response=await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Browser media smoke timed out')),45000)
+  socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id===1){clearTimeout(timer);resolve(m)} })
+  socket.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+browserCheck.toString()+')()',awaitPromise:true,returnByValue:true}}))
+ })
+ if(response.error||response.result?.exceptionDetails)throw Error(JSON.stringify(response.error||response.result.exceptionDetails))
+ console.log('Nexora real media smoke:',JSON.stringify(response.result.result.value))
+}finally{socket?.close();chrome?.kill('SIGTERM');server?.close();await sleep(300);await rm(tmp,{recursive:true,force:true,maxRetries:4,retryDelay:250})}
