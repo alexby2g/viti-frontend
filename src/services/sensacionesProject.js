@@ -595,3 +595,27 @@ export function strongCameraKeys(mode,duration,base={},intensity=1){
  const patterns={zoom:[frame(0),frame(1,1.9)],out:[frame(0,1.9),frame(1)],pan:[frame(0,1.8,-.85),frame(1,1.8,.85)],punch:[frame(0),frame(.12,2.2),frame(.32,1.45),frame(.6,1.65),frame(1,1.35)],pulse:[frame(0,1.15),frame(.2,1.85),frame(.4,1.15),frame(.6,1.85),frame(.8,1.15),frame(1,1.15)],sweep:[frame(0,1.7,-.8,-.25),frame(.5,2.1,0,.1),frame(1,1.7,.8,-.25)]}
  return cleanSceneKeys(patterns[mode],b)
 }
+
+export const slotTemplates=[
+ {id:'sweet-moments',name:'Momentos de amor',description:'4 escenas · corazones animados y retrato cálido',filter:'instant',motion:'pulse',color:'#ff476d',design:'retro'},
+ {id:'analog-memory',name:'Memorias Super 8',description:'4 escenas · película antigua y rótulo editorial',filter:'super8',motion:'sweep',color:'#ffddad',design:'editorial'},
+ {id:'energy-reel',name:'Reel de impacto',description:'4 escenas · cámara dinámica y texto de impacto',filter:'vivid',motion:'punch',color:'#e4ff95',design:'impact'}
+]
+export function slotTemplateClips(id,assets,makeId,title=''){
+ const preset=slotTemplates.find(p=>p.id===id)
+ if(!preset||!Array.isArray(assets)||assets.length!==4||typeof makeId!=='function'||assets.some(a=>!a?.file||!Number.isFinite(a.duration)||a.duration<.5))throw Error('Completa las cuatro escenas de la plantilla.')
+ const result=assets.map((a,i)=>{
+  const photo=isMontagePhoto(a.file),length=photo?3.5:Math.min(3.5,a.duration),start=photo?0:Math.max(0,(a.duration-length)/2),end=photo?montagePhotoDuration:start+length
+  const base={cameraZoom:1,cameraX:0,cameraY:0,brightness:1,contrast:1,saturation:1,hue:0}
+  const common={type:'text',rotation:0,opacity:1,start:0,end:length,enter:'pop',exit:'fade',animationSeconds:.5,font:'sans-serif',background:false,bold:true,outline:true,color:preset.color,design:preset.design,keyframes:[]}
+  const layers=[]
+  if(id==='sweet-moments'){
+   for(const [j,x,y] of [[0,.16,.19],[1,.83,.27],[2,.17,.66],[3,.83,.76]])layers.push({...common,id:makeId(),name:'Corazón animado '+(j+1),text:j%2?'♡':'♥',x,y,size:j%2?.085:.062,rotation:j%2?18:-16,design:'classic',outline:false,keyframes:[{time:0,x,y,size:.045,rotation:0,opacity:.7},{time:length/2,x,y:Math.max(0,y-.06),size:.09,rotation:j%2?18:-18,opacity:1},{time:length,x,y,size:.055,rotation:0,opacity:.8}]})
+  }
+  if(title.trim()&&i===0)layers.push({...common,id:makeId(),name:'Título editable',text:title.trim().slice(0,80),x:.5,y:.78,size:.065})
+  const look=cleanClipLook({...base,fit:'cover',filter:preset.filter,sceneKeys:strongCameraKeys(preset.motion,length,base,.8),layers})
+  return {...a,id:makeId(),start,end,...(photo?{kind:'freeze',freezeAt:0,holdSeconds:length,...clipAudioSettings({volume:0})}:{kind:'video',...clipAudioSettings()}),look}
+ })
+ normalizeMontage(result)
+ return result
+}
