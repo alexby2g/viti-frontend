@@ -920,3 +920,22 @@ test('long single export validates duration and streams ordered bounded chunks w
  const controller=new AbortController(),cancelled=createLongChunkSink(writer,{signal:controller.signal});controller.abort()
  assert.throws(()=>cancelled.enqueue(new Blob(['a'])),/cancelada/)
 })
+
+test('long export checks bytes on disk and records completed files with explicit inspection limits',async()=>{
+ const {verifyLongFile,writeLongReceipt}=await import('../src/services/nexoraLongExport.js')
+ const file=new Blob(['video-data'],{type:'video/webm'})
+ const handle={async getFile(){return file}}
+ assert.equal(await verifyLongFile(handle,file.size),file)
+ await assert.rejects(verifyLongFile(handle,file.size+1),/no coincide/)
+ await assert.rejects(verifyLongFile(handle,0),/no válido/)
+ let data,closed=false,aborted=false
+ const dir={async getFileHandle(name,opts){assert.equal(name,'exportacion.json');assert.equal(opts.create,true);return {async createWritable(){return {async write(blob){data=JSON.parse(await blob.text())},async close(){closed=true},async abort(){aborted=true}}}}}}
+ const entries=[{name:'nexora-video.webm',bytes:file.size,expectedSeconds:600,inspection:{status:'duration-unknown',duration:null,width:1280,height:720}}]
+ assert.equal(await writeLongReceipt(dir,entries,{mode:'single',total:600}),'exportacion.json')
+ assert.equal(closed,true);assert.equal(data.format,'nexora-export-v1');assert.deepEqual(data.files,entries);assert.match(data.note,/no garantiza/)
+ await assert.rejects(writeLongReceipt(dir,[{...entries[0],name:'../video.webm'}],{mode:'single',total:600}),/inválido/)
+ const controller=new AbortController()
+ const cancelDir={async getFileHandle(){return {async createWritable(){return {async write(){controller.abort()},async close(){throw Error('No debe cerrar')},async abort(){aborted=true}}}}}}
+ await assert.rejects(writeLongReceipt(cancelDir,entries,{mode:'single',total:600,signal:controller.signal}),/cancelada/)
+ assert.equal(aborted,true)
+})
