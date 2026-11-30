@@ -75,6 +75,6 @@ export function creativeHomeTools(query=''){
  const labels={media:'Editar video',montage:'Montaje múltiple',templates:'Plantillas de video',audio:'Música y voz',text:'Textos y subtítulos',color:'Filtros y efectos',layers:'Stickers y capas',thumbnail:'Fotos y portadas',brand:'Identidad visual',project:'Recuperar proyecto'}
  const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
  const q=normalize(query)
- return workspaceTools.map(t=>({...t,label:labels[t.id]||t.label})).filter(t=>normalize(t.label+' '+t.description+' '+t.id).includes(q))
+ return workspaceTools.map(t=>({...t,label:labels[t.id]||t.label})).filter(t=>normalize(t.label+' '+t.description+' '+t.id).includes(q)).sort((a,b)=>Number(normalize(b.label).includes(q))-Number(normalize(a.label).includes(q)))
 }
 export function recentCreativePlans(raw){return cleanWorkspacePlans(raw).slice(0,4)}
