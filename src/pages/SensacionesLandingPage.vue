@@ -30,7 +30,7 @@ const offlinePreview=import.meta.env.VITE_SENSACIONES_OFFLINE_PREVIEW === '1'
 const portfolioLinks=[{to:'/sensaciones/fotografias',label:'Fotografías',icon:'photo_camera'},{to:'/sensaciones/portafolio',label:'Álbumes y proyectos',icon:'collections_bookmark'},{to:'/sensaciones/antes-despues',label:'Antes y después',icon:'compare'},{to:'/sensaciones/servicios',label:'Servicios',icon:'design_services'}]
 const items=ref([]), page=ref(1), last=ref(1), error=ref(''), loading=ref(false), gallery=ref(null),kind=ref(mode.value==='photo'?'photo':''),search=ref(''),activePhoto=ref(null),activeVideo=ref(null),galleryView=ref('cinema'),showFilters=ref(false)
 const spotlight=computed(()=>!offlinePreview&&mode.value==='home'&&!loading.value&&!error.value?gallerySpotlight(items.value,{kind:kind.value,search:search.value,page:page.value},mediaUrl):null)
-const galleryClass=computed(()=>{'portfolio-list':galleryViewMode(galleryView.value)==='list','cinema-grid':galleryViewMode(galleryView.value)==='cinema'})
+const galleryClass=computed(()=>({'portfolio-list':galleryViewMode(galleryView.value)==='list','cinema-grid':galleryViewMode(galleryView.value)==='cinema'}))
 function openWork(item){if(item.kind==='video')activeVideo.value=item;else openPhoto(item)}
 const photoList=computed(()=>{const photos=items.value.filter(item=>item.kind==='photo');const current=activePhoto.value;return current&&!photos.some(item=>item.id===current.id)?[current,...photos]:photos})
 const photoIndex=computed(()=>photoList.value.findIndex(item=>item.id===activePhoto.value?.id))
