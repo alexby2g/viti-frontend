@@ -1,6 +1,6 @@
 <template>
   <main class="studio">
-    <aside class="rail">
+    <aside class="rail" :class="{'mobile-expanded':mobileNavOpen}">
       <router-link to="/" class="brand"><img src="/nexora-logo.svg" alt="Nexora Studio"/></router-link>
       <div class="nav-label">CREACIÓN</div>
       <button :class="{'nav-active':activeSection==='inicio'}" :aria-current="activeSection==='inicio'?'page':undefined" @click="goSection('inicio')"><q-icon name="dashboard"/> Panel creativo</button>
@@ -20,19 +20,19 @@
       <router-link to="/panel" class="legacy-link"><q-icon name="inventory_2"/> <span>Gestión anterior · Viti<small>Clientes, sistemas y pagos</small></span><q-icon name="chevron_right"/></router-link>
       <div class="rail-bottom"><router-link to="/"><q-icon name="public"/> Ver sitio público</router-link><button :disabled="busy" @click="logout"><q-icon name="logout"/> Cerrar sesión</button></div>
     </aside>
-    <div ref="workspace" class="workspace">
+    <div class="mobile-studio-nav" aria-label="Navegación móvil"><button type="button" @click="goSection('inicio')"><q-icon name="home" size="23px"/>Inicio</button><button type="button" @click="openVideoEditor(null,null,'montage')" :disabled="busy"><q-icon name="dashboard_customize" size="23px"/>Plantillas</button><button type="button" @click="openVideoEditor()" :disabled="busy"><q-icon name="add_circle" size="29px" color="deep-orange"/>Crear</button><button type="button" @click="goSection('biblioteca')"><q-icon name="collections" size="23px"/>Biblioteca</button><button type="button" :aria-expanded="mobileNavOpen" @click="mobileNavOpen=!mobileNavOpen"><q-icon :name="mobileNavOpen?'close':'menu'" size="23px"/>Más</button></div><div ref="workspace" class="workspace">
       <header class="studio-header"><div><div class="eyebrow">NEXORA CREATIVE STUDIO / {{sectionCopy[activeSection].label}}</div><h1>{{sectionCopy[activeSection].title}}</h1><p>{{sectionCopy[activeSection].description}}</p></div><div class="header-actions"><q-btn outline color="grey-4" icon="refresh" label="Actualizar" no-caps :disable="busy||loading" @click="refresh"/><q-btn unelevated color="deep-orange" icon="add" label="Nueva publicación" no-caps @click="goSection('publicar')"/></div></header>
       <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded>{{error}}<template #action><q-btn flat label="Actualizar" @click="refresh"/></template></q-banner>
       <q-banner v-if="notice" class="bg-positive text-white q-mb-md" rounded>{{notice}}</q-banner>
       <section v-show="activeSection==='inicio'" id="inicio" class="dashboard">
-        <div class="creative-hero"><div class="hero-content"><span class="eyebrow">TU ESPACIO CREATIVO</span><h2>Dale forma a tus ideas.</h2><p>Reúne tus fotos y videos, edita a tu ritmo y comparte tu trabajo cuando esté listo. Tus archivos originales permanecen intactos.</p><div class="header-actions"><q-btn unelevated color="deep-orange" icon="content_cut" label="Crear un video" no-caps :disable="busy" @click="openVideoEditor()"/><q-btn outline color="grey-3" icon="video_library" label="Explorar biblioteca" no-caps @click="goSection('biblioteca')"/></div></div><div class="hero-art" aria-hidden="true"><q-icon name="movie_creation"/><span>CREA · EDITA · COMPARTE</span></div></div>
+        <NexoraCreativeHome :user-id="auth.user?.id" :active="activeSection==='inicio'" :disabled="busy" @open="openWorkspaceTool" @plans="openRecentPlan"/>
         <div class="section-title dashboard-heading"><h2>Tu estudio en cifras</h2><span>{{overview?.counts?'Datos del estudio':'Datos aún no disponibles'}}</span></div>
         <div class="stats"><button v-for="stat in stats" :key="stat.key" class="stat" :disabled="!overview?.ready||busy" @click="openStat(stat.key)"><q-icon :name="stat.icon" size="24px"/><strong>{{overview?.counts?.[stat.key]??'—'}}</strong><span>{{stat.label}}</span><q-icon class="stat-arrow" name="arrow_outward" size="16px"/></button></div>
         <div class="section-title dashboard-heading"><h2>Accesos creativos</h2><q-btn flat color="deep-orange" icon="dashboard_customize" label="Centro de creación" no-caps @click="goSection('creator-workspace')"/></div>
         <div class="quick-grid"><button class="quick-card" :disabled="busy" @click="openVideoEditor()"><q-icon name="content_cut"/><strong>Nexora Video Lab</strong><span>Montaje, sonido y efectos visuales</span><q-icon class="quick-arrow" name="arrow_forward"/></button><button class="quick-card" @click="goSection('publicar')"><q-icon name="cloud_upload"/><strong>Nueva publicación</strong><span>Sube una foto o un video como borrador</span><q-icon class="quick-arrow" name="arrow_forward"/></button><router-link class="quick-card" to="/sensaciones/studio/colecciones"><q-icon name="collections_bookmark"/><strong>Álbumes y proyectos</strong><span>Organiza tus producciones y comparaciones</span><q-icon class="quick-arrow" name="arrow_forward"/></router-link><router-link class="quick-card" to="/sensaciones/studio/marca"><q-icon name="palette"/><strong>Nexora Brand Studio</strong><span>Personaliza marca, servicios y colores</span><q-icon class="quick-arrow" name="arrow_forward"/></router-link></div>
         <button class="health-shortcut" @click="goSection('estado')"><q-icon :name="overview?.ready?'check_circle':'info'" :color="overview?.ready?'positive':'orange-4'" size="28px"/><span><strong>{{overview?.ready?'Módulo habilitado':'Revisar estado del estudio'}}</strong><small>{{overview?.uploads_available?'Carga de archivos disponible':'Consulta la configuración de carga y almacenamiento'}}</small></span><q-icon name="chevron_right"/></button>
       </section>
-      <section v-if="activeSection==='creator-workspace'" class="section"><NexoraCreatorWorkspace :user-id="auth.user?.id" :initial-request="workspaceRequest" :disabled="busy" @open="openWorkspaceTool" @drafts="openStat('drafts')" @request="openWorkspaceRequest"/></section>
+      <section v-if="activeSection==='creator-workspace'" class="section"><NexoraCreatorWorkspace :user-id="auth.user?.id" :initial-request="workspaceRequest" :initial-plan-id="workspacePlanId" :disabled="busy" @open="openWorkspaceTool" @drafts="openStat('drafts')" @request="openWorkspaceRequest"/></section>
       <section v-if="activeSection==='customers'" class="section"><NexoraCustomerAdmin :initial-thread="workspaceThread" @plan="planCustomerRequest"/></section>
       <section v-if="activeSection==='community'" class="section"><NexoraCommunityModeration :active="true"/></section>
       <section v-if="activeSection==='creators'" class="section"><NexoraCreatorAdmin/></section>
@@ -96,6 +96,7 @@ import {capturePoster} from '../services/sensacionesPoster'
 import {validateUpload,uploadFraction,requiresDirectUpload} from '../services/sensacionesUpload'
 import SensacionesVideoEditor from '../components/SensacionesVideoEditor.vue'
 import NexoraCreatorWorkspace from '../components/NexoraCreatorWorkspace.vue'
+import NexoraCreativeHome from '../components/NexoraCreativeHome.vue'
 import {workspaceTool,workspaceRequestId} from '../services/nexoraWorkspace'
 import NexoraBatchUpload from '../components/NexoraBatchUpload.vue'
 import NexoraCommunityModeration from '../components/NexoraCommunityModeration.vue'
@@ -156,12 +157,12 @@ const healthChecks=computed(()=>{const d=overview.value?.diagnostics;if(!d)retur
 {label:'Marca de agua',ok:d.watermark_available,detail:d.watermark_available?'GD y opción habilitados':'No habilitada'}
 ]})
 const fileLabel=computed(()=>overview.value?.direct_uploads?'Foto (15 MiB) o video (250 MiB)':'Foto o video (3 MiB)')
-const workspace=ref(null),activeSection=ref('inicio'),libraryView=ref('grid')
+const workspace=ref(null),activeSection=ref('inicio'),libraryView=ref('grid'),mobileNavOpen=ref(false),workspacePlanId=ref(null)
 const sectionCopy={'creator-workspace':{label:'CREATOR WORKSPACE',title:'Centro de creación',description:'Organiza tu próxima producción y accede directamente a las herramientas.'},inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
 const workspaceRequest=ref(null),workspaceThread=ref(null)
 function planCustomerRequest(request){if(busy.value||!workspaceRequestId(request?.id))return;goSection('creator-workspace');workspaceRequest.value={id:workspaceRequestId(request.id),customerId:workspaceRequestId(request.customerId)}}
 function openWorkspaceRequest(id){if(busy.value||!workspaceRequestId(id))return;goSection('customers');workspaceThread.value=workspaceRequestId(id)}
-function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;workspaceRequest.value=null;workspaceThread.value=null;activeSection.value=id;nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
+function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;mobileNavOpen.value=false;workspacePlanId.value=null;workspaceRequest.value=null;workspaceThread.value=null;activeSection.value=id;nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
 function resetFilters(){search.value='';kind.value='';status.value='';return applyFilters()}
 function openStat(key){if(['albums','projects','comparisons'].includes(key)){router.push('/sensaciones/studio/colecciones');return}search.value='';kind.value=key==='photos'?'photo':key==='videos'?'video':'';status.value=key==='published'?'published':key==='drafts'?'draft':'';goSection('biblioteca');applyFilters()}
 function setBatchBusy(value){batchBusy.value=value;busy.value=value}
@@ -219,7 +220,8 @@ async function saveEdit(){if(busy.value)return;busy.value=true;error.value='';tr
 async function savePoster(id,image){const data=new FormData();data.append('poster',image);await api.post('/sensaciones/studio/media/'+id+'/poster',data)}
 function openPoster(item){posterTarget.value=item.id;replacementPoster.value=null;originalVideo.value=null;posterError.value='';posterDialog.value=true}
 async function replacePoster(){if(busy.value)return;busy.value=true;posterError.value='';try{const image=replacementPoster.value||await capturePoster(originalVideo.value);await initCsrf();await savePoster(posterTarget.value,image);posterDialog.value=false;notice.value='Portada guardada.';await refresh()}catch{posterError.value='No se pudo guardar la portada. Prueba una imagen JPG de menos de 1 MiB.'}finally{busy.value=false}}
-function openWorkspaceTool(tool){openVideoEditor(null,null,workspaceTool(tool))}
+function openRecentPlan(id){goSection('creator-workspace');workspacePlanId.value=typeof id==='string'?id:null}
+function openWorkspaceTool(tool){mobileNavOpen.value=false;openVideoEditor(null,null,workspaceTool(tool))}
 function openVideoEditor(item=null,initial=null,tool='media'){
   if(busy.value)return
   editorItem.value=item;editorFile.value=initial;editorTool.value=workspaceTool(tool);videoEditor.value=true
@@ -271,4 +273,6 @@ onMounted(refresh)
 .quick-card,.dashboard .stat,.section{border-radius:9px;background:#1d1e25}
 .quick-card>strong{font-weight:650}.quick-card>span{color:#b8b9c4}
 @media(prefers-reduced-motion:reduce){.quick-card,.dashboard .stat{transition:none}}
+
+.mobile-studio-nav{display:none}@media(max-width:680px){.studio{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}.rail{display:none}.rail.mobile-expanded{display:flex;position:fixed;inset:0 0 calc(67px + env(safe-area-inset-bottom,0px));z-index:100;overflow-y:auto;align-content:flex-start;align-items:stretch;flex-direction:column;flex-wrap:nowrap;padding:16px}.rail.mobile-expanded .nav-label{display:block}.rail.mobile-expanded .rail-bottom{margin-top:auto;flex-wrap:wrap}.mobile-studio-nav{position:fixed;bottom:0;left:0;right:0;z-index:101;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:7px 4px calc(7px + env(safe-area-inset-bottom,0px));background:#18191f;border-top:1px solid #ffffff25}.mobile-studio-nav button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:45px;background:transparent;color:#eee;border:0;font:inherit;font-size:10px;cursor:pointer}.mobile-studio-nav button:focus-visible{outline:2px solid #ff985c}.workspace{padding:14px}.studio-header{margin-bottom:16px}.studio-header h1{font-size:26px}}
 </style>
