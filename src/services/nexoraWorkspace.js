@@ -47,6 +47,7 @@ export const workspaceTools=[
  {id:'text',label:'Auto Captions',description:'Subtítulos y textos editables',icon:'subtitles'},
  {id:'color',label:'FX Pro',description:'Filtros, encuadre y color',icon:'auto_fix_high'},
  {id:'layers',label:'Asset Library',description:'Stickers, capas y créditos',icon:'layers'},
+ {id:'photo',label:'Photo Studio',description:'Recorta y ajusta fotografías propias',icon:'photo_camera'},
  {id:'thumbnail',label:'Thumbnail Studio',description:'Miniaturas PNG y JPG',icon:'image'},
  {id:'brand',label:'Creator Brand Kit',description:'Identidades de producción',icon:'palette'},
  {id:'project',label:'Recuperar proyecto',description:'Abre un original y su JSON',icon:'folder_open'}
@@ -72,7 +73,7 @@ export function workspaceProgress(plan){const p=cleanWorkspacePlan(plan);return 
 export function workspaceNextTool(plan){const p=cleanWorkspacePlan(plan),next=workspaceSteps.find(s=>!p.steps.includes(s.id))?.id;return next==='idea'||next==='materials'?'media':next==='edit'?'templates':next==='audio'?'audio':next==='cover'?'thumbnail':next==='review'?'project':'media'}
 
 export function creativeHomeTools(query=''){
- const labels={media:'Editar video',montage:'Montaje múltiple',templates:'Plantillas de video',audio:'Música y voz',text:'Textos y subtítulos',color:'Filtros y efectos',layers:'Stickers y capas',thumbnail:'Fotos y portadas',brand:'Identidad visual',project:'Recuperar proyecto'}
+ const labels={media:'Editar video',montage:'Montaje múltiple',templates:'Plantillas de video',audio:'Música y voz',text:'Textos y subtítulos',color:'Filtros y efectos',layers:'Stickers y capas',photo:'Editar fotografía',thumbnail:'Miniaturas y portadas',brand:'Identidad visual',project:'Recuperar proyecto'}
  const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
  const q=normalize(query)
  return workspaceTools.map(t=>({...t,label:labels[t.id]||t.label})).filter(t=>normalize(t.label+' '+t.description+' '+t.id).includes(q)).sort((a,b)=>Number(normalize(b.label).includes(q))-Number(normalize(a.label).includes(q)))
