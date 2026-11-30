@@ -644,3 +644,24 @@ test('independent narration settings restore safely and preserve music settings'
  assert.equal(entry.project.attachments.voice,'narration.webm')
  assert.equal(entry.project.settings.voiceOffset,2.5)
 })
+
+test('original graphic library has 24 unique searchable assets and uses isolated canvas state',async()=>{
+ const {graphicAssets,graphicCategories,findGraphicAssets,drawGraphicAsset}=await import('../src/services/nexoraGraphics.js')
+ assert.equal(graphicAssets.length,24)
+ assert.equal(new Set(graphicAssets.map(a=>a.id)).size,24)
+ assert.ok(graphicAssets.every(a=>graphicCategories.some(c=>c.id===a.category)))
+ assert.equal(findGraphicAssets('all','corazon')[0].id,'heart')
+ assert.equal(findGraphicAssets('frames','cine')[0].id,'film')
+ assert.equal(findGraphicAssets('signals','trofeo').length,0)
+ assert.equal(findGraphicAssets('all','inexistente').length,0)
+ for(const asset of graphicAssets){
+  const calls=[]
+  const ctx=new Proxy({},{get:(_target,key)=>(...args)=>calls.push([key,...args]),set:()=>true})
+  drawGraphicAsset(ctx,asset.id,'#ffffff')
+  assert.equal(calls[0][0],'save')
+  assert.equal(calls.at(-1)[0],'restore')
+  assert.ok(calls.some(c=>['fill','stroke','fillRect','strokeRect','fillText'].includes(c[0])),asset.id)
+ }
+ assert.throws(()=>drawGraphicAsset({},'unknown','#ffffff'))
+ assert.throws(()=>drawGraphicAsset({},'heart','invalid'))
+})
