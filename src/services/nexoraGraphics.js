@@ -1,4 +1,5 @@
-// Original procedural graphics. No downloaded artwork, fonts or network requests.
+// Original procedural graphics and locally bundled Effects Pack stickers.
+import {packStickerAssets,packStickerPreview,packStickerCanvas} from './nexoraPackStickers.js'
 export const graphicCategories=[{id:'all',label:'Todos'},{id:'signals',label:'Indicadores'},{id:'frames',label:'Marcos'},{id:'titles',label:'Rótulos'},{id:'decor',label:'Decoración'},{id:'social',label:'Social y gaming'}]
 export const graphicAssets=[
  {
@@ -146,10 +147,13 @@ export const graphicAssets=[
   "icon": "waves"
  }
 ]
+export const allGraphicAssets=[...graphicAssets,...packStickerAssets]
+export function graphicPreview(id,color){return packStickerPreview(id)||graphicCanvas(id,color,96).toDataURL('image/png')}
+export async function graphicExportCanvas(id,color,size=512){return packStickerAssets.some(a=>a.id===id)?packStickerCanvas(id,size):graphicCanvas(id,color,size)}
 const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 export function findGraphicAssets(category='all',query=''){
  const q=normalize(query)
- return graphicAssets.filter(a=>(category==='all'||a.category===category)&&normalize(a.label+' '+a.id+' '+(graphicCategories.find(c=>c.id===a.category)?.label||'')).includes(q))
+ return allGraphicAssets.filter(a=>(category==='all'||a.category===category)&&normalize(a.label+' '+a.id+' '+(graphicCategories.find(c=>c.id===a.category)?.label||'')).includes(q))
 }
 export function drawGraphicAsset(ctx,id,color='#ff681e'){
  if(!graphicAssets.some(a=>a.id===id))throw new Error('Recurso gráfico desconocido.')

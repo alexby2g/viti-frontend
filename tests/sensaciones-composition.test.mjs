@@ -1053,3 +1053,31 @@ test('filter library validates preferences, shares pack IDs and keeps different 
  assert.ok(browseFilterLibrary(creativeFilters,'video',prefs,'gaming','NEÓN').some(p=>p.value==='pack-neon-glow'))
  assert.equal(browseFilterLibrary(creativeFilters,'video',prefs,'favorites').length,0)
 })
+
+
+test('Effects Pack stickers extend the procedural library without unsafe external or animated SVG',async()=>{
+ const {allGraphicAssets,graphicAssets,findGraphicAssets,graphicPreview,graphicExportCanvas}=await import('../src/services/nexoraGraphics.js')
+ const {packStickerAssets,packStickerPreview,packStickerCanvas}=await import('../src/services/nexoraPackStickers.js')
+ assert.equal(graphicAssets.length,24);assert.equal(packStickerAssets.length,31);assert.equal(allGraphicAssets.length,55)
+ assert.equal(new Set(allGraphicAssets.map(a=>a.id)).size,55)
+ assert.ok(findGraphicAssets('all','casete').some(a=>a.id==='pack-retro-cassette'))
+ assert.ok(findGraphicAssets('frames','polaroid').some(a=>a.id==='pack-retro-polaroid-frame'))
+ assert.equal(packStickerPreview('constructor'),'');await assert.rejects(()=>packStickerCanvas('missing'))
+ for(const asset of packStickerAssets){
+  const src=graphicPreview(asset.id,'#ffffff')
+  assert.equal(src,graphicPreview(asset.id,'#000000'))
+  assert.ok(src.startsWith('data:image/svg+xml;charset=utf-8,'))
+  const svg=decodeURIComponent(src.split(',').slice(1).join(','))
+  assert.match(svg,/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="\d+" height="\d+" viewBox="/)
+  assert.doesNotMatch(svg,/<(?:script|foreignObject|animate|image|use)\b|\son\w+=|\b(?:href|src)=|url\((?!#[a-z]+\))/i)
+  assert.ok(asset.fixedColor)
+ }
+ const previous={document:globalThis.document,Image:globalThis.Image}
+ const draws=[]
+ try{
+  globalThis.Image=class {set src(value){this.url=value;queueMicrotask(()=>this.onload())}}
+  globalThis.document={createElement:()=>({getContext:()=>({drawImage:(...a)=>draws.push(a)})})}
+  const c=await graphicExportCanvas('pack-retro-cassette','#ffffff',512)
+  assert.equal(c.width,512);assert.equal(c.height,341);assert.equal(draws.length,1)
+ }finally{if(previous.document===undefined)delete globalThis.document;else globalThis.document=previous.document;if(previous.Image===undefined)delete globalThis.Image;else globalThis.Image=previous.Image}
+})
