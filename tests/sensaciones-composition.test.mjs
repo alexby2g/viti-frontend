@@ -678,3 +678,35 @@ test('large local video sources remain independent of server publication limits'
  assert.equal(normalizeMontage([clip])[0].file.size,file.size)
  assert.throws(()=>normalizeMontage([{...clip,file:{...file,size:localVideoLimit+1}}]))
 })
+
+test('long export splits into bounded independent source and output intervals',async()=>{
+ const {longExportPlan,longPartName}=await import('../src/services/nexoraLongExport.js')
+ for(const speed of [.5,.75,1,1.25,1.5,2]){
+  const plan=longExportPlan(100,100+1800*speed,4000,speed,300)
+  assert.equal(plan.total,1800)
+  assert.equal(plan.parts[0].start,100)
+  assert.equal(plan.parts.at(-1).end,100+1800*speed)
+  for(const [i,p] of plan.parts.entries()){
+   assert.ok(p.end-p.start<=300)
+   assert.ok(p.outputDuration<=300)
+   assert.doesNotThrow(()=>normalizeSegments([p],4000))
+   if(i)assert.equal(plan.parts[i-1].end,p.start)
+  }
+ }
+ assert.equal(longExportPlan(0,900,900,1,180).parts.length,5)
+ assert.throws(()=>longExportPlan(0,1801,1801,1,300))
+ assert.throws(()=>longExportPlan(0,10,9,1,180))
+ assert.equal(longPartName(2,'video/mp4'),'parte-002.mp4')
+ assert.equal(longPartName(12,'video/webm'),'parte-012.webm')
+ assert.throws(()=>longPartName(1,'text/html'))
+})
+test('long export reports a file only after its disk writer closes',async()=>{
+ const {writeLongPart}=await import('../src/services/nexoraLongExport.js')
+ const calls=[],file={type:'video/mp4'},controller=new AbortController()
+ const directory={async getFileHandle(name,opts){calls.push([name,opts.create]);return {async createWritable(){return {async write(f){calls.push(f)},async close(){calls.push('closed')},async abort(){calls.push('aborted')}}}}}}
+ assert.equal(await writeLongPart(directory,file,1,controller.signal),'parte-001.mp4')
+ assert.deepEqual(calls,[['parte-001.mp4',true],file,'closed'])
+ controller.abort();await assert.rejects(writeLongPart(directory,file,2,controller.signal))
+ const bad={async getFileHandle(){return {async createWritable(){return {async write(){throw Error('disk full')},async close(){throw Error('must not close')},async abort(){calls.push('aborted')}}}}}}
+ await assert.rejects(writeLongPart(bad,file,3),/disk full/);assert.equal(calls.at(-1),'aborted')
+})
