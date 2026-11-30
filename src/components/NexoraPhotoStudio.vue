@@ -11,7 +11,7 @@
     <template v-if="hasImage">
      <h3>Encuadre y formato</h3><q-select dark dense outlined v-model="settings.format" :options="photoFormats" emit-value map-options label="Proporción" :disable="busy"/>
      <div class="photo-actions"><q-btn outline dense color="deep-orange" icon="rotate_left" aria-label="Girar a la izquierda" :disable="busy" @click="rotate(-90)"/><q-btn outline dense color="deep-orange" icon="rotate_right" aria-label="Girar a la derecha" :disable="busy" @click="rotate(90)"/><q-btn outline dense color="deep-orange" icon="flip" label="Reflejar" no-caps :disable="busy" @click="settings.mirror=!settings.mirror"/></div>
-     <h3>Estilos</h3><q-input dark dense outlined clearable v-model="filterQuery" label="Buscar filtro o categoría" :disable="busy"/><p v-if="!visiblePhotoLooks.length" class="photo-note">No hay filtros que coincidan.</p><div class="photo-looks"><button v-for="p in visiblePhotoLooks" :key="p.value" type="button" :disabled="busy" :class="{chosen:settings.look===p.value}" :aria-pressed="settings.look===p.value" @click="settings.look=p.value">{{p.label}}</button></div>
+     <h3>Estilos</h3><NexoraFilterLibrary :options="photoLooks" scope="photo" :selected="settings.look" :disabled="busy" @select="v=>{settings.look=v;original=false}"><template #default="{options,choose}"><div class="photo-looks"><button v-for="p in options" :key="p.value" type="button" :disabled="busy" :class="{chosen:settings.look===p.value}" :aria-pressed="settings.look===p.value" @click="choose(p.value)">{{p.label}}</button></div></template></NexoraFilterLibrary>
      <div class="photo-slider"><label>Intensidad del filtro <span>{{settings.filterIntensity}}%</span></label><q-slider dark color="deep-orange" v-model="settings.filterIntensity" :min="0" :max="100" :step="1" aria-label="Intensidad del filtro" :disable="busy||settings.look==='natural'" @update:model-value="original=false"/></div>
      <div v-for="control in sliders" :key="control.key" class="photo-slider"><label>{{control.label}} <span>{{settings[control.key]}}</span></label><q-slider dark color="deep-orange" v-model="settings[control.key]" :min="control.min" :max="control.max" :step="control.step" :disable="busy"/></div>
      <q-btn flat color="grey-4" icon="restart_alt" label="Restablecer ajustes" no-caps :disable="busy" @click="settings=photoSettings()"/>
@@ -25,8 +25,7 @@
 <script setup>
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {photoSettings,photoFormats,photoLooks,photoOutputSize,drawPhoto} from '../services/nexoraPhoto'
-import {findCreativeFilters} from '../services/sensacionesProject'
-const filterQuery=ref(''),visiblePhotoLooks=computed(()=>findCreativeFilters(photoLooks,filterQuery.value))
+import NexoraFilterLibrary from './NexoraFilterLibrary.vue'
 const emit=defineEmits(['close'])
 const canvas=ref(null),settings=ref(photoSettings()),original=ref(false),busy=ref(false),error=ref(''),status=ref(''),fileName=ref(''),sourceSize=ref(null)
 let image=null,disposed=false,downloaded=false
