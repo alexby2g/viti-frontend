@@ -1175,3 +1175,24 @@ test('Effects Pack single-media template adaptations use valid editable filters 
   assert.equal(recipe.settings.formatMode,p.format)
  }
 })
+
+
+test('multi-photo templates preserve pack slot geometry, validate crop and export all sources',async()=>{
+ const {multiPhotoTemplates,cleanMultiPhotoSettings,multiPhotoSize,multiPhotoRects,multiPhotoCover,drawMultiPhoto}=await import('../src/services/nexoraMultiPhoto.js')
+ assert.equal(multiPhotoTemplates.length,3)
+ assert.deepEqual(multiPhotoSize('polaroid-stack',2048),{width:1152,height:2048})
+ assert.deepEqual(multiPhotoSize('collage-4',4096),{width:4096,height:4096})
+ assert.throws(()=>multiPhotoSize('collage-4',8192))
+ assert.deepEqual(multiPhotoRects({template:'polaroid-stack'}).map(r=>[r.index,r.rotation]),[[1,4],[0,-6]])
+ assert.equal(multiPhotoRects({template:'collage-4'}).length,4)
+ assert.equal(multiPhotoRects({template:'before-after',split:2})[1].x,.8)
+ assert.equal(cleanMultiPhotoSettings({template:'collage-4',slots:[{zoom:99}]}).slots[0].zoom,3)
+ assert.deepEqual(multiPhotoCover(400,200,100,100),{x:-50,y:0,width:200,height:100})
+ const calls=[],ctx={canvas:{width:960,height:960},save(){},restore(){},fillRect(){},translate(){},rotate(){},beginPath(){},rect(){},clip(){},fillText(){},drawImage(im){calls.push(im)}}
+ const images=Array.from({length:4},(_,i)=>({id:i,width:400,height:300}))
+ drawMultiPhoto(ctx,images,{template:'collage-4',strength:0});assert.deepEqual(calls,images)
+ calls.length=0;drawMultiPhoto(ctx,images,{template:'polaroid-stack',strength:0});assert.deepEqual(calls,[images[1],images[0]])
+ calls.length=0;drawMultiPhoto(ctx,images,{template:'before-after',split:.65});assert.deepEqual(calls,images.slice(0,2))
+ assert.throws(()=>drawMultiPhoto(ctx,[images[0]],{template:'collage-4'}),/Completa/)
+ assert.doesNotThrow(()=>drawMultiPhoto(ctx,[],{template:'collage-4',strength:0},true))
+})

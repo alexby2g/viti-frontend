@@ -1,0 +1,68 @@
+<template>
+ <q-card dark class="multi-photo">
+  <header><div><small>NEXORA / COMPOSICIONES</small><h2>Plantillas de varias fotografías</h2></div><q-btn flat round icon="close" aria-label="Cerrar composiciones" :disable="busy" @click="close"/></header>
+  <q-banner v-if="error" dense class="bg-negative text-white">{{error}}</q-banner>
+  <div class="multi-work">
+   <main><canvas ref="canvas" aria-label="Vista previa de composición"/><p>Vista previa · {{size.width}} × {{size.height}} px de salida</p></main>
+   <aside>
+    <q-select dark outlined dense :model-value="settings.template" :options="templates" option-label="label" option-value="id" emit-value map-options label="Plantilla" :disable="busy" @update:model-value="switchTemplate"/>
+    <p>Usa de dos a cuatro fotografías locales. Hasta 15 MiB por archivo y 48 megapíxeles decodificados en conjunto.</p>
+    <div v-for="(_,i) in settings.slots" :key="i" class="multi-slot">
+     <q-file dark outlined dense :model-value="null" accept=".jpg,.jpeg,.png,.webp" :max-file-size="15728640" :label="settings.template==='before-after'?(i===0?'Foto anterior':'Foto posterior'):'Foto '+(i+1)" :disable="busy" @update:model-value="file=>load(i,file)" @rejected="error='Archivo no admitido o demasiado grande.'"/>
+     <div v-if="names[i]" class="multi-file"><span>{{names[i]}}</span><q-btn flat dense round icon="delete_outline" :aria-label="'Quitar foto '+(i+1)" :disable="busy" @click="remove(i)"/></div>
+     <template v-if="names[i]"><div v-for="control in controls" :key="control.key"><label>{{control.label}} · {{settings.slots[i][control.key]}}</label><q-slider dark color="deep-orange" v-model="settings.slots[i][control.key]" :min="control.min" :max="control.max" :step=".05" :disable="busy" :aria-label="control.label+' de foto '+(i+1)"/></div></template>
+    </div>
+    <q-input v-if="settings.template==='polaroid-stack'" dark outlined dense v-model="settings.caption" maxlength="60" label="Texto de recuerdo" :disable="busy"/>
+    <template v-if="settings.template==='before-after'"><q-input dark dense outlined v-model="settings.before" maxlength="60" label="Etiqueta anterior" :disable="busy"/><q-input dark dense outlined v-model="settings.after" maxlength="60" label="Etiqueta posterior" :disable="busy"/><label>División · {{Math.round(settings.split*100)}}%</label><q-slider dark color="deep-orange" v-model="settings.split" :min=".2" :max=".8" :step=".01" :disable="busy" aria-label="División antes y después"/></template>
+    <template v-else><label>Intensidad de estilo · {{settings.strength}}%</label><q-slider dark color="deep-orange" v-model="settings.strength" :min="0" :max="100" :step="1" :disable="busy"/></template>
+    <q-select dark dense outlined v-model="resolution" :options="[1080,2048,4096]" label="Lado mayor (px)" :disable="busy"/>
+    <q-btn color="deep-orange" unelevated icon="download" label="Descargar PNG" no-caps :disable="busy||!ready" @click="download('image/png')"/>
+    <q-btn outline color="deep-orange" icon="download" label="Descargar JPG" no-caps :disable="busy||!ready" @click="download('image/jpeg')"/>
+    <p>Conserva los originales. Esta composición es temporal: descarga y comprueba el archivo antes de cerrar. No se sube ningún medio.</p><p v-if="status" role="status">{{status}}</p>
+   </aside>
+  </div>
+ </q-card>
+</template>
+<script setup>
+import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
+import {multiPhotoTemplates,cleanMultiPhotoSettings,multiPhotoSize,drawMultiPhoto} from '../services/nexoraMultiPhoto'
+const emit=defineEmits(['close'])
+const templates=multiPhotoTemplates,canvas=ref(null),settings=ref(cleanMultiPhotoSettings()),resolution=ref(2048),names=ref([]),busy=ref(false),error=ref(''),status=ref('')
+const images=[null,null,null,null]
+let disposed=false,downloaded=false
+const size=computed(()=>multiPhotoSize(settings.value.template,resolution.value))
+const ready=computed(()=>Array.from({length:settings.value.slots.length},(_,i)=>!!names.value[i]).every(Boolean))
+const controls=[{key:'zoom',label:'Zoom',min:1,max:3},{key:'x',label:'Horizontal',min:-1,max:1},{key:'y',label:'Vertical',min:-1,max:1}]
+function render(){
+ if(disposed||!canvas.value)return
+ try{const d=multiPhotoSize(settings.value.template,960),c=canvas.value;c.width=d.width;c.height=d.height;drawMultiPhoto(c.getContext('2d'),images,settings.value,true)}catch(e){error.value=e.message||'No se pudo renderizar.'}
+}
+function release(i){images[i]?.close();images[i]=null;names.value[i]=''}
+function switchTemplate(id){if(busy.value||id===settings.value.template)return;const next=cleanMultiPhotoSettings({template:id});for(let i=next.slots.length;i<images.length;i++)release(i);settings.value=next}
+async function load(i,file){
+ if(!file||busy.value||i>=settings.value.slots.length)return
+ busy.value=true;error.value='';let image
+ try{
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size<=0||file.size>15728640)throw Error('Fotografía inválida.')
+  image=await createImageBitmap(file)
+  if(disposed)return
+  const pixels=image.width*image.height,other=images.reduce((sum,v,j)=>sum+(j!==i&&v?v.width*v.height:0),0)
+  if(pixels>24000000||pixels+other>48000000)throw Error('Supera el límite de 24 MP por foto o 48 MP en conjunto.')
+  release(i);images[i]=image;image=null;names.value[i]=file.name;settings.value.slots[i]={zoom:1,x:0,y:0};downloaded=false;status.value='';await nextTick();render()
+ }catch(e){if(!disposed)error.value=e.message||'No se pudo abrir la foto.'}finally{image?.close();busy.value=false}
+}
+function remove(i){if(busy.value)return;release(i);downloaded=false;status.value='';render()}
+function download(type){
+ if(busy.value||!ready.value)return
+ busy.value=true;error.value=''
+ try{const c=document.createElement('canvas'),d=size.value;c.width=d.width;c.height=d.height;drawMultiPhoto(c.getContext('2d'),images,settings.value);c.toBlob(blob=>{busy.value=false;if(disposed)return;if(!blob||blob.type!==type){error.value='No se pudo generar el archivo.';return}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='nexora-'+settings.value.template+(type==='image/png'?'.png':'.jpg');a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);downloaded=true;status.value='Descarga solicitada. Verifica el archivo en tu equipo.'},type,.94)}catch(e){busy.value=false;error.value=e.message||'No se pudo exportar.'}
+}
+function close(){if(busy.value)return;if(images.some(Boolean)&&!window.confirm(downloaded?'¿Verificaste la descarga de la composición?':'La composición no se ha descargado. ¿Cerrar sin guardarla?'))return;emit('close')}
+function beforeLeave(e){if(images.some(Boolean)){e.preventDefault();e.returnValue=''}}
+watch([settings,resolution],()=>{downloaded=false;status.value='';nextTick(render)},{deep:true})
+onMounted(()=>{window.addEventListener('beforeunload',beforeLeave);render()})
+onBeforeUnmount(()=>{disposed=true;window.removeEventListener('beforeunload',beforeLeave);images.forEach((_,i)=>release(i))})
+</script>
+<style scoped>
+.multi-photo{width:min(1080px,95vw);max-width:95vw;background:#17181f;color:#fff;padding:16px}.multi-photo header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}.multi-photo header small{color:#ffab83;letter-spacing:.12em;font-size:10px}.multi-photo h2{font-size:21px;margin:4px 0}.multi-work{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}.multi-work main{min-width:0;display:grid;place-items:center;align-content:start;background:#0b0c11;border-radius:10px;padding:12px}.multi-work canvas{max-width:100%;max-height:66vh;object-fit:contain}.multi-work aside{display:grid;align-content:start;gap:8px;max-height:72vh;overflow:auto}.multi-work p,.multi-work label{font-size:12px;color:#c8c7d0;margin:4px 0}.multi-slot{border:1px solid #ffffff24;padding:7px;border-radius:8px}.multi-file{display:flex;align-items:center;justify-content:space-between;font-size:11px;overflow-wrap:anywhere}.multi-file span{min-width:0}@media(max-width:700px){.multi-work{grid-template-columns:1fr}.multi-work aside{max-height:none;overflow:visible}.multi-work canvas{max-height:40vh}}
+</style>
