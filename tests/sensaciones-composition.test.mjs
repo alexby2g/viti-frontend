@@ -1003,3 +1003,28 @@ test('Effects Pack color catalog is shared by photo, video and montage with safe
   drawComposition(ctx,{videoWidth:640,videoHeight:360},{filter:p.value});drawPhoto(ctx,{width:640,height:360},{look:p.value});assert.ok(calls[0].endsWith(p.filter));assert.equal(calls[0],calls[1])
  }
 })
+
+
+test('filter intensity is backward compatible, bounded and uses identical Canvas recipes',async()=>{
+ const {scaleFilterRecipe,cleanFilterIntensity,packColorFilter}=await import(projectUrl)
+ const {photoSettings,drawPhoto}=await import('../src/services/nexoraPhoto.js')
+ const filter='pack-noir',recipe=packColorFilter(filter)
+ assert.equal(cleanFilterIntensity(undefined),100);assert.equal(cleanFilterIntensity(-4),0);assert.equal(cleanFilterIntensity(120),100);assert.equal(cleanFilterIntensity('0'),100)
+ assert.equal(scaleFilterRecipe(recipe,100),recipe);assert.equal(scaleFilterRecipe(recipe,0),'')
+ assert.equal(scaleFilterRecipe(' brightness(1.2) grayscale(1) hue-rotate(-20deg) blur(.6px)',50),' brightness(1.1) grayscale(0.5) hue-rotate(-10deg) blur(0.3px)')
+ assert.equal(scaleFilterRecipe(' url(https://example.com)',100),'')
+ assert.equal(photoSettings({}).filterIntensity,100);assert.equal(cleanClipLook({}).filterIntensity,100)
+ assert.equal(cleanClipLook({filter,filterIntensity:35}).filterIntensity,35)
+ const project={format:'sensaciones-video-lab-v1',source:{name:'demo.mp4',size:1024,duration:6},settings:{selection:{start:0,end:4},clips:[],filter,filterIntensity:35}}
+ assert.equal(projectSettings(project).filterIntensity,35)
+ const calls=[],ctx={canvas:{width:640,height:360},save(){},restore(){},fillRect(){},clearRect(){},translate(){},rotate(){},scale(){},drawImage(){calls.push(this.filter)},filter:'none'}
+ for(const intensity of [0,35,100]){
+  drawComposition(ctx,{videoWidth:640,videoHeight:360},{filter,filterIntensity:intensity})
+  drawPhoto(ctx,{width:640,height:360},{look:filter,filterIntensity:intensity})
+  assert.equal(calls.at(-1),calls.at(-2))
+  assert.ok(calls.at(-1).endsWith('hue-rotate(0deg)'+scaleFilterRecipe(recipe,intensity)))
+ }
+ const overlayCalls=[],overlay={canvas:{width:100,height:100},globalAlpha:1,save(){},restore(){this.globalAlpha=1},fillRect(){overlayCalls.push(this.globalAlpha)}}
+ drawCreativeOverlay(overlay,'vhs',0,0);assert.equal(overlayCalls.length,0)
+ drawCreativeOverlay(overlay,'vhs',0,50);assert.ok(overlayCalls.length>0&&overlayCalls.every(a=>a===.5));assert.equal(overlay.globalAlpha,1)
+})

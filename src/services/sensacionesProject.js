@@ -54,6 +54,22 @@ export const packColorFilters=Object.freeze([
 ].map(p=>Object.freeze({...p,categories:Object.freeze(p.categories)})))
 const packColorById=new Map(packColorFilters.map(p=>[p.value,p]))
 export const packColorFilter=id=>packColorById.get(id)?.filter||''
+// Percentage strength is independent of manual color controls and defaults to the legacy full look.
+export const cleanFilterIntensity=value=>typeof value==='number'&&Number.isFinite(value)?Math.max(0,Math.min(100,value)):100
+export function scaleFilterRecipe(recipe,intensity=100){
+ const strength=cleanFilterIntensity(intensity)/100
+ if(!strength||!recipe)return ''
+ // Only fixed, allowlisted numeric Canvas operations; never accept URL filters.
+ const pattern=/ (brightness|contrast|saturate|sepia|grayscale|hue-rotate|blur)\((-?(?:\d+(?:\.\d+)?|\.\d+))(deg|px)?\)/g
+ const parts=[...recipe.matchAll(pattern)]
+ if(parts.map(m=>m[0]).join('')!==recipe||parts.some(m=>(m[1]==='hue-rotate'?'deg':m[1]==='blur'?'px':undefined)!==m[3]))return ''
+ if(strength===1)return recipe
+ return parts.map(([,name,raw,unit])=>{
+  const neutral=['brightness','contrast','saturate'].includes(name)?1:0
+  const n=Number((neutral+(Number(raw)-neutral)*strength).toFixed(6))
+  return ' '+name+'('+n+(unit||'')+')'
+ }).join('')
+}
 export function findCreativeFilters(options,query=''){
  const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
  const terms=normalize(query).split(/\s+/).filter(Boolean)
@@ -133,7 +149,7 @@ export function projectSettings(raw){
   const total=clips.length?clips.reduce((n,c)=>n+c.end-c.start,0):selection.end-selection.start
   if(clips.length&&total>300)throw new Error('Secuencia demasiado larga.')
   const captions=cleanText(s.captions,65536);parseSrt(captions)
-  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,creativeFilterModes,'normal'),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,voiceVolume:clamp(s.voiceVolume,0,1,.8),voiceOffset:clamp(s.voiceOffset,0,299.99,0),titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),soundCues:cleanSoundCues(s.soundCues),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
+  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(s.filterIntensity),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,voiceVolume:clamp(s.voiceVolume,0,1,.8),voiceOffset:clamp(s.voiceOffset,0,299.99,0),titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),soundCues:cleanSoundCues(s.soundCues),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
 }
 
 export const layerLimit=12
@@ -441,7 +457,7 @@ export function cleanPersonalProduction(raw){
  const c=raw.copy||{},v=raw.visual||{}
  return {id:raw.id,name:text(raw.name,60),baseId:raw.baseId,copy:{title:text(c.title,80),subtitle:text(c.subtitle,100),closing:text(c.closing,80),format:choice(c.format,['original','wide','vertical','square'],'original')},visual:{
  brightness:clamp(v.brightness,.5,1.5,1),contrast:clamp(v.contrast,.5,1.5,1),saturation:clamp(v.saturation,0,2,1),hue:clamp(v.hue,-180,180,0),
- filter:choice(v.filter,creativeFilterModes,'normal'),fit:choice(v.fit,['contain','cover'],'contain'),transition:choice(v.transition,transitionModes,'cut'),zoom:clamp(v.zoom,1,3,1)
+ filter:choice(v.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(v.filterIntensity),fit:choice(v.fit,['contain','cover'],'contain'),transition:choice(v.transition,transitionModes,'cut'),zoom:clamp(v.zoom,1,3,1)
  }}
 }
 export function cleanPersonalProductions(raw){
@@ -465,7 +481,7 @@ export function productionTemplate(id,duration,makeId,copy={}){
  const base={brightness:look.brightness,contrast:look.contrast,saturation:look.saturation,hue:look.hue,cameraZoom:1,cameraX:0,cameraY:0}
  const formatMode=choice(copy.format,['original','wide','vertical','square'],p.format)
  const fit=formatMode===p.format?p.fit:'contain'
- const settings={...base,formatMode,fit,filter:look.filter,transition:p.transition,sceneKeys:cleanSceneKeys([{time:0,...base},{time:duration,...base,cameraZoom:p.zoom}],base)}
+ const settings={...base,formatMode,fit,filter:look.filter,filterIntensity:100,transition:p.transition,sceneKeys:cleanSceneKeys([{time:0,...base},{time:duration,...base,cameraZoom:p.zoom}],base)}
  const opening=Math.min(4,duration*.45),closing=Math.min(3,duration*.3)
  const common={type:'text',x:.5,rotation:0,opacity:1,enter:p.motion||'fade',exit:'fade',animationSeconds:.35,keyframes:[],font:p.font||(id==='wedding'?'serif':'sans-serif'),background:false,bold:true,outline:true}
  const layers=[]
@@ -547,7 +563,7 @@ export function makeFreezeClip(c,time,id){
 
 export function cleanClipLook(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
- return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,creativeFilterModes,'normal'),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04),layers:cleanLayers(raw.layers),sceneKeys:cleanSceneKeys(raw.sceneKeys,raw)}
+ return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(raw.filterIntensity),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04),layers:cleanLayers(raw.layers),sceneKeys:cleanSceneKeys(raw.sceneKeys,raw)}
 }
 export function clipCompositionOptions(base,clip){
  const look=cleanClipLook(clip?.look)

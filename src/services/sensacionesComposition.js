@@ -1,4 +1,4 @@
-import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter} from './sensacionesProject'
+import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter,scaleFilterRecipe,cleanFilterIntensity} from './sensacionesProject'
 // Shared canvas compositor. All inputs are local files; no remote fonts or assets.
 export function outputSize(width,height,quality,format){
   const limit=quality===1080?1080:720
@@ -21,11 +21,14 @@ const bound=(n,min,max,fallback)=>Number.isFinite(Number(n))?Math.max(min,Math.m
 const presets={normal:'',cinema:' contrast(1.12) saturate(0.82)',warm:' sepia(0.22) saturate(1.15)',mono:' grayscale(1)',vivid:' saturate(1.35) contrast(1.05)',vhs:' saturate(0.72) contrast(0.94) sepia(0.12)',glitch:' saturate(1.2) contrast(1.12)',vignette:' contrast(1.08)',lightleak:' saturate(1.08) sepia(0.12)',dream:' contrast(0.9) saturate(0.9) brightness(1.08) blur(1px)',super8:' sepia(.30) saturate(.78) contrast(1.18)',disposable:' saturate(1.2) contrast(1.18) brightness(1.05)',camcorder:' saturate(.72) contrast(.91) blur(.6px)',filmmono:' grayscale(1) contrast(1.22)',filmwarm:' sepia(.28) saturate(1.14) contrast(.96)',instant:' saturate(.75) contrast(.86) brightness(1.09)'}
 // Draw only over the footage, before captions, logos and independent layers.
 // Deterministic time-based accents, no random flicker or repeated bright flashes.
-export function drawCreativeOverlay(ctx,mode,time=0){
+export function drawCreativeOverlay(ctx,mode,time=0,intensity=100){
+ const strength=cleanFilterIntensity(intensity)/100
+ if(!strength)return
  const w=ctx.canvas.width,h=ctx.canvas.height
  const analog=['super8','disposable','camcorder','filmmono','filmwarm','instant'].includes(mode)
  if(!analog&&!['vhs','glitch','vignette','lightleak','dream'].includes(mode))return
  ctx.save()
+ if(strength!==1)ctx.globalAlpha=(Number.isFinite(ctx.globalAlpha)?ctx.globalAlpha:1)*strength
  if(analog){
   const phase=Math.floor(Math.max(0,Number.isFinite(time)?time:0)*12),seed=(phase%100003)+17
   let state=seed
@@ -62,7 +65,7 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
   if(vw&&vh){
     const orientation=cleanOrientation(options.orientation),[rw,rh]=orientationDimensions(vw,vh,orientation)
     const [dx,dy,dw,dh]=cameraGeometry(w,h,rw,rh,options)
-    ctx.filter='brightness('+bound(options.brightness,0.5,1.5,1)+') contrast('+bound(options.contrast,.5,1.5,1)+') saturate('+bound(options.saturation,0,2,1)+') hue-rotate('+bound(options.hue,-180,180,0)+'deg)'+(Object.hasOwn(presets,options.filter)?presets[options.filter]:packColorFilter(options.filter))
+    ctx.filter='brightness('+bound(options.brightness,0.5,1.5,1)+') contrast('+bound(options.contrast,.5,1.5,1)+') saturate('+bound(options.saturation,0,2,1)+') hue-rotate('+bound(options.hue,-180,180,0)+'deg)'+scaleFilterRecipe(Object.hasOwn(presets,options.filter)?presets[options.filter]:packColorFilter(options.filter),options.filterIntensity)
     if(orientation.rotation||orientation.mirrorX||orientation.mirrorY){
       ctx.save();ctx.translate(dx+dw/2,dy+dh/2);ctx.scale(orientation.mirrorX?-1:1,orientation.mirrorY?-1:1);ctx.rotate(orientation.rotation*Math.PI/180)
       const turned=orientation.rotation===90||orientation.rotation===270,sw=turned?dh:dw,sh=turned?dw:dh
@@ -70,7 +73,7 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
     }else ctx.drawImage(video,dx,dy,dw,dh)
     ctx.filter='none'
   }
-  drawCreativeOverlay(ctx,options.filter,time)
+  drawCreativeOverlay(ctx,options.filter,time,options.filterIntensity)
   drawVideoEffects(ctx,options.effects,options.secondaryVideo,time)
   const base=Math.min(w,h)
   function textLine(value,y,size,x=w/2){
