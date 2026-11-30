@@ -526,7 +526,7 @@ test('narration previews only explicitly local voices and keeps playback separat
 
 test('thumbnail layouts preserve format dimensions, bound settings and cover original image',async()=>{const {thumbnailPresets,thumbnailSizes,thumbnailSettings,thumbnailCrop,thumbnailLines}=await import('../src/services/nexoraThumbnail.js');assert.equal(thumbnailPresets.length,8);assert.equal(thumbnailSizes.length,4);const p=thumbnailSettings({preset:'history',size:999,zoom:0,bg:'invalid',format:'bad'});assert.equal(p.size,150);assert.equal(p.zoom,1);assert.equal(p.bg,'#352719');assert.equal(p.format,'youtube');assert.deepEqual(thumbnailCrop(100,100,200,100),[0,-50,200,200]);assert.deepEqual(thumbnailCrop(100,100,200,100,1,0,1),[0,-100,200,200]);assert.deepEqual(thumbnailLines('uno dos tres',t=>t.length,7),['uno dos','tres']);assert.throws(()=>thumbnailCrop(0,100,200,100))})
 
-test('FX Pro persists creative filters and new transitions in clips, templates and montage projects',()=>{assert.equal(creativeFilterModes.length,10);assert.equal(transitionModes.length,7);for(const filter of ['vhs','glitch','vignette','lightleak','dream']){assert.equal(cleanClipLook({filter}).filter,filter);assert.equal(cleanPersonalProduction({id:'fx',name:'FX',baseId:'cinema',copy:{},visual:{filter,transition:'warmdip'}}).visual.filter,filter)}for(const mode of ['curtain','wipe','warmdip']){assert.equal(transitionAt(mode,0,4),1);assert.equal(transitionAt(mode,2,4),0);assert.equal(transitionAt(mode,4,4),1)}assert.equal(cleanClipLook({filter:'invalid'}).filter,'normal')})
+test('FX Pro persists creative filters and new transitions in clips, templates and montage projects',()=>{assert.equal(creativeFilterModes.length,16);assert.equal(transitionModes.length,7);for(const filter of ['vhs','glitch','vignette','lightleak','dream']){assert.equal(cleanClipLook({filter}).filter,filter);assert.equal(cleanPersonalProduction({id:'fx',name:'FX',baseId:'cinema',copy:{},visual:{filter,transition:'warmdip'}}).visual.filter,filter)}for(const mode of ['curtain','wipe','warmdip']){assert.equal(transitionAt(mode,0,4),1);assert.equal(transitionAt(mode,2,4),0);assert.equal(transitionAt(mode,4,4),1)}assert.equal(cleanClipLook({filter:'invalid'}).filter,'normal')})
 test('FX Pro overlays are deterministic and preserve canvas state',()=>{const run=(mode,time)=>{const calls=[];const g={addColorStop:(...x)=>calls.push(x)};const ctx={canvas:{width:1280,height:720},save:()=>calls.push('save'),restore:()=>calls.push('restore'),fillRect:(...x)=>calls.push(x),createLinearGradient:()=>g,createRadialGradient:()=>g};drawCreativeOverlay(ctx,mode,time);return calls};for(const mode of ['vhs','glitch','vignette','lightleak','dream']){const a=run(mode,2);assert.deepEqual(a,run(mode,2));assert.equal(a[0],'save');assert.equal(a.at(-1),'restore');assert.ok(a.length>2)}assert.deepEqual(run('normal',0),[])})
 
 test('procedural sound assets generate bounded deterministic PCM WAV files',async()=>{const {soundAssets,soundAssetWav}=await import('../src/services/nexoraAssets.js');assert.equal(soundAssets.length,20);assert.equal(new Set(soundAssets.map(s=>s.id)).size,20);assert.equal(soundAssets.filter(s=>s.kind==='music').length,4);for(const s of soundAssets){const a=soundAssetWav(s.id),b=soundAssetWav(s.id),v=new DataView(a);assert.deepEqual(new Uint8Array(a),new Uint8Array(b));assert.equal(String.fromCharCode(...new Uint8Array(a,0,4)),'RIFF');assert.equal(v.getUint32(24,true),24000);assert.equal(v.getUint16(34,true),16);assert.equal(v.getUint32(40,true),Math.round(24000*s.duration)*2);assert.equal(v.getInt16(44,true),0);let peak=0;for(let i=44;i<a.byteLength;i+=2)peak=Math.max(peak,Math.abs(v.getInt16(i,true)));assert.ok(peak>0&&peak<=17040)}assert.throws(()=>soundAssetWav('unknown'))})
@@ -770,4 +770,32 @@ test('montage folder backup deduplicates reused clips, separates equal names and
  await assert.rejects(readMontageBackup(folder()),/no coincide/)
  const controller=new AbortController();controller.abort()
  await assert.rejects(readMontageBackup(folder(),{signal:controller.signal}),/cancelada/)
+})
+
+test('analog styles render deterministic bounded textures, and text designs survive project validation',async()=>{
+ const {textDesigns,strongCameraModes,strongCameraKeys}=await import(projectUrl)
+ for(const filter of ['super8','disposable','camcorder','filmmono','filmwarm','instant']){
+  assert.equal(cleanClipLook({filter}).filter,filter)
+  const render=()=>{const calls=[];const g={addColorStop:(...a)=>calls.push(a)};const ctx={canvas:{width:1280,height:720},save:()=>calls.push('save'),restore:()=>calls.push('restore'),fillRect:(...a)=>calls.push(a),createRadialGradient:()=>g,createLinearGradient:()=>g};drawCreativeOverlay(ctx,filter,1.5);return calls}
+  const calls=render();assert.deepEqual(calls,render());assert.equal(calls[0],'save');assert.equal(calls.at(-1),'restore');assert.ok(calls.length>100)
+ }
+ for(const design of textDesigns){const [l]=cleanLayers([{id:'test',type:'text',text:'Título',design:design.value,start:0,end:5,enter:'pop',exit:'swing'}]);assert.equal(l.design,design.value);assert.equal(l.enter,'pop');assert.equal(l.exit,'swing');assert.ok(animatedLayer(l,.25).size>0)}
+ for(const mode of strongCameraModes){const keys=strongCameraKeys(mode.id,12,{},1.4);assert.equal(keys[0].time,0);assert.equal(keys.at(-1).time,12);assert.ok(keys.every(k=>k.cameraZoom>=1&&k.cameraZoom<=3&&Math.abs(k.cameraX)<=1));assert.ok(keys.some(k=>k.cameraZoom>1.5))}
+ assert.deepEqual(strongCameraKeys('invalid',12),[])
+})
+test('four-slot templates use real user files and persist animated clip looks in portable montages',async()=>{
+ const {slotTemplates,slotTemplateClips}=await import(projectUrl)
+ let n=0
+ const a={file:{name:'clip.mp4',size:1000,type:'video/mp4'},duration:20,url:'blob:one'},b={file:{name:'foto.jpg',size:500,type:'image/jpeg'},duration:10,url:'blob:two'}
+ for(const p of slotTemplates){
+  const clips=slotTemplateClips(p.id,[a,b,a,b],()=> 'slot-'+(++n),'Mi historia')
+  assert.equal(clips.length,4);assert.equal(clips[0].file,a.file);assert.equal(clips[1].file,b.file);assert.equal(clips[2].file,a.file)
+  assert.equal(clips.reduce((sum,c)=>sum+clipOutputDuration(c),0),14)
+  assert.equal(clips[0].look.filter,p.filter);assert.ok(clips[0].look.sceneKeys.length>1)
+  assert.ok(clips[0].look.layers.some(l=>l.text==='Mi historia'))
+  const restored=restoreMontageProject(montageProject(clips,{formatMode:'vertical'}),[a,b])
+  assert.deepEqual(restored.clips[0].look,clips[0].look)
+  if(p.id==='sweet-moments')assert.equal(clips[1].look.layers.length,4)
+ }
+ assert.throws(()=>slotTemplateClips('sweet-moments',[a],()=> 'x'))
 })
