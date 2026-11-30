@@ -821,3 +821,41 @@ test('template demo timeline matches the four editable photo slots and original 
  }
  assert.throws(()=>drawDemoScene({},'invalid',0))
 })
+
+test('creative home uses existing tool IDs, accent-insensitive search and four most recent local plans',async()=>{
+ const {creativeHomeTools,recentCreativePlans,workspaceTool,workspaceTools}=await import('../src/services/nexoraWorkspace.js')
+ assert.equal(creativeHomeTools().length,workspaceTools.length)
+ assert.ok(creativeHomeTools().every(t=>workspaceTool(t.id)===t.id))
+ assert.equal(creativeHomeTools('musica')[0].id,'audio')
+ assert.equal(creativeHomeTools('subtitulos')[0].id,'text')
+ assert.deepEqual(creativeHomeTools('inexistente'),[])
+ const plans=Array.from({length:6},(_,i)=>({id:'plan-'+i,title:'Producción '+i,updatedAt:i}))
+ assert.deepEqual(recentCreativePlans(plans).map(p=>p.id),['plan-5','plan-4','plan-3','plan-2'])
+ assert.deepEqual(recentCreativePlans(null),[])
+})
+
+test('photo studio bounds dimensions, keeps crop covered, and validates non-destructive settings',async()=>{
+ const {photoSettings,photoOutputSize,photoGeometry,drawPhoto}=await import('../src/services/nexoraPhoto.js')
+ assert.deepEqual(photoOutputSize(4000,3000),{width:4000,height:3000})
+ assert.deepEqual(photoOutputSize(4000,3000,{rotation:90}),{width:3000,height:4000})
+ assert.deepEqual(photoOutputSize(4000,3000,{format:'square'}),{width:3000,height:3000})
+ assert.deepEqual(photoOutputSize(4000,3000,{format:'portrait'}),{width:2400,height:3000})
+ assert.deepEqual(photoOutputSize(6000,4000),{width:4096,height:2731})
+ assert.throws(()=>photoOutputSize(8000,4000))
+ assert.equal(photoSettings({zoom:9}).zoom,3)
+ assert.equal(photoSettings({rotation:45,look:'bad'}).rotation,0)
+ for(const rotation of [0,90,180,270]){
+  const g=photoGeometry(4000,3000,960,960,{rotation,zoom:2,panX:1,panY:-1})
+  const rw=rotation%180===0?4000:3000,rh=rotation%180===0?3000:4000
+  assert.ok(g.x-rw*g.scale/2<=.001&&g.x+rw*g.scale/2>=959.999)
+  assert.ok(g.y-rh*g.scale/2<=.001&&g.y+rh*g.scale/2>=959.999)
+ }
+ const calls=[],ctx=new Proxy({canvas:{width:960,height:540}},{get:(o,k)=>k in o?o[k]:(...a)=>calls.push([k,...a]),set:(o,k,v)=>{o[k]=v;return true}})
+ drawPhoto(ctx,{width:4000,height:3000},{rotation:90,mirror:true,look:'vintage'})
+ assert.equal(calls[0][0],'save');assert.equal(calls.at(-1)[0],'restore')
+ assert.ok(calls.some(c=>c[0]==='rotate'&&c[1]===Math.PI/2))
+ assert.ok(calls.some(c=>c[0]==='scale'&&c[1]===-1))
+ assert.match(ctx.filter,/sepia/)
+ const {creativeHomeTools}=await import('../src/services/nexoraWorkspace.js')
+ assert.ok(creativeHomeTools('fotografia').some(t=>t.id==='photo'))
+})

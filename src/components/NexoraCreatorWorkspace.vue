@@ -20,7 +20,7 @@
 <script setup>
 import {ref,computed,watch} from 'vue'
 import {workspaceLimit,workspaceCategories,workspaceSteps,workspaceTools,workspaceKey,cleanWorkspacePlan,cleanWorkspacePlans,workspaceProgress,workspaceNextTool,workspaceStages,workspaceAssetRoles,workspaceAssetLimit,cleanWorkspaceAsset,workspaceAssetSummary,workspaceRequestId,workspaceRequestPlan} from '../services/nexoraWorkspace'
-const props=defineProps({userId:[String,Number],disabled:Boolean,initialRequest:Object})
+const props=defineProps({userId:[String,Number],disabled:Boolean,initialRequest:Object,initialPlanId:String})
 defineEmits(['open','drafts','request'])
 const storageKey=computed(()=>workspaceKey(props.userId)),plans=ref([]),query=ref(''),status=ref('')
 const blank=()=>({id:'',title:'',category:'video',group:'',requestId:null,customerRef:null,stage:'planning',assets:[],notes:'',steps:[],updatedAt:0})
@@ -42,6 +42,7 @@ const categoryLabel=id=>workspaceCategories.find(c=>c.value===id)?.label||'Video
 watch(storageKey,key=>{plans.value=[];draft.value=blank();query.value='';stageFilter.value='';groupFilter.value='';status.value='';if(key)try{plans.value=cleanWorkspacePlans(JSON.parse(localStorage.getItem(key)||'[]'))}catch{status.value='No se pudo leer la planificación local.'}},{immediate:true})
 function choose(p){draft.value={...p,steps:[...p.steps],assets:p.assets.map(a=>({...a}))};status.value=''}
 watch(()=>props.initialRequest,request=>{if(!storageKey.value||!request)return;try{const existing=workspaceRequestPlan(plans.value,request);if(existing){choose(existing);return}const id=workspaceRequestId(request.id);draft.value={...blank(),title:'Solicitud #'+id,requestId:id,customerRef:workspaceRequestId(request.customerId)};status.value='Solicitud vinculada al borrador local. Guarda el plan para conservar la referencia.'}catch(e){status.value=e.message}},{immediate:true})
+watch([()=>props.initialPlanId,plans],([id])=>{if(id){const match=plans.value.find(p=>p.id===id);if(match&&draft.value.id!==id)choose(match)}},{immediate:true})
 function newPlan(){draft.value=blank();status.value=''}
 function persist(next){if(!storageKey.value)throw Error('Cuenta no identificada.');const cleaned=cleanWorkspacePlans(next);localStorage.setItem(storageKey.value,JSON.stringify(cleaned));plans.value=cleaned}
 function save(){if(props.disabled)return;try{if(!saved.value&&plans.value.length>=workspaceLimit)throw Error('Máximo 30 planes.');const plan=cleanWorkspacePlan({...draft.value,id:draft.value.id||crypto.randomUUID(),updatedAt:Date.now()});persist(saved.value?plans.value.map(p=>p.id===plan.id?plan:p):[plan,...plans.value]);choose(plan);status.value='Plan guardado en este navegador.'}catch(e){status.value=e.message||'No se pudo guardar.'}}
