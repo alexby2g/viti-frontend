@@ -1,6 +1,7 @@
 <template>
  <q-card dark class="photo-studio">
-  <header><div><small>NEXORA / PHOTO STUDIO</small><h2>Editor de fotografías</h2></div><div class="photo-actions"><q-btn outline color="deep-orange" icon="dashboard" label="Collages y comparador" no-caps :disable="busy" @click="multiPhotoOpen=true"/><q-btn flat round icon="close" aria-label="Cerrar editor de fotos" :disable="busy" @click="close"/></div></header>
+  <header><div><small>NEXORA / PHOTO STUDIO</small><h2>Editor de fotografías</h2></div><div class="photo-actions"><q-btn outline color="deep-orange" icon="dashboard" label="Collages y comparador" no-caps :disable="busy" @click="multiPhotoOpen=true"/><q-btn outline color="deep-orange" icon="video_library" label="Multi Video" no-caps :disable="busy" @click="multiVideoOpen=true"/><q-btn flat round icon="close" aria-label="Cerrar editor de fotos" :disable="busy" @click="close"/></div></header>
+  <q-dialog v-model="multiVideoOpen" persistent maximized><NexoraMultiVideoStudio v-if="multiVideoOpen" @close="multiVideoOpen=false"/></q-dialog>
   <q-dialog v-model="multiPhotoOpen" persistent maximized><NexoraMultiPhotoStudio v-if="multiPhotoOpen" @close="multiPhotoOpen=false"/></q-dialog>
   <q-banner v-if="error" dense class="bg-negative text-white">{{error}}</q-banner>
   <div class="photo-work">
@@ -32,12 +33,13 @@ import {photoSettings,photoFormats,photoLooks,photoOutputSize,drawPhoto} from '.
 import NexoraFilterLibrary from './NexoraFilterLibrary.vue'
 import NexoraVisualEffects from './NexoraVisualEffects.vue'
 import NexoraMultiPhotoStudio from './NexoraMultiPhotoStudio.vue'
+import NexoraMultiVideoStudio from './NexoraMultiVideoStudio.vue'
 import {allGraphicAssets,graphicCategories,graphicPreview,graphicExportCanvas} from '../services/nexoraGraphics'
 import {photoStickerLimit,cleanPhotoStickers,movePhotoSticker} from '../services/nexoraPhotoStickers'
 import {useStickerFavorites,browseStickers} from '../services/nexoraStickerFavorites'
 import {photoSourceIdentity,cleanPhotoBackup,readPhotoBackup,matchesPhotoSource,photoBackupLimit} from '../services/nexoraPhotoBackup'
 const emit=defineEmits(['close'])
-const multiPhotoOpen=ref(false)
+const multiPhotoOpen=ref(false),multiVideoOpen=ref(false)
 const canvas=ref(null),settings=ref(photoSettings()),original=ref(false),busy=ref(false),error=ref(''),status=ref(''),fileName=ref(''),sourceSize=ref(null)
 let image=null,sourceFile=null,disposed=false,downloaded=false
 const {favorites:stickerFavorites,storageWarning:stickerWarning,toggle:toggleStickerFavorite}=useStickerFavorites()

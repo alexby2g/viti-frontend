@@ -1207,3 +1207,11 @@ test('multi-photo backup retains ordered original identities, geometry and resol
  const {tryGpuVignette}=await import('../src/services/nexoraGpuVignette.js')
  assert.equal(tryGpuVignette({canvas:{}},.5),false)
 })
+
+
+test('multi-video compositions cap duration to shortest source and use even dimensions',async()=>{
+ const {multiVideoDuration,multiVideoSize,multiVideoMaxBytes}=await import('../src/services/nexoraMultiVideo.js')
+ assert.equal(multiVideoDuration([40,22],30),22);assert.equal(multiVideoDuration([40,80],60),30)
+ assert.throws(()=>multiVideoDuration([0,5],5));assert.throws(()=>multiVideoDuration([4],5));assert.equal(multiVideoMaxBytes,104857600)
+ assert.deepEqual(multiVideoSize('polaroid-stack'),{width:406,height:720})
+})
