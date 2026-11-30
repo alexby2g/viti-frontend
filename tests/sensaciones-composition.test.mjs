@@ -729,3 +729,22 @@ test('local backup includes media without reading it and keeps filenames and mis
  const controller=new AbortController();controller.abort()
  await assert.rejects(saveLocalBackup(folder(),project,plan,{signal:controller.signal}))
 })
+
+test('folder restore reads only the named original and permitted attachments, without loading media into memory',async()=>{
+ const {readLocalBackup,backupFileName}=await import('../src/services/nexoraLocalBackup.js')
+ const original={name:'original.mp4',size:1073741824,type:'video/mp4'},voice={name:'voz.webm',size:120,type:'audio/webm'}
+ const project={format:'sensaciones-video-lab-v1',source:{name:original.name,size:original.size,duration:900},settings:{selection:{start:10,end:30},clips:[]},attachments:{voice:voice.name,music:'faltante.wav'}}
+ const json=JSON.stringify(project),files={'proyecto.json':{size:json.length,text:async()=>json},'original/original.mp4':original,'narracion/voz.webm':voice}
+ const accessed=[]
+ function folder(prefix=''){return {async getDirectoryHandle(name){return folder(prefix+name+'/')},async getFileHandle(name){const path=prefix+name;accessed.push(path);if(!files[path])throw Error('missing');return {async getFile(){return files[path]}}}}}
+ const restored=await readLocalBackup(folder(),projectSettings)
+ assert.equal(restored.files.original,original);assert.equal(restored.files.narracion,voice)
+ assert.deepEqual(restored.missing,['musica'])
+ assert.deepEqual(restored.settings.selection,{start:10,end:30})
+ assert.ok(!accessed.some(p=>p.includes('exportacion')))
+ files['original/original.mp4']={...original,size:1}
+ await assert.rejects(readLocalBackup(folder(),projectSettings),/tamaño del original/)
+ assert.throws(()=>backupFileName('a'+String.fromCharCode(0)+'.mp4'))
+ const controller=new AbortController();controller.abort()
+ await assert.rejects(readLocalBackup(folder(),projectSettings,{signal:controller.signal}),/cancelada/)
+})
