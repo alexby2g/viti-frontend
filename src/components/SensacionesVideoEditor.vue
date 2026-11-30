@@ -51,7 +51,7 @@
             <q-select dark outlined v-model="formatMode" :options="[{label:'Original',value:'original'},{label:'Horizontal 16:9',value:'wide'},{label:'Vertical 9:16 · Reels y Shorts',value:'vertical'},{label:'Cuadrado 1:1',value:'square'}]" emit-value map-options label="Formato" :disable="working"/>
             <q-select dark outlined v-model="fit" :options="[{label:'Encajar sin recortar',value:'contain'},{label:'Llenar · recorte centrado',value:'cover'}]" emit-value map-options label="Encuadre" :disable="working"/>
           </div>
-          <div class="filter-heading"><h4>Filtros</h4><small>{{creativeFilters.length}} estilos incluidos</small></div><q-input dark dense outlined clearable v-model="filterQuery" label="Buscar filtro o categoría" :disable="working"/><p v-if="!visibleFilters.length" class="note">No hay filtros que coincidan.</p><div class="filter-gallery" aria-label="Elegir filtro"><button v-for="preset in visibleFilters" :key="preset.value" type="button" :aria-pressed="filter===preset.value" :class="{chosen:filter===preset.value}" :disabled="working" @click="filter=preset.value;showOriginal=false"><span class="filter-sample" :data-look="preset.value" :style="preset.filter?{filter:preset.filter.trim()}:undefined" aria-hidden="true"/><span>{{preset.label}}</span></button></div><p class="note">Muestras de estilo orientativas. El visor muestra el filtro aplicado a tu video.</p><p class="note">Los estilos analógicos combinan color con grano animado, viñeta, rayas o fugas de luz según la cámara. Previsualiza y exporta con el mismo compositor.</p>
+          <div class="filter-heading"><h4>Filtros</h4><small>{{creativeFilters.length}} estilos incluidos</small></div><q-input dark dense outlined clearable v-model="filterQuery" label="Buscar filtro o categoría" :disable="working"/><p v-if="!visibleFilters.length" class="note">No hay filtros que coincidan.</p><div class="filter-gallery" aria-label="Elegir filtro"><button v-for="preset in visibleFilters" :key="preset.value" type="button" :aria-pressed="filter===preset.value" :class="{chosen:filter===preset.value}" :disabled="working" @click="filter=preset.value;showOriginal=false"><span class="filter-sample" :data-look="preset.value" :style="preset.filter?{filter:preset.filter.trim()}:undefined" aria-hidden="true"/><span>{{preset.label}}</span></button></div><div class="volume"><span>Intensidad del filtro: {{filterIntensity}}%</span><q-slider dark v-model="filterIntensity" :min="0" :max="100" :step="1" color="deep-orange" aria-label="Intensidad del filtro" :disable="working||filter==='normal'" @update:model-value="showOriginal=false"/></div><p class="note">Muestras de estilo orientativas. El visor muestra el filtro aplicado a tu video.</p><p class="note">Los estilos analógicos combinan color con grano animado, viñeta, rayas o fugas de luz según la cámara. Previsualiza y exporta con el mismo compositor.</p>
           <div v-for="control in colorControls" :key="control.label" class="volume"><span>{{control.label}}: {{Math.round(control.value.value*100)}}%</span><q-slider dark :model-value="control.value.value" @update:model-value="v=>control.value.value=v" :min="control.min" :max="control.max" :step=".05" color="deep-orange" :disable="working"/></div>
           <div class="volume"><span>Matiz: {{hue}}°</span><q-slider dark v-model="hue" :min="-180" :max="180" :step="1" color="deep-orange" :disable="working"/></div><q-btn flat color="deep-orange" label="Restablecer color" no-caps :disable="working" @click="resetColor"/>
         </section>
@@ -247,13 +247,13 @@ async function editSelectedClip(clip){
 }
 function restoreClipLook(raw){
  const look=cleanClipLook(raw||{})
- for(const key of ['cameraZoom','cameraX','cameraY','brightness','contrast','saturation','hue','orientation','fit','filter'])projectRefs[key].value=look[key]
+ for(const key of ['cameraZoom','cameraX','cameraY','brightness','contrast','saturation','hue','orientation','fit','filter','filterIntensity'])projectRefs[key].value=look[key]
  sceneKeys.value=look.sceneKeys;sceneSelected.value=null;overlayTitle.value=look.title;subtitle.value=look.subtitle;titleAnimation.value=look.titleAnimation;for(const key of ['titleX','titleY','titleSize','captionX','captionY','captionSize'])projectRefs[key].value=look[key];showOriginal.value=false
 }
 function applyVisualSettings(){
  if(!editingClipId.value||working.value||voiceActive.value||!duration.value)return
  if(!window.confirm('¿Guardar el recorte, títulos, capas, stickers, cámara animada, velocidad, volumen y corrección visual? Los fragmentos adicionales, SRT, ecualizador, música, narración, efectos de sonido y composición avanzada requieren Exportar y aplicar.'))return
- const look=cleanClipLook({...baseScene(),orientation:orientation.value,fit:fit.value,filter:filter.value,title:overlayTitle.value,subtitle:subtitle.value,titleAnimation:titleAnimation.value,titleX:titleX.value,titleY:titleY.value,titleSize:titleSize.value,captionX:captionX.value,captionY:captionY.value,captionSize:captionSize.value,layers:layers.value,sceneKeys:sceneKeys.value})
+ const look=cleanClipLook({...baseScene(),orientation:orientation.value,fit:fit.value,filter:filter.value,filterIntensity:filterIntensity.value,title:overlayTitle.value,subtitle:subtitle.value,titleAnimation:titleAnimation.value,titleX:titleX.value,titleY:titleY.value,titleSize:titleSize.value,captionX:captionX.value,captionY:captionY.value,captionSize:captionSize.value,layers:layers.value,sceneKeys:sceneKeys.value})
  try{if(!montageRef.value?.applyClipLook(editingClipId.value,look,{start:start.value,end:end.value},{speed:speed.value,volume:silent.value?0:volume.value}))throw new Error('El clip ya no está disponible.')}catch(e){error.value=e.message;return}
  stopSelection();secondaryNode?.pause();editingClipId.value=null;montageOpen.value=true
 }
@@ -277,7 +277,7 @@ const toolGroups=[
  {label:'TERMINAR',items:[{id:'audio',label:'Audio y sonidos',icon:'graphic_eq'},{id:'project',label:'Proyecto',icon:'settings'}]}
 ]
 const filterQuery=ref(''),visibleFilters=computed(()=>findCreativeFilters(creativeFilters,filterQuery.value))
-const clips=ref([]),transition=ref('cut'),formatMode=ref('original'),fit=ref('contain'),filter=ref('normal'),brightness=ref(1),contrast=ref(1),saturation=ref(1)
+const clips=ref([]),transition=ref('cut'),formatMode=ref('original'),fit=ref('contain'),filter=ref('normal'),filterIntensity=ref(100),brightness=ref(1),contrast=ref(1),saturation=ref(1)
 const cameraZoom=ref(1),cameraX=ref(0),cameraY=ref(0),orientation=ref(cleanOrientation()),equalizer=ref(cleanEqualizer())
 function rotateVideo(delta){orientation.value={...orientation.value,rotation:(orientation.value.rotation+delta+360)%360};showOriginal.value=false}
 const sceneKeys=ref([]),sceneSelected=ref(null)
@@ -311,7 +311,7 @@ function cameraPreset(kind){
 function applyLook(preset){
   if(working.value)return
   const color={brightness:preset.brightness,contrast:preset.contrast,saturation:preset.saturation,hue:preset.hue}
-  brightness.value=color.brightness;contrast.value=color.contrast;saturation.value=color.saturation;hue.value=color.hue;filter.value=preset.filter
+  brightness.value=color.brightness;contrast.value=color.contrast;saturation.value=color.saturation;hue.value=color.hue;filter.value=preset.filter;filterIntensity.value=100
   sceneKeys.value=sceneKeys.value.map(k=>({...k,...color}));showOriginal.value=false
 }
 const productionChoice=ref(''),productionCopy=ref({title:'',subtitle:'',closing:'',format:'original'}),productionApplied=ref(''),productionName=ref('')
@@ -328,7 +328,7 @@ function persistPersonal(next){try{localStorage.setItem(personalKey,JSON.stringi
 function savePersonal(){
  if(working.value||voiceActive.value||!productionChoice.value||personalPresets.value.length>=personalProductionLimit)return
  try{
-  const p=cleanPersonalProduction({id:layerId(),name:personalName.value,baseId:productionChoice.value,copy:{...productionCopy.value,format:formatMode.value},visual:{brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,filter:filter.value,fit:fit.value,transition:transition.value,zoom:sceneKeys.value.at(-1)?.cameraZoom??cameraZoom.value}})
+  const p=cleanPersonalProduction({id:layerId(),name:personalName.value,baseId:productionChoice.value,copy:{...productionCopy.value,format:formatMode.value},visual:{brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,filter:filter.value,filterIntensity:filterIntensity.value,fit:fit.value,transition:transition.value,zoom:sceneKeys.value.at(-1)?.cameraZoom??cameraZoom.value}})
   if(persistPersonal([...personalPresets.value,p])){personalName.value='';productionApplied.value='Plantilla personal guardada en este navegador.';error.value=''}
  }catch(e){error.value=e.message||'No se pudo guardar la plantilla.'}
 }
@@ -665,7 +665,7 @@ function resetWorkspace(){inspectorWidth.value=320;dockHeight.value=240;saveWork
 function saveWorkspace(){try{localStorage.setItem('sensaciones:workspace:v1',JSON.stringify({width:inspectorWidth.value,height:dockHeight.value}))}catch{}}
 onMounted(()=>{try{const p=JSON.parse(localStorage.getItem('sensaciones:workspace:v1')||'null');if(Number.isFinite(p?.width))inspectorWidth.value=Math.max(240,Math.min(480,p.width));if(Number.isFinite(p?.height))dockHeight.value=Math.max(130,Math.min(360,p.height))}catch{}})
 watch([inspectorWidth,dockHeight],saveWorkspace)
-const projectRefs={soundCues,orientation,equalizer,sceneKeys,speed,captions,height,silent,volume,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,titleAnimation,logoOpacity,musicVolume,musicLoop,voiceVolume,voiceOffset,titleX,titleY,titleSize,captionX,captionY,captionSize}
+const projectRefs={soundCues,orientation,equalizer,sceneKeys,speed,captions,height,silent,volume,transition,formatMode,fit,filter,filterIntensity,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,titleAnimation,logoOpacity,musicVolume,musicLoop,voiceVolume,voiceOffset,titleX,titleY,titleSize,captionX,captionY,captionSize}
 const timelineZoom=ref(1),undoStack=ref([]),redoStack=ref([]),historyBaseline=ref('')
 let historyTimer=null,historyApplying=false
 const imageSignature=computed(()=>JSON.stringify(layers.value.filter(l=>l.type==='image').map(l=>[l.id,l.data]).sort((a,b)=>a[0].localeCompare(b[0]))))
@@ -845,7 +845,7 @@ function addClip(){if(clips.value.length<12&&end.value-start.value>=.5&&queuedDu
 function splitClip(){if(clips.value.length<=10&&current.value-start.value>=.5&&end.value-current.value>=.5&&queuedDuration.value+end.value-start.value<=300)clips.value=[...clips.value,{start:start.value,end:current.value},{start:current.value,end:end.value}]}
 function moveClip(i,delta){const next=[...clips.value];if(i+delta<0||i+delta>=next.length)return;[next[i],next[i+delta]]=[next[i+delta],next[i]];clips.value=next}
 function removeClip(i){clips.value=clips.value.filter((_,j)=>j!==i)}
-function resetColor(){brightness.value=1;contrast.value=1;saturation.value=1;hue.value=0;filter.value='normal'}
+function resetColor(){brightness.value=1;contrast.value=1;saturation.value=1;hue.value=0;filter.value='normal';filterIntensity.value=100}
 let controller=null,selectionPlaying=false
 function clearResult(){if(result.value)resultStale.value=true}
 function discardResult(){if(resultUrl.value)URL.revokeObjectURL(resultUrl.value);resultUrl.value='';result.value=null;resultStale.value=false;downloadRequested.value=false}
@@ -873,7 +873,7 @@ async function runLongExport(){
  if(creative&&clips.value.length){longStatus.value='Retira o guarda la secuencia antes de exportar un solo original en modo creativo.';return}
  if(creative&&(effects.value.pip.enabled||soundCues.value.length)){longStatus.value='El modo creativo largo no admite segundo video ni efectos de sonido temporizados. Guarda tu proyecto y desactívalos, o utiliza la exportación normal.';return}
  if(!window.confirm(creative?'Exportar el recorte con títulos, capas, música y narración en un único archivo experimental. ¿Continuar?':'Se exportará el recorte básico del archivo original '+(single?'en un único archivo (experimental)':'en partes independientes')+'. Los elementos avanzados del proyecto no se incluirán. ¿Continuar?'))return
- const plan=longPlan.value,file=source.value,settings={speed:speed.value,maxHeight:height.value,silent:silent.value,volume:volume.value,options:{format:formatMode.value,fit:fit.value,filter:filter.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,orientation:orientation.value,equalizer:equalizer.value}}
+ const plan=longPlan.value,file=source.value,settings={speed:speed.value,maxHeight:height.value,silent:silent.value,volume:volume.value,options:{format:formatMode.value,fit:fit.value,filter:filter.value,filterIntensity:filterIntensity.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,orientation:orientation.value,equalizer:equalizer.value}}
  if(creative){
   const cues=parseCues();if(!cues){longStatus.value=error.value;return}
   try{const {layerImages:unusedImages,...visual}=layerOptions();void unusedImages;Object.assign(settings,{longCreative:true,options:{...settings.options,...visual,secondaryVideo:null,effects:cleanEffects(effects.value),layers:cleanLayers(layers.value),cues,titleAnimation:titleAnimation.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,logoOpacity:logoOpacity.value,transition:transition.value},logoFile:logoFile.value,musicFile:musicFile.value,musicVolume:musicVolume.value,musicLoop:musicLoop.value,voiceFile:voiceFile.value,voiceVolume:voiceVolume.value,voiceOffset:voiceOffset.value});validateLongCreative({...settings,total:plan.total})}catch(e){longStatus.value=e.message;return}
@@ -938,14 +938,14 @@ async function generate(){
   const cues=parseCues();if(!cues)return
   if(!confirmDiscardResult())return
   stopSelection();clearResult();error.value='';working.value=true;progress.value=0;stage.value='Exportando edición';controller=new AbortController()
-  try{const output=await renderTrim({source:source.value,start:start.value,end:end.value,segments:clips.value.length?clips.value:undefined,speed:speed.value,options:{...layerOptions(),effects:cleanEffects(effects.value),secondaryVideo:null,layers:cleanLayers(layers.value),cues,titleAnimation:titleAnimation.value,format:formatMode.value,fit:fit.value,filter:filter.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,logoOpacity:logoOpacity.value,transition:transition.value},secondaryFile:effects.value.pip.enabled?secondaryFile.value:null,logoFile:logoFile.value,musicFile:musicFile.value,musicVolume:musicVolume.value,musicLoop:musicLoop.value,voiceFile:voiceFile.value,voiceVolume:voiceVolume.value,voiceOffset:voiceOffset.value,soundCues:cleanSoundCues(soundCues.value),maxHeight:height.value,silent:silent.value,volume:volume.value,maxBytes:localExportLimit,signal:controller.signal,onProgress:v=>progress.value=v});discardResult();result.value=output;resultUrl.value=URL.createObjectURL(output)}
+  try{const output=await renderTrim({source:source.value,start:start.value,end:end.value,segments:clips.value.length?clips.value:undefined,speed:speed.value,options:{...layerOptions(),effects:cleanEffects(effects.value),secondaryVideo:null,layers:cleanLayers(layers.value),cues,titleAnimation:titleAnimation.value,format:formatMode.value,fit:fit.value,filter:filter.value,filterIntensity:filterIntensity.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,logoOpacity:logoOpacity.value,transition:transition.value},secondaryFile:effects.value.pip.enabled?secondaryFile.value:null,logoFile:logoFile.value,musicFile:musicFile.value,musicVolume:musicVolume.value,musicLoop:musicLoop.value,voiceFile:voiceFile.value,voiceVolume:voiceVolume.value,voiceOffset:voiceOffset.value,soundCues:cleanSoundCues(soundCues.value),maxHeight:height.value,silent:silent.value,volume:volume.value,maxBytes:localExportLimit,signal:controller.signal,onProgress:v=>progress.value=v});discardResult();result.value=output;resultUrl.value=URL.createObjectURL(output)}
   catch(e){error.value=e.message||'No se pudo exportar el video.'}
   finally{working.value=false;controller=null}
 }
 function download(){if(!result.value)return;const a=document.createElement('a');a.href=resultUrl.value;a.download=result.value.name;a.click();downloadRequested.value=true}
 function useResult(){if(result.value&&!resultStale.value&&result.value.size<=props.maxBytes&&window.confirm('El borrador todavía no está guardado en el servidor. Descarga primero una copia y confirma que la tienes antes de continuar. ¿Deseas continuar al formulario?'))emit('result',result.value)}
 onMounted(()=>{if(props.initialFile)selectLocal(props.initialFile);const entry=workspaceTool(props.initialTool);if(['montage','thumbnail','brand'].includes(entry)){pendingWorkspaceTool='media';nextTick(()=>{if(entry==='montage')openMontage();else if(entry==='thumbnail')openThumbnail();else openBrandKit()})}})
-watch([voiceFile,voiceVolume,voiceOffset,soundCues,speed,titleAnimation,captions,height,silent,volume,clips,transition,formatMode,fit,filter,brightness,contrast,saturation,hue,overlayTitle,subtitle,logoFile,logoOpacity,musicFile,musicVolume,musicLoop,cameraZoom,cameraX,cameraY],clearResult)
+watch([voiceFile,voiceVolume,voiceOffset,soundCues,speed,titleAnimation,captions,height,silent,volume,clips,transition,formatMode,fit,filter,filterIntensity,brightness,contrast,saturation,hue,overlayTitle,subtitle,logoFile,logoOpacity,musicFile,musicVolume,musicLoop,cameraZoom,cameraX,cameraY],clearResult)
 let monitorTime=0,clipHint=null,drag=null,monitorLogo=null,logoRevision=0,disposed=false
 let previewEq=null,eqUnavailableVideo=null
 let cuePreview=null,musicPreview=null,voicePreview=null,cuePreviewFailed=false,musicPreviewFailed=false,voicePreviewFailed=false
@@ -1047,7 +1047,7 @@ function renderMonitor(event=null,captureCanvas=null){
   }
   monitorTime=Math.min(totalDuration.value,at);outputClock.value=monitorTime
   syncSecondary(secondaryNode,effects.value.pip,monitorTime,playing.value&&!working.value,()=>{error.value='No se pudo reproducir el segundo video.'})
-  drawComposition(ctx,v,{...layerOptions(),transition:transition.value,fit:fit.value,filter:filter.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,cues:trackCues.value,titleAnimation:titleAnimation.value,logoOpacity:logoOpacity.value},monitorLogo,fade,monitorTime,totalDuration.value)
+  drawComposition(ctx,v,{...layerOptions(),transition:transition.value,fit:fit.value,filter:filter.value,filterIntensity:filterIntensity.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,cues:trackCues.value,titleAnimation:titleAnimation.value,logoOpacity:logoOpacity.value},monitorLogo,fade,monitorTime,totalDuration.value)
   if(captureCanvas)return
   if(!working.value&&activeTool.value==='layers'&&selectedLayer.value&&layerActive(selectedLayer.value,monitorTime))drawLayerSelection(ctx,animatedLayer(selectedLayer.value,monitorTime),layerImages.get(selectedLayerId.value))
   if(activeTool.value==='effects'&&!working.value){const e=effects.value[movingEffect.value];if(e.enabled){ctx.save();ctx.strokeStyle='#ff985c';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(e.x*w-10,e.y*h);ctx.lineTo(e.x*w+10,e.y*h);ctx.moveTo(e.x*w,e.y*h-10);ctx.lineTo(e.x*w,e.y*h+10);ctx.stroke();ctx.restore()}}
@@ -1115,7 +1115,7 @@ function refreshMonitorLoop(){monitorLoop.sync();if(!document.hidden&&!working.v
 watch([playing,working,montageOpen,previewQuality],refreshMonitorLoop)
 watch([orientation,equalizer],()=>{clearResult();nextTick(renderMonitor)},{deep:true})
 watch(sceneKeys,()=>{clearResult();nextTick(renderMonitor)},{deep:true})
-watch([showOriginal,height,formatMode,fit,filter,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,trackCues,titleAnimation,logoOpacity,transition,speed,clips,start,end],()=>nextTick(renderMonitor))
+watch([showOriginal,height,formatMode,fit,filter,filterIntensity,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,trackCues,titleAnimation,logoOpacity,transition,speed,clips,start,end],()=>nextTick(renderMonitor))
 watch([speed,silent,volume],syncAudio)
 watch(logoFile,async file=>{const id=++logoRevision;monitorLogo?.close();monitorLogo=null;if(file){try{const bitmap=await createImageBitmap(file);if(disposed||id!==logoRevision){bitmap.close();return}if(bitmap.width*bitmap.height>16000000){bitmap.close();error.value='Logotipo demasiado grande.';return}monitorLogo=bitmap}catch{error.value='No se pudo abrir el logotipo.'}}renderMonitor()})
 onMounted(()=>{document.addEventListener('visibilitychange',refreshMonitorLoop);refreshMonitorLoop()})
