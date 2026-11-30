@@ -85,7 +85,7 @@
           <h3>Capas libres</h3><section v-if="activeBrand" class="lab-panel brand-tools"><strong>Recursos de {{activeBrand.name}}</strong><div class="options"><q-btn v-for="item in brandLayerOptions" :key="item.value" flat dense no-caps color="deep-orange" :label="item.label" :disable="working||voiceActive" @click="addBrandLayers(item.value)"/></div><q-btn v-if="activeBrand.logo" outline color="deep-orange" label="Aplicar logotipo al video" no-caps :disable="working||voiceActive" @click="applyBrandLogo"/><p class="note">Los textos quedan como capas editables; el logotipo se adjunta como marca de agua.</p></section><p class="note">Selecciona una capa y arrástrala sobre el video. Los tiempos corresponden al montaje final.</p>
           <div class="options"><q-btn outline color="deep-orange" icon="title" label="Texto libre" no-caps :disable="working||layers.length>=12" @click="addTextLayer('Tu texto')"/><q-btn outline color="deep-orange" icon="emoji_emotions" label="★" :disable="working||layers.length>=12" @click="addTextLayer('★')"/><q-btn outline color="deep-orange" label="♥" :disable="working||layers.length>=12" @click="addTextLayer('♥')"/></div>
           <q-file dark outlined :model-value="null" label="Sticker, PNG, JPG o WebP (1 MiB)" accept=".png,.jpg,.jpeg,.webp" :max-file-size="1048576" :disable="working||layers.length>=12||imageCount>=8" @update:model-value="addImageLayer" @rejected="error='Imagen no admitida o superior a 1 MiB.'"/>
-          <q-expansion-item dense expand-separator icon="collections" label="Asset Library · 12 gráficos" class="resource-panel"><div class="resource-colors"><label>Color del recurso <input type="color" v-model="resourceColor" :disabled="working"/></label><q-btn flat dense no-caps label="Nexora" @click="resourceColor='#ff681e'" :disable="working"/></div><div class="resource-grid"><button v-for="resource in resources" :key="resource.id" :disabled="working||layers.length>=12||imageCount>=8" @click="addResource(resource.id)"><q-icon :name="resource.icon" size="28px"/><span>{{resource.label}}</span></button></div></q-expansion-item>
+          <q-expansion-item dense expand-separator icon="collections" :label="'Recursos gráficos · '+graphicAssets.length" default-opened class="resource-panel"><p class="note">Elige un color, añade un gráfico como capa o guarda su PNG transparente. Son recursos originales generados en tu navegador.</p><div class="resource-colors"><label>Color <input type="color" v-model="resourceColor" :disabled="working||graphicBusy"/></label><button v-for="color in ['#ffffff','#ff681e','#ffd58a','#83d5f4','#b4ff90','#17181e']" :key="color" type="button" class="graphic-swatch" :style="{background:color}" :aria-label="'Color '+color" :aria-pressed="resourceColor.toLowerCase()===color" :disabled="working||graphicBusy" @click="resourceColor=color"/></div><div class="graphic-filters"><q-btn v-for="category in graphicCategories" :key="category.id" dense no-caps :outline="graphicCategory!==category.id" :color="graphicCategory===category.id?'deep-orange':'grey-4'" :label="category.label" :aria-pressed="graphicCategory===category.id" @click="graphicCategory=category.id"/></div><q-input dark outlined dense clearable v-model="graphicQuery" placeholder="Buscar gráficos" aria-label="Buscar gráficos"><template #prepend><q-icon name="search"/></template></q-input><p v-if="!visibleGraphics.length" class="note">No encontramos gráficos con esa búsqueda.</p><div class="resource-grid graphic-gallery"><div v-for="resource in visibleGraphics" :key="resource.id" class="graphic-card"><button type="button" class="graphic-add" :disabled="working||graphicBusy||layers.length>=12||imageCount>=8" :aria-label="'Añadir '+resource.label" @click="addResource(resource.id)"><span class="graphic-preview"><img v-if="graphicPreviews[resource.id]" :src="graphicPreviews[resource.id]" alt=""/><q-icon v-else :name="resource.icon" size="28px"/></span><span>{{resource.label}}</span></button><q-btn flat dense round icon="download" color="grey-4" :aria-label="'Descargar '+resource.label+' en PNG'" :disable="working||graphicBusy" @click="downloadResource(resource.id)"/></div></div><p v-if="layers.length>=12||imageCount>=8" class="note">Límite de capas alcanzado. Puedes descargar los recursos sin añadirlos al proyecto.</p><p v-if="graphicNotice" role="status" class="note">{{graphicNotice}}</p></q-expansion-item>
           <q-toggle dark v-model="snapEnabled" label="Ajustar a guías" :disable="working"/>
           <div class="layer-list"><button v-for="(layer,i) in [...layers].reverse()" :key="layer.id" :disabled="working" :class="{chosen:selectedLayerId===layer.id}" @click="selectLayer(layer.id)"><q-icon :name="layer.type==='image'?'image':'title'"/><span>{{layer.name}}</span><small>{{layers.length-i}}</small></button></div>
           <template v-if="selectedLayer">
@@ -216,6 +216,7 @@ import {readWaveform,recordVoice,sequenceWaveform,additionalWaveform,createPrevi
 import {drawComposition,outputSize,hitLayer,drawLayerSelection,layerActive,syncSecondary} from '../services/sensacionesComposition'
 import {mediaUrl} from '../services/sensacionesMedia'
 import {soundAssets,mixSoundCues} from '../services/nexoraAssets'
+import {graphicAssets,graphicCategories,findGraphicAssets,graphicCanvas} from '../services/nexoraGraphics'
 import {createPreviewTrack,previewOutputTime} from '../services/nexoraAudioPreview'
 import {canTrim,renderTrim} from '../services/sensacionesTrim'
 import {speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers,transitionOptions,creativeFilters,transitionAt,editorHistoryPush,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,eqPresets,cleanClipLook,productionCategories,findProductionPresets,productionTemplate,personalProductionLimit,cleanPersonalProduction,cleanPersonalProductions,personalProductionTemplate,quickClipPlan,quickClipLengths,timedTranscript,serializeSrt,moveMontage,cleanSoundCues,soundCueLimit} from '../services/sensacionesProject'
@@ -451,7 +452,11 @@ const layerImages=new Map()
 const selectedLayer=computed(()=>layers.value.find(l=>l.id===selectedLayerId.value))
 const motionOptions=[{label:'Sin animación',value:'none'},{label:'Fundido',value:'fade'},{label:'Deslizar',value:'slide'},{label:'Zoom',value:'zoom'}]
 const resourceColor=ref('#ff681e')
-const resources=[{id:'arrow',label:'Flecha',icon:'arrow_forward'},{id:'circle',label:'Círculo',icon:'radio_button_unchecked'},{id:'frame',label:'Marco',icon:'crop_free'},{id:'brand',label:'Nexora Studio',icon:'movie_creation'},{id:'spark',label:'Destello',icon:'auto_awesome'},{id:'label',label:'Rótulo',icon:'label'},{id:'play',label:'Reproducir',icon:'play_circle'},{id:'star',label:'Estrella',icon:'star'},{id:'check',label:'Confirmación',icon:'check_circle'},{id:'pin',label:'Ubicación',icon:'place'},{id:'quote',label:'Comillas',icon:'format_quote'},{id:'badge',label:'Insignia',icon:'verified'}]
+const graphicCategory=ref('all'),graphicQuery=ref(''),graphicNotice=ref(''),graphicBusy=ref(false)
+const visibleGraphics=computed(()=>findGraphicAssets(graphicCategory.value,graphicQuery.value))
+const graphicPreviews=computed(()=>Object.fromEntries(visibleGraphics.value.map(a=>{
+ try{return [a.id,graphicCanvas(a.id,resourceColor.value,96).toDataURL('image/png')]}catch{return [a.id,'']}
+})))
 const transformTarget=computed(()=>{const l=selectedLayer.value;if(!l)return {};return l.keyframes?.find(k=>k.time===activeKeyTime.value)||layerTransform(l,outputClock.value)})
 const canEditTransform=computed(()=>!!selectedLayer.value&&(!selectedLayer.value.keyframes?.length||activeKeyTime.value!==null))
 const canAddKey=computed(()=>{const l=selectedLayer.value;return !!l&&outputClock.value>=l.start&&outputClock.value<l.end&&outputClock.value<300&&((l.keyframes?.length||0)<24||l.keyframes?.some(k=>k.time===keyTime(outputClock.value)))})
@@ -488,24 +493,21 @@ function setTransform(key,value){
   const target=l.keyframes?.length?l.keyframes.find(k=>k.time===activeKeyTime.value):l
   if(target){target[key]=value;if(target!==l)seekOutput(target.time)}
 }
+async function graphicFile(id){
+ const canvas=graphicCanvas(id,resourceColor.value)
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+ if(!blob)throw new Error('No se pudo generar el recurso.')
+ return new File([blob],id+'.png',{type:'image/png'})
+}
 async function addResource(id){
-  if(working.value||layers.value.length>=12||imageCount.value>=8)return
-  const c=document.createElement('canvas');c.width=512;c.height=512;const ctx=c.getContext('2d')
-  ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=resourceColor.value;ctx.fillStyle=resourceColor.value;ctx.lineWidth=25
-  if(id==='arrow'){ctx.beginPath();ctx.moveTo(75,256);ctx.lineTo(426,256);ctx.lineTo(300,130);ctx.moveTo(426,256);ctx.lineTo(300,382);ctx.stroke()}
-  else if(id==='circle'){ctx.beginPath();ctx.arc(256,256,188,0,Math.PI*2);ctx.stroke()}
-  else if(id==='frame'){for(const [x,y,sx,sy] of [[55,55,1,1],[457,55,-1,1],[55,457,1,-1],[457,457,-1,-1]]){ctx.beginPath();ctx.moveTo(x+sx*120,y);ctx.lineTo(x,y);ctx.lineTo(x,y+sy*120);ctx.stroke()}}
-  else if(id==='spark'){ctx.beginPath();ctx.moveTo(256,25);ctx.quadraticCurveTo(273,232,487,256);ctx.quadraticCurveTo(273,276,256,487);ctx.quadraticCurveTo(236,276,25,256);ctx.quadraticCurveTo(236,232,256,25);ctx.fill()}
-  else if(id==='brand'){ctx.fillRect(52,180,408,150);ctx.fillStyle='#111116';ctx.font='bold 44px sans-serif';ctx.textAlign='center';ctx.fillText('NEXORA',256,245,370);ctx.font='24px sans-serif';ctx.fillText('STUDIO',256,287,370)}
-  else if(id==='label'){ctx.fillRect(55,210,402,92);ctx.fillStyle='#111116';ctx.fillRect(69,225,374,62)}
-  else if(id==='play'){ctx.beginPath();ctx.arc(256,256,195,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(215,155);ctx.lineTo(365,256);ctx.lineTo(215,357);ctx.closePath();ctx.fill()}
-  else if(id==='star'){ctx.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?90:210,x=256+Math.cos(a)*r,y=256+Math.sin(a)*r;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)}ctx.closePath();ctx.fill()}
-  else if(id==='check'){ctx.beginPath();ctx.arc(256,256,195,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(145,260);ctx.lineTo(225,340);ctx.lineTo(370,170);ctx.stroke()}
-  else if(id==='pin'){ctx.beginPath();ctx.moveTo(256,465);ctx.bezierCurveTo(200,378,91,294,91,205);ctx.arc(256,205,165,Math.PI,0);ctx.bezierCurveTo(421,294,312,378,256,465);ctx.closePath();ctx.fill();ctx.globalCompositeOperation='destination-out';ctx.beginPath();ctx.arc(256,205,62,0,Math.PI*2);ctx.fill()}
-  else if(id==='quote'){for(const x of [90,285]){ctx.fillRect(x,130,138,130);ctx.beginPath();ctx.moveTo(x+138,250);ctx.lineTo(x+30,390);ctx.lineTo(x+30,250);ctx.closePath();ctx.fill()}}
-  else if(id==='badge'){ctx.beginPath();for(let i=0;i<24;i++){const a=i*Math.PI/12-Math.PI/2,r=i%2?172:205,x=256+Math.cos(a)*r,y=256+Math.sin(a)*r;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)}ctx.closePath();ctx.fill();ctx.globalCompositeOperation='destination-out';ctx.beginPath();ctx.moveTo(150,260);ctx.lineTo(225,335);ctx.lineTo(360,180);ctx.stroke()}
-  else return
-  const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));if(blob)await addImageLayer(new File([blob],id+'.png',{type:'image/png'}))
+ if(working.value||graphicBusy.value||layers.value.length>=12||imageCount.value>=8)return
+ graphicBusy.value=true
+ try{const file=await graphicFile(id);if(disposed)return;await addImageLayer(file)}catch(e){graphicNotice.value=e.message||'No se pudo añadir el gráfico.'}finally{graphicBusy.value=false}
+}
+async function downloadResource(id){
+ if(working.value||graphicBusy.value)return
+ graphicBusy.value=true;graphicNotice.value=''
+ try{const file=await graphicFile(id);if(disposed)return;const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;a.download='nexora-'+file.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}catch(e){graphicNotice.value=e.message||'No se pudo guardar el PNG.'}finally{graphicBusy.value=false}
 }
 const imageCount=computed(()=>layers.value.filter(l=>l.type==='image').length)
 const titleX=ref(.5),titleY=ref(.16),titleSize=ref(.05),captionX=ref(.5),captionY=ref(.84),captionSize=ref(.04)
@@ -1087,4 +1089,6 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',handleMixVi
 .preview-audio-controls{display:grid;gap:4px;padding:9px 10px;border:1px solid #ffffff24;border-radius:7px;background:#22232a}.preview-audio-controls .note{margin:0;line-height:1.5}
 
 .voice-mix-controls{display:grid;gap:8px;padding:9px;border:1px solid #ffffff22;border-radius:8px}.workflow-editor .voice-track{background:#735b92;color:#fff;min-width:4px}
+
+.graphic-filters{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}.resource-colors{flex-wrap:wrap}.resource-colors .graphic-swatch{width:19px;height:19px;padding:0;border:1px solid #ffffff50;border-radius:50%;cursor:pointer}.graphic-swatch[aria-pressed="true"]{outline:2px solid #ff985c;outline-offset:2px}.graphic-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.graphic-card{min-width:0;display:flex;flex-direction:column;align-items:stretch;background:#22232a;border:1px solid #ffffff20;border-radius:7px;overflow:hidden}.graphic-gallery .graphic-add{border:0;border-radius:0;background:transparent;color:#e9e9ee;min-width:0;padding:6px;line-height:1.4}.graphic-preview{display:grid;place-items:center;width:100%;height:65px;background:repeating-conic-gradient(#393a43 0 25%,#2e2f37 0 50%) 50%/14px 14px;border-radius:5px}.graphic-preview img{width:60px;height:60px;object-fit:contain}.graphic-card>.q-btn{align-self:flex-end;margin:0 4px 3px}.graphic-add:focus-visible{outline:2px solid #ff985c;outline-offset:-2px}.resource-panel .note{margin:6px 0}
 </style>
