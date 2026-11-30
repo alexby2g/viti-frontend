@@ -19,9 +19,10 @@ function waitEvent(node,event,action,signal){
     try{action()}catch(e){finish(e)}
   })
 }
-export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{},diskSink=null,longCreative=false}){
+export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{},diskSink=null,longCreative=false,longMontage=false}){
   if(!canTrim())throw new Error('Usa Chrome, Edge o Brave de escritorio actualizado.')
-  if(diskSink&&!longCreative&&(segments||montage||secondaryFile||musicFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','filter','brightness','contrast','saturation','hue','orientation','equalizer'].includes(k))))throw Error('La exportación larga directa admite únicamente el recorte básico del original.')
+  if(diskSink&&longMontage&&(!montage||longCreative||segments||speed!==1||secondaryFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','transition'].includes(k))))throw Error('Configuración de montaje largo no compatible.')
+  if(diskSink&&!longCreative&&!longMontage&&(segments||montage||secondaryFile||musicFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','filter','brightness','contrast','saturation','hue','orientation','equalizer'].includes(k))))throw Error('La exportación larga directa admite únicamente el recorte básico del original.')
   if(diskSink&&longCreative)validateLongCreative({segments,montage,secondaryFile,soundCues,options,voiceFile,voiceOffset,total:(end-start)/speed})
   const timedEffects=cleanSoundCues(soundCues)
   const assembly=montage?normalizeMontage(montage):null
@@ -59,7 +60,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       stream=dest.stream
     }
     if(!isMontagePhoto(source)){await waitEvent(video,'loadeddata',()=>{video.src=url},signal);if(!video.videoWidth)throw new Error('Video no compatible.')}
-    const clips=diskSink?[longSingleRange(start,end,video.duration,speed)]:assembly||normalizeSegments(segments||[{start,end}],video.duration),total=clips.reduce((sum,c)=>sum+clipOutputDuration(c,speed),0)
+    const clips=assembly||(diskSink?[longSingleRange(start,end,video.duration,speed)]:normalizeSegments(segments||[{start,end}],video.duration)),total=clips.reduce((sum,c)=>sum+clipOutputDuration(c,speed),0)
     const seek=async time=>{if(Math.abs(video.currentTime-time)>.005)await waitEvent(video,'seeked',()=>{video.currentTime=time},signal)}
     const outputDuration=total
     if(outputDuration>(diskSink?longExportLimit:300)||outputDuration<.5)throw new Error(diskSink?'La duración final debe estar entre 0,5 segundos y 30 minutos.':'La duración final debe estar entre 0,5 segundos y 5 minutos.')

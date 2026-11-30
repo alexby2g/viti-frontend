@@ -175,6 +175,7 @@ export function keyPixels(data,key,threshold=.3,softness=.15){
 export const montagePhotoTypes=['image/jpeg','image/png','image/webp']
 export const isMontagePhoto=file=>montagePhotoTypes.includes(file?.type)
 export const montagePhotoDuration=10
+export const montageDurationLimit=1800
 export function normalizeMontage(input){
   if(!Array.isArray(input)||!input.length||input.length>12)throw new Error('Selecciona entre 1 y 12 clips.')
   const clips=input.map(c=>{
@@ -185,7 +186,7 @@ export function normalizeMontage(input){
   const embedded=clips.reduce((n,c)=>n+(c.look?.layers||[]).reduce((a,l)=>a+(l.type==='image'?l.data.length:0),0),0)
   if(embedded>montageImageBudget)throw new Error('Las imágenes de todos los clips superan el presupuesto de 8 MiB de datos incorporados. Quita o reduce stickers.')
   const total=clips.reduce((n,c)=>n+clipOutputDuration(c),0)
-  if(total>300.001)throw new Error('El montaje no puede superar cinco minutos.')
+  if(total>montageDurationLimit+.001)throw new Error('El montaje no puede superar 30 minutos.')
   return clips
 }
 export function moveMontage(clips,from,to){
@@ -540,7 +541,7 @@ export function pasteClipSettings(clips,id,settings,mode='visual'){
 export function cleanSoundtrack(raw={}){
  const a=raw?.attachment
  const attachment=a&&typeof a.name==='string'&&a.name.length<=255&&Number.isFinite(a.size)&&a.size>0&&a.size<=20971520?{name:a.name,size:a.size}:null
- return {attachment,volume:clamp(raw?.volume,0,1,.25),loop:raw?.loop!==false,fadeIn:clamp(raw?.fadeIn,0,5,0),fadeOut:clamp(raw?.fadeOut,0,5,0),offset:clamp(raw?.offset,0,300,0),sourceStart:clamp(raw?.sourceStart,0,86400,0),sourceEnd:Number.isFinite(raw?.sourceEnd)?clamp(raw.sourceEnd,0,86400,0):null}
+ return {attachment,volume:clamp(raw?.volume,0,1,.25),loop:raw?.loop!==false,fadeIn:clamp(raw?.fadeIn,0,5,0),fadeOut:clamp(raw?.fadeOut,0,5,0),offset:clamp(raw?.offset,0,montageDurationLimit,0),sourceStart:clamp(raw?.sourceStart,0,86400,0),sourceEnd:Number.isFinite(raw?.sourceEnd)?clamp(raw.sourceEnd,0,86400,0):null}
 }
 export function soundtrackGain(settings,time,duration){
  const s=cleanSoundtrack(settings)
