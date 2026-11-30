@@ -799,3 +799,25 @@ test('four-slot templates use real user files and persist animated clip looks in
  }
  assert.throws(()=>slotTemplateClips('sweet-moments',[a],()=> 'x'))
 })
+
+test('template demo timeline matches the four editable photo slots and original scenes draw deterministically',async()=>{
+ const {demoSceneAt,demoDuration,demoSceneSeconds,drawDemoScene}=await import('../src/services/nexoraTemplateDemo.js')
+ const {slotTemplates,slotTemplateClips}=await import(projectUrl)
+ assert.deepEqual(demoSceneAt(0),{index:0,local:0})
+ assert.deepEqual(demoSceneAt(3.5),{index:1,local:0})
+ assert.deepEqual(demoSceneAt(10.5),{index:3,local:0})
+ assert.equal(demoSceneAt(14).index,3)
+ assert.ok(demoSceneAt(14).local<3.5)
+ assert.equal(demoSceneAt(NaN).index,0)
+ let n=0
+ for(const p of slotTemplates){
+  const assets=Array.from({length:4},(_,i)=>({file:{name:p.id+'-'+i+'.png',type:'image/png',size:100},duration:10}))
+  const clips=slotTemplateClips(p.id,assets,()=> 'demo-'+(++n),'Prueba')
+  assert.equal(clips.reduce((sum,c)=>sum+clipOutputDuration(c),0),demoDuration)
+  assert.ok(clips.every(c=>clipOutputDuration(c)===demoSceneSeconds))
+  const run=i=>{const calls=[];const gradient={addColorStop:(...a)=>calls.push(a)};const ctx=new Proxy({canvas:{width:270,height:480},createLinearGradient:()=>gradient},{get:(o,k)=>k in o?o[k]:(...a)=>calls.push([k,...a]),set:()=>true});drawDemoScene(ctx,p.id,i);return calls}
+  for(let i=0;i<4;i++){assert.deepEqual(run(i),run(i));assert.ok(run(i).some(c=>c[0]==='fillRect'));assert.equal(run(i).at(-1)[0],'restore')}
+  assert.notDeepEqual(run(0),run(1))
+ }
+ assert.throws(()=>drawDemoScene({},'invalid',0))
+})
