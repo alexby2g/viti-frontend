@@ -92,3 +92,13 @@ export async function writeLongReceipt(directory,entries,{mode,total,signal}={})
  const handle=await directory.getFileHandle('exportacion.json',{create:true}),writer=await handle.createWritable()
  try{await writer.write(new Blob([JSON.stringify(receipt,null,2)],{type:'application/json'}));if(signal?.aborted)throw Error('Exportación cancelada.');await writer.close();return 'exportacion.json'}catch(e){try{await writer.abort()}catch{/* already closed */}throw e}
 }
+
+export function validateLongCreative(settings){
+ const {segments,montage,secondaryFile,soundCues=[],options={},voiceFile,voiceOffset=0,total}=settings
+ if(segments?.length||montage||secondaryFile||options.effects?.pip?.enabled||soundCues.length)throw Error('La exportación creativa larga todavía no admite secuencias, segundo video ni efectos de sonido temporizados.')
+ if(!Number.isFinite(total)||total<.5||total>longExportLimit)throw Error('Duración creativa inválida.')
+ if(voiceFile&&(!Number.isFinite(voiceOffset)||voiceOffset<0||voiceOffset>=total))throw Error('La narración queda fuera de la duración final.')
+ if(options.cues?.some(c=>c.end>total+.02))throw Error('Hay subtítulos fuera de la duración final.')
+ if(options.layers?.some(l=>l.end>total+.02))throw Error('Hay capas fuera de la duración final.')
+ return true
+}

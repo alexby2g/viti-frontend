@@ -2,7 +2,7 @@
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime,decodeClipImages,releaseClipImages} from './sensacionesComposition'
 import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto,cleanSoundCues} from './sensacionesProject'
 import {mixSoundCues} from './nexoraAssets'
-import {longSingleRange,longExportLimit,createLongChunkSink} from './nexoraLongExport'
+import {longSingleRange,longExportLimit,createLongChunkSink,validateLongCreative} from './nexoraLongExport'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
 export function trimMime(){return typeof MediaRecorder!=='undefined'?choices.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
 export function canTrim(){
@@ -19,9 +19,10 @@ function waitEvent(node,event,action,signal){
     try{action()}catch(e){finish(e)}
   })
 }
-export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{},diskSink=null}){
+export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{},diskSink=null,longCreative=false}){
   if(!canTrim())throw new Error('Usa Chrome, Edge o Brave de escritorio actualizado.')
-  if(diskSink&&(segments||montage||secondaryFile||musicFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','filter','brightness','contrast','saturation','hue','orientation','equalizer'].includes(k))))throw Error('La exportación larga directa admite únicamente el recorte básico del original.')
+  if(diskSink&&!longCreative&&(segments||montage||secondaryFile||musicFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','filter','brightness','contrast','saturation','hue','orientation','equalizer'].includes(k))))throw Error('La exportación larga directa admite únicamente el recorte básico del original.')
+  if(diskSink&&longCreative)validateLongCreative({segments,montage,secondaryFile,soundCues,options,voiceFile,voiceOffset,total:(end-start)/speed})
   const timedEffects=cleanSoundCues(soundCues)
   const assembly=montage?normalizeMontage(montage):null
   if(assembly)source=assembly[0].file
@@ -61,13 +62,15 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     const clips=diskSink?[longSingleRange(start,end,video.duration,speed)]:assembly||normalizeSegments(segments||[{start,end}],video.duration),total=clips.reduce((sum,c)=>sum+clipOutputDuration(c,speed),0)
     const seek=async time=>{if(Math.abs(video.currentTime-time)>.005)await waitEvent(video,'seeked',()=>{video.currentTime=time},signal)}
     const outputDuration=total
-    if(outputDuration>(diskSink?longExportLimit:300)||outputDuration<.5)throw new Error('La duración final debe estar entre 0,5 segundos y 5 minutos.')
+    if(outputDuration>(diskSink?longExportLimit:300)||outputDuration<.5)throw new Error(diskSink?'La duración final debe estar entre 0,5 segundos y 30 minutos.':'La duración final debe estar entre 0,5 segundos y 5 minutos.')
+    if(diskSink&&longCreative)validateLongCreative({segments,montage,secondaryFile,soundCues,options,voiceFile,voiceOffset,total:outputDuration})
     if(options.cues?.some(c=>c.end>outputDuration+.02))throw new Error('Hay subtítulos fuera de la duración final.')
     video.playbackRate=speed;video.preservesPitch=true
     function updateGain(clip,time){if(gain){const value=silent?0:Math.max(0,Math.min(1,volume))*clipGain(clip,time,speed);gain.gain.setValueAtTime(value,audio.currentTime)}}
     async function loadClip(clip){
       releaseClipImages(clipImages);clipImages=await decodeClipImages(clip.look?.layers,signal)
       activeOptions=clipCompositionOptions(options,clip);if(clip.look)activeOptions={...activeOptions,layerImages:clipImages}
+      if(diskSink&&longCreative){releaseClipImages(clipImages);clipImages=await decodeClipImages(options.layers,signal);activeOptions={...activeOptions,layerImages:clipImages}}
       photo?.close();photo=null;
       if(isMontagePhoto(clip.file)){video.pause();photo=await createImageBitmap(clip.file);if(signal?.aborted||!photo.width||!photo.height||photo.width*photo.height>24000000)throw new Error('Foto demasiado grande o edición cancelada.');updateGain(clip,0);return}
       if(clip.file&&clip.file!==activeSource){
