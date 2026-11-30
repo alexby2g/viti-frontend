@@ -4,6 +4,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {createServer} from 'node:http'
+import {videoFixtures} from './fixtures/nexora-test-videos.mjs'
 const tmp=await mkdtemp(join(tmpdir(),'nexora-media-')),root=resolve('.')
 let chrome,server,socket
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
@@ -46,18 +47,17 @@ async function browserCheck(){
  return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified'}
 }
 try{
- for(const color of ['red','blue'])execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','color=c='+color+':s=160x120:r=25:d=3','-c:v','libvpx','-b:v','150k','-an',join(tmp,color+'.webm')],{timeout:15000})
  server=createServer(async(req,res)=>{
   try{
    const path=new URL(req.url,'http://localhost').pathname
    if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Nexora media smoke</title><body>Media smoke</body>');return}
    if(/^\/src\/services\/[a-zA-Z0-9]+\.js$/.test(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(join(root,path.slice(1))));return}
-   if(/^\/(red|blue)\.webm$/.test(path)){const b=await readFile(join(tmp,path.slice(1)));res.setHeader('Content-Type','video/webm');res.setHeader('Content-Length',b.length);res.end(b);return}
+   if(/^\/(red|blue)\.webm$/.test(path)){const b=Buffer.from(videoFixtures[path.slice(1,-5)],'base64');res.setHeader('Content-Type','video/webm');res.setHeader('Content-Length',b.length);res.end(b);return}
    res.writeHead(404);res.end()
   }catch{res.writeHead(500);res.end()}
  })
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port
- chrome=spawn(chromeBin,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--remote-debugging-port=0','--user-data-dir='+join(tmp,'profile'),base],{stdio:'ignore'})
+ chrome=spawn(chromeBin,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--remote-debugging-port=0','--user-data-dir='+join(tmp,'profile'),base],{stdio:'ignore'})
  let port
  for(let i=0;i<100&&!port;i++){try{port=(await readFile(join(tmp,'profile','DevToolsActivePort'),'utf8')).split('\n')[0]}catch{await sleep(100)}}
  if(!port)throw Error('Chrome CDP unavailable')
