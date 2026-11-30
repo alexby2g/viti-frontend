@@ -2,8 +2,10 @@
 export const localVideoLimit=2*1024*1024*1024
 export const localExportLimit=512*1024*1024
 export const speedValues=[.5,.75,1,1.25,1.5,2]
-export const creativeFilters=[{label:'Natural',value:'normal'},{label:'Cinematográfico',value:'cinema'},{label:'Cálido',value:'warm'},{label:'Blanco y negro',value:'mono'},{label:'Vívido',value:'vivid'},{label:'VHS retro',value:'vhs'},{label:'Glitch digital',value:'glitch'},{label:'Viñeta cinematográfica',value:'vignette'},{label:'Luz cálida',value:'lightleak'},{label:'Sueño suave',value:'dream'}]
+export const creativeFilters=[{label:'Natural',value:'normal'},{label:'Cinematográfico',value:'cinema'},{label:'Cálido',value:'warm'},{label:'Blanco y negro',value:'mono'},{label:'Vívido',value:'vivid'},{label:'VHS retro',value:'vhs'},{label:'Glitch digital',value:'glitch'},{label:'Viñeta cinematográfica',value:'vignette'},{label:'Luz cálida',value:'lightleak'},{label:'Sueño suave',value:'dream'},{label:'Super 8 · película',value:'super8'},{label:'Cámara desechable',value:'disposable'},{label:'Camcorder 90s',value:'camcorder'},{label:'Película B/N',value:'filmmono'},{label:'Negativo cálido',value:'filmwarm'},{label:'Retro instantánea',value:'instant'}]
 export const creativeFilterModes=creativeFilters.map(p=>p.value)
+export const textDesigns=[{label:'Clásico',value:'classic'},{label:'Neón',value:'neon'},{label:'Editorial',value:'editorial'},{label:'Retro 3D',value:'retro'},{label:'Etiqueta',value:'pill'},{label:'Impacto',value:'impact'}]
+export const layerMotionModes=['none','fade','slide','zoom','pop','rise','swing']
 const clamp=(value,min,max,fallback)=>typeof value==='number'&&Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback
 const choice=(value,values,fallback)=>values.includes(value)?value:fallback
 const cleanText=(value,max=180)=>typeof value==='string'?value.slice(0,max):''
@@ -90,8 +92,8 @@ export function cleanLayers(input){
     const start=clamp(l.start,0,300,0),end=clamp(l.end,0,300,300)
     if(end<=start)throw new Error('El final de una capa debe ser posterior al inicio.')
     const result={id:l.id,type:l.type,name:cleanText(l.name,80)||'Capa',x:clamp(l.x,0,1,.5),y:clamp(l.y,0,1,.5),size:clamp(l.size,.02,1,l.type==='image'?.25:.07),rotation:clamp(l.rotation,-180,180,0),opacity:clamp(l.opacity,0,1,1),start,end}
-    result.enter=choice(l.enter,['none','fade','slide','zoom'],'none')
-    result.exit=choice(l.exit,['none','fade','slide','zoom'],'none')
+    result.enter=choice(l.enter,layerMotionModes,'none')
+    result.exit=choice(l.exit,layerMotionModes,'none')
     result.animationSeconds=clamp(l.animationSeconds,.1,3,.5)
     result.keyframes=cleanKeyframes(l.keyframes,result)
     if(l.type==='image'){
@@ -104,6 +106,7 @@ export function cleanLayers(input){
       result.background=l.background===true
       result.bold=l.bold!==false
       result.outline=l.outline===true
+      result.design=choice(l.design,textDesigns.map(d=>d.value),'classic')
     }
     return result
   })
@@ -139,6 +142,9 @@ export function animatedLayer(layer,time){
     if(mode==='fade')pose.opacity*=e
     if(mode==='slide'){pose.x-=(1-e)*.22;pose.opacity*=e}
     if(mode==='zoom'){pose.size*=.15+.85*e;pose.opacity*=e}
+    if(mode==='pop'){pose.size*=Math.max(.15,.2+.8*e+.28*Math.sin(Math.PI*t));pose.opacity*=Math.min(1,t*3)}
+    if(mode==='rise'){pose.y+=(1-e)*.30;pose.opacity*=e}
+    if(mode==='swing'){pose.rotation+=(1-e)*-35;pose.x+=(1-e)*.18;pose.opacity*=e}
   }
   apply(layer.enter,(time-layer.start)/edge);apply(layer.exit,(layer.end-time)/edge)
   return pose
@@ -579,4 +585,13 @@ export function cleanSoundCues(input){
   ids.add(c.id)
   return {id:c.id,asset:c.asset,start:c.start,volume:c.volume}
  })
+}
+
+export const strongCameraModes=[{id:'zoom',label:'Acercamiento'},{id:'out',label:'Alejamiento'},{id:'pan',label:'Barrido'},{id:'punch',label:'Impacto de cámara'},{id:'pulse',label:'Pulso'},{id:'sweep',label:'Barrido dinámico'}]
+export function strongCameraKeys(mode,duration,base={},intensity=1){
+ if(!strongCameraModes.some(m=>m.id===mode)||!Number.isFinite(duration)||duration<.5||duration>300)return []
+ const b=scenePose(base),k=clamp(intensity,.4,1.4,1),z=n=>Math.min(3,1+(n-1)*k),x=n=>Math.max(-1,Math.min(1,n*k))
+ const frame=(time,zoom=1,pan=0,y=0)=>({...b,time:duration*time,cameraZoom:z(zoom),cameraX:x(pan),cameraY:x(y)})
+ const patterns={zoom:[frame(0),frame(1,1.9)],out:[frame(0,1.9),frame(1)],pan:[frame(0,1.8,-.85),frame(1,1.8,.85)],punch:[frame(0),frame(.12,2.2),frame(.32,1.45),frame(.6,1.65),frame(1,1.35)],pulse:[frame(0,1.15),frame(.2,1.85),frame(.4,1.15),frame(.6,1.85),frame(.8,1.15),frame(1,1.15)],sweep:[frame(0,1.7,-.8,-.25),frame(.5,2.1,0,.1),frame(1,1.7,.8,-.25)]}
+ return cleanSceneKeys(patterns[mode],b)
 }
