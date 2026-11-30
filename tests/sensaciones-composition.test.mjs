@@ -162,7 +162,7 @@ test('montage rejects unsupported files, invalid trims and duration overflow',()
   assert.throws(()=>normalizeMontage([{...clip,end:.2}]))
   assert.throws(()=>normalizeMontage([{...clip,end:401}]))
   assert.throws(()=>normalizeMontage([{...clip,file:{size:1024,type:'image/png'}}]))
-  assert.throws(()=>normalizeMontage([{...clip,file:{size:262144001,type:'video/mp4'}}]))
+  assert.throws(()=>normalizeMontage([{...clip,file:{size:2147483649,type:'video/mp4'}}]))
   assert.throws(()=>normalizeMontage([]))
 })
 test('direct trim handles cannot reverse a clip or extend beyond source',()=>{
@@ -664,4 +664,17 @@ test('original graphic library has 24 unique searchable assets and uses isolated
  }
  assert.throws(()=>drawGraphicAsset({},'unknown','#ffffff'))
  assert.throws(()=>drawGraphicAsset({},'heart','invalid'))
+})
+
+test('large local video sources remain independent of server publication limits',async()=>{
+ const {localVideoLimit,localExportLimit}=await import(projectUrl)
+ assert.equal(localVideoLimit,2147483648)
+ assert.equal(localExportLimit,536870912)
+ const file={name:'large.mp4',type:'video/mp4',size:1073741824}
+ const raw={format:'sensaciones-video-lab-v1',source:{name:file.name,size:file.size,duration:600},settings:{selection:{start:30,end:90},clips:[]}}
+ assert.deepEqual(projectSettings(raw).selection,{start:30,end:90})
+ assert.throws(()=>projectSettings({...raw,source:{...raw.source,size:localVideoLimit+1}}))
+ const clip={id:'large',file,duration:600,start:30,end:90}
+ assert.equal(normalizeMontage([clip])[0].file.size,file.size)
+ assert.throws(()=>normalizeMontage([{...clip,file:{...file,size:localVideoLimit+1}}]))
 })
