@@ -1,5 +1,6 @@
 // Local non-destructive photo editing, shared preview/export geometry.
 import {packColorFilters,cleanFilterIntensity,scaleFilterRecipe} from './sensacionesProject.js'
+import {drawPhotoStickers} from './nexoraPhotoStickers.js'
 export const photoFormats=[{label:'Original',value:'original'},{label:'Cuadrado 1:1',value:'square'},{label:'Vertical 4:5',value:'portrait'},{label:'Historia 9:16',value:'story'},{label:'Horizontal 16:9',value:'wide'}]
 export const photoLooks=[{label:'Natural',value:'natural',filter:''},{label:'Cine',value:'cinema',filter:' contrast(1.15) saturate(.82)'},{label:'Vintage',value:'vintage',filter:' sepia(.38) saturate(.82) contrast(.95)'},{label:'Blanco y negro',value:'mono',filter:' grayscale(1)'},{label:'Retrato cálido',value:'warm',filter:' sepia(.16) saturate(1.12)'},{label:'Color intenso',value:'vivid',filter:' saturate(1.35) contrast(1.1)'},...packColorFilters]
 const bound=(v,min,max,d)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):d
@@ -18,7 +19,8 @@ export function photoGeometry(width,height,outWidth,outHeight,raw={}){
  const scale=Math.max(outWidth/rw,outHeight/rh)*s.zoom
  return {scale,x:outWidth/2+s.panX*Math.max(0,rw*scale-outWidth)/2,y:outHeight/2+s.panY*Math.max(0,rh*scale-outHeight)/2}
 }
-export function drawPhoto(ctx,image,raw={},original=false){
+export function drawPhoto(ctx,image,raw={},original=false,stickers=[],stickerImages=null){
  const s=original?photoSettings():photoSettings(raw),w=ctx.canvas.width,h=ctx.canvas.height,g=photoGeometry(image.width,image.height,w,h,s)
  ctx.save();try{ctx.clearRect(0,0,w,h);ctx.translate(g.x,g.y);ctx.rotate(s.rotation*Math.PI/180);ctx.scale(s.mirror?-1:1,1);ctx.filter='brightness('+s.brightness+') contrast('+s.contrast+') saturate('+s.saturation+') hue-rotate('+s.hue+'deg)'+scaleFilterRecipe(photoLooks.find(p=>p.value===s.look).filter,s.filterIntensity);ctx.drawImage(image,-image.width*g.scale/2,-image.height*g.scale/2,image.width*g.scale,image.height*g.scale)}finally{ctx.restore()}
+ if(!original)drawPhotoStickers(ctx,stickers,stickerImages)
 }
