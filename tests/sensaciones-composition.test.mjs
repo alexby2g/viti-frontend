@@ -1081,3 +1081,23 @@ test('Effects Pack stickers extend the procedural library without unsafe externa
   assert.equal(c.width,512);assert.equal(c.height,341);assert.equal(draws.length,1)
  }finally{if(previous.document===undefined)delete globalThis.document;else globalThis.document=previous.document;if(previous.Image===undefined)delete globalThis.Image;else globalThis.Image=previous.Image}
 })
+
+
+test('photo stickers are bounded, ordered, independent of photo color and included in final Canvas output',async()=>{
+ const {cleanPhotoStickers,photoStickerLimit,photoStickerGeometry,movePhotoSticker}=await import('../src/services/nexoraPhotoStickers.js')
+ const {drawPhoto}=await import('../src/services/nexoraPhoto.js')
+ const one={id:'a',assetId:'pack-retro-cassette',x:.25,y:.75,size:.5,rotation:90,opacity:.4,color:'#ff0000'},two={id:'b',assetId:'heart',x:1,y:0,size:.2}
+ const list=cleanPhotoStickers([one,two,{...one},{id:'bad',assetId:'unknown'}])
+ assert.equal(list.length,2);assert.equal(list[1].opacity,1)
+ assert.equal(cleanPhotoStickers(Array.from({length:20},(_,i)=>({...one,id:'a'+i}))).length,photoStickerLimit)
+ assert.deepEqual(cleanPhotoStickers([{...one,x:-4,y:4,size:99,opacity:-1,rotation:999,color:'invalid'}])[0],{...one,x:0,y:1,size:1.5,opacity:0,rotation:180,color:'#ff681e'})
+ assert.deepEqual(movePhotoSticker(list,'a',1).map(s=>s.id),['b','a'])
+ assert.deepEqual(photoStickerGeometry(list[0],{width:400,height:200},800,400),{x:200,y:300,width:200,height:100})
+ const base={width:800,height:400},imgA={width:400,height:200},imgB={width:100,height:100},images=new Map([['a',imgA],['b',imgB]])
+ const calls=[],ctx={canvas:{width:800,height:400},globalAlpha:1,filter:'none',save(){},restore(){},clearRect(){},translate(){},rotate(){},scale(){},drawImage(...args){calls.push({args,filter:this.filter,alpha:this.globalAlpha})}}
+ drawPhoto(ctx,base,{look:'vintage'},false,list,images)
+ assert.deepEqual(calls.map(c=>c.args[0]),[base,imgA,imgB]);assert.match(calls[0].filter,/sepia/);assert.equal(calls[1].filter,'none');assert.equal(calls[1].alpha,.4)
+ assert.deepEqual(calls[1].args.slice(1),[-100,-50,200,100])
+ calls.length=0;drawPhoto(ctx,base,{look:'vintage'},true,list,images);assert.equal(calls.length,1)
+ assert.throws(()=>drawPhoto(ctx,base,{},false,list,new Map()),/Falta preparar/)
+})
