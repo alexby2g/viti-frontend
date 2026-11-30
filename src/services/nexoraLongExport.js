@@ -25,3 +25,31 @@ export async function writeLongPart(directory,file,index,signal){
  try{if(signal?.aborted)throw new Error('Exportación cancelada.');await writer.write(file);if(signal?.aborted)throw new Error('Exportación cancelada.');await writer.close();return name}
  catch(e){try{await writer.abort()}catch{/* The writer may already be closed. */}throw e}
 }
+
+export const longSingleMaxBytes=2*1024*1024*1024
+export const longQueueMaxBytes=32*1024*1024
+export function longSingleRange(start,end,duration,speed=1){
+ if(![start,end,duration,speed].every(Number.isFinite)||start<0||end>duration+.02||end-start<.5||![.5,.75,1,1.25,1.5,2].includes(speed))throw Error('Selecciona un intervalo válido.')
+ const limit=Math.min(duration,end),total=(limit-start)/speed
+ if(total<.5||total>longExportLimit)throw Error('Selecciona entre 0,5 segundos y 30 minutos de salida.')
+ return {start,end:limit,total}
+}
+// A single MediaRecorder session emits consecutive container bytes.
+// A bounded queue serializes disk writes, never combines independent recordings.
+export function createLongChunkSink(writer,{maxBytes=longSingleMaxBytes,maxPending=longQueueMaxBytes,signal}={}){
+ if(!writer||typeof writer.write!=='function')throw Error('No hay archivo de destino.')
+ let chain=Promise.resolve(),pending=0,bytes=0,failure=null,sealed=false
+ function check(){if(signal?.aborted)throw Error('Exportación cancelada.');if(failure)throw failure}
+ function enqueue(blob){
+  check()
+  if(sealed||!blob||!Number.isFinite(blob.size)||blob.size<=0)throw Error('Bloque de video inválido.')
+  if(bytes+blob.size>maxBytes)throw Error('La exportación supera 2 GiB. Reduce resolución o duración.')
+  if(pending+blob.size>maxPending)throw Error('El disco no escribe lo suficientemente rápido. Prueba otro destino o exporta por partes.')
+  bytes+=blob.size;pending+=blob.size
+  const task=chain.then(async()=>{check();await writer.write(blob);check()}).finally(()=>{pending-=blob.size})
+  chain=task.catch(e=>{failure??=e})
+  return task
+ }
+ async function finish(){sealed=true;await chain;check();if(!bytes)throw Error('La exportación está vacía.');return bytes}
+ return {enqueue,finish,get bytes(){return bytes}}
+}

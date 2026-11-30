@@ -2,7 +2,9 @@
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime,decodeClipImages,releaseClipImages} from './sensacionesComposition'
 import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto,cleanSoundCues} from './sensacionesProject'
 import {mixSoundCues} from './nexoraAssets'
+import {longSingleRange,longExportLimit,createLongChunkSink} from './nexoraLongExport'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
+export function trimMime(){return typeof MediaRecorder!=='undefined'?choices.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
 }
@@ -17,8 +19,9 @@ function waitEvent(node,event,action,signal){
     try{action()}catch(e){finish(e)}
   })
 }
-export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{}}){
+export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{},diskSink=null}){
   if(!canTrim())throw new Error('Usa Chrome, Edge o Brave de escritorio actualizado.')
+  if(diskSink&&(segments||montage||secondaryFile||musicFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','filter','brightness','contrast','saturation','hue','orientation','equalizer'].includes(k))))throw Error('La exportación larga directa admite únicamente el recorte básico del original.')
   const timedEffects=cleanSoundCues(soundCues)
   const assembly=montage?normalizeMontage(montage):null
   if(assembly)source=assembly[0].file
@@ -55,10 +58,10 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       stream=dest.stream
     }
     if(!isMontagePhoto(source)){await waitEvent(video,'loadeddata',()=>{video.src=url},signal);if(!video.videoWidth)throw new Error('Video no compatible.')}
-    const clips=assembly||normalizeSegments(segments||[{start,end}],video.duration),total=clips.reduce((sum,c)=>sum+clipOutputDuration(c,speed),0)
+    const clips=diskSink?[longSingleRange(start,end,video.duration,speed)]:assembly||normalizeSegments(segments||[{start,end}],video.duration),total=clips.reduce((sum,c)=>sum+clipOutputDuration(c,speed),0)
     const seek=async time=>{if(Math.abs(video.currentTime-time)>.005)await waitEvent(video,'seeked',()=>{video.currentTime=time},signal)}
     const outputDuration=total
-    if(outputDuration>300||outputDuration<.5)throw new Error('La duración final debe estar entre 0,5 segundos y 5 minutos.')
+    if(outputDuration>(diskSink?longExportLimit:300)||outputDuration<.5)throw new Error('La duración final debe estar entre 0,5 segundos y 5 minutos.')
     if(options.cues?.some(c=>c.end>outputDuration+.02))throw new Error('Hay subtítulos fuera de la duración final.')
     video.playbackRate=speed;video.preservesPitch=true
     function updateGain(clip,time){if(gain){const value=silent?0:Math.max(0,Math.min(1,volume))*clipGain(clip,time,speed);gain.gain.setValueAtTime(value,audio.currentTime)}}
@@ -98,7 +101,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(stream)visual.getAudioTracks().forEach(t=>t.stop())
     const combined=new MediaStream([...visual.getVideoTracks(),...(stream?.getAudioTracks()||[])])
     stream=combined
-    const mime=choices.find(t=>MediaRecorder.isTypeSupported(t))
+    const mime=trimMime()
     recorder=new MediaRecorder(combined,{mimeType:mime,videoBitsPerSecond:maxHeight===1080?4000000:2500000,audioBitsPerSecond:128000})
     const chunks=[];let bytes=0
     return await new Promise((resolve,reject)=>{
@@ -111,10 +114,11 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       abort=()=>stop(new Error('Edición cancelada.'))
       visibility=()=>{if(document.hidden)stop(new Error('Mantén el editor visible durante la exportación.'))}
       signal?.addEventListener('abort',abort,{once:true});document.addEventListener('visibilitychange',visibility)
-      recorder.ondataavailable=e=>{if(e.data.size){bytes+=e.data.size;if(bytes>maxBytes){stop(new Error('El resultado supera el límite de carga. Reduce duración o resolución.'));return}chunks.push(e.data)}}
+      recorder.ondataavailable=e=>{if(!e.data.size||failure)return;if(diskSink){try{diskSink.enqueue(e.data).catch(stop)}catch(err){if(finished)failure=err;else stop(err)}return}bytes+=e.data.size;if(bytes>maxBytes){stop(new Error('El resultado supera el límite de carga. Reduce duración o resolución.'));return}chunks.push(e.data)}
       recorder.onerror=()=>stop(new Error('El navegador no pudo codificar el video.'))
-      recorder.onstop=()=>{
+      recorder.onstop=async()=>{
         if(failure)return reject(failure)
+        if(diskSink){try{const bytes=await diskSink.finish();if(failure)throw failure;const type=recorder.mimeType.startsWith('video/mp4')?'video/mp4':'video/webm';resolve({bytes,type})}catch(e){reject(e)}return}
         if(bytes>maxBytes||!chunks.length)return reject(new Error('El resultado excede el límite o está vacío.'))
         const type=recorder.mimeType.startsWith('video/mp4')?'video/mp4':'video/webm'
         onProgress(1);resolve(new File(chunks,'sensaciones-edicion.'+(type==='video/mp4'?'mp4':'webm'),{type}))
@@ -197,4 +201,14 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(audio)await audio.close().catch(()=>{})
     video.removeAttribute('src');video.load();URL.revokeObjectURL(url)
   }
+}
+
+export async function renderLongToDisk(writer,settings){
+ const sink=createLongChunkSink(writer,{signal:settings.signal})
+ try{
+  const result=await renderTrim({...settings,diskSink:sink})
+  if(settings.signal?.aborted)throw Error('Exportación cancelada.')
+  await writer.close()
+  return result
+ }catch(e){try{await writer.abort()}catch{/* destination may already be closed */}throw e}
 }

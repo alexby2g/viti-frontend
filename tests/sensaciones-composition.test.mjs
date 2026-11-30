@@ -894,3 +894,29 @@ test('public gallery highlights only catalog media with valid covers on the unfi
  assert.equal(galleryViewMode('list'),'list')
  assert.equal(galleryViewMode('unknown'),'cinema')
 })
+
+test('long single export validates duration and streams ordered bounded chunks without retaining the entire recording',async()=>{
+ const {longSingleRange,createLongChunkSink}=await import('../src/services/nexoraLongExport.js')
+ assert.equal(longSingleRange(0,1800,1800).total,1800)
+ assert.equal(longSingleRange(0,3600,3600,2).total,1800)
+ assert.throws(()=>longSingleRange(0,1801,1801))
+ assert.throws(()=>longSingleRange(0,.25,10))
+ const writes=[],writer={async write(blob){writes.push(await blob.text())}}
+ const sink=createLongChunkSink(writer,{maxBytes:16,maxPending:8})
+ await Promise.all([sink.enqueue(new Blob(['abc'])),sink.enqueue(new Blob(['def']))])
+ assert.equal(await sink.finish(),6);assert.deepEqual(writes,['abc','def'])
+ assert.throws(()=>sink.enqueue(new Blob(['x'])))
+ const small=createLongChunkSink(writer,{maxBytes:3,maxPending:3})
+ assert.throws(()=>small.enqueue(new Blob(['abcd'])))
+ let release
+ const slow=createLongChunkSink({write:()=>new Promise(resolve=>{release=resolve})},{maxBytes:20,maxPending:3})
+ const first=slow.enqueue(new Blob(['abc']))
+ assert.throws(()=>slow.enqueue(new Blob(['x'])))
+ await Promise.resolve();release();await first
+ assert.equal(await slow.finish(),3)
+ const broken=createLongChunkSink({async write(){throw Error('Disco lleno')}})
+ await assert.rejects(broken.enqueue(new Blob(['a'])),/Disco lleno/)
+ await assert.rejects(broken.finish(),/Disco lleno/)
+ const controller=new AbortController(),cancelled=createLongChunkSink(writer,{signal:controller.signal});controller.abort()
+ assert.throws(()=>cancelled.enqueue(new Blob(['a'])),/cancelada/)
+})
