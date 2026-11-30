@@ -710,3 +710,41 @@ test('long export reports a file only after its disk writer closes',async()=>{
  const bad={async getFileHandle(){return {async createWritable(){return {async write(){throw Error('disk full')},async close(){throw Error('must not close')},async abort(){calls.push('aborted')}}}}}}
  await assert.rejects(writeLongPart(bad,file,3),/disk full/);assert.equal(calls.at(-1),'aborted')
 })
+
+test('local backup includes media without reading it and keeps filenames and missing roles explicit',async()=>{
+ const {backupFileName,localBackupPlan,saveLocalBackup}=await import('../src/services/nexoraLocalBackup.js')
+ const original={name:'Mi original.mp4',size:1073741824},voice={name:'voz.webm',size:15},exported={name:'final.mp4',size:20}
+ const project={format:'sensaciones-video-lab-v1',source:{name:original.name,size:original.size,duration:900},settings:{},attachments:{music:'musica.wav',voice:voice.name}}
+ const plan=localBackupPlan(project,{original,narracion:voice,exportacion:exported},true)
+ assert.equal(plan.bytes,1073741859);assert.deepEqual(plan.missing,['musica']);assert.equal(plan.stale,true);assert.equal(plan.entries[0].file,original)
+ for(const invalid of ['../video.mp4','a/b.mp4','CON.mp4','a\\b.mp4','file.'])assert.throws(()=>backupFileName(invalid))
+ assert.throws(()=>localBackupPlan(project,{original:{...original,size:1}}))
+ const saved=[],writes=[]
+ function folder(prefix=''){return {async getDirectoryHandle(name){return folder(prefix+name+'/')},async getFileHandle(name){return {async createWritable(){return {async write(data){writes.push({name:prefix+name,data})},async close(){},async abort(){}}}}}}}
+ await saveLocalBackup(folder(),project,plan,{onSaved:n=>saved.push(n)})
+ assert.deepEqual(saved,['original/Mi original.mp4','narracion/voz.webm','exportacion/final.mp4','proyecto.json','LEEME.txt'])
+ assert.equal(writes[0].data,original)
+ assert.match(await writes.at(-1).data.text(),/versión anterior/)
+ assert.match(await writes.at(-1).data.text(),/musica/)
+ const controller=new AbortController();controller.abort()
+ await assert.rejects(saveLocalBackup(folder(),project,plan,{signal:controller.signal}))
+})
+
+test('folder restore reads only the named original and permitted attachments, without loading media into memory',async()=>{
+ const {readLocalBackup,backupFileName}=await import('../src/services/nexoraLocalBackup.js')
+ const original={name:'original.mp4',size:1073741824,type:'video/mp4'},voice={name:'voz.webm',size:120,type:'audio/webm'}
+ const project={format:'sensaciones-video-lab-v1',source:{name:original.name,size:original.size,duration:900},settings:{selection:{start:10,end:30},clips:[]},attachments:{voice:voice.name,music:'faltante.wav'}}
+ const json=JSON.stringify(project),files={'proyecto.json':{size:json.length,text:async()=>json},'original/original.mp4':original,'narracion/voz.webm':voice}
+ const accessed=[]
+ function folder(prefix=''){return {async getDirectoryHandle(name){return folder(prefix+name+'/')},async getFileHandle(name){const path=prefix+name;accessed.push(path);if(!files[path])throw Error('missing');return {async getFile(){return files[path]}}}}}
+ const restored=await readLocalBackup(folder(),projectSettings)
+ assert.equal(restored.files.original,original);assert.equal(restored.files.narracion,voice)
+ assert.deepEqual(restored.missing,['musica'])
+ assert.deepEqual(restored.settings.selection,{start:10,end:30})
+ assert.ok(!accessed.some(p=>p.includes('exportacion')))
+ files['original/original.mp4']={...original,size:1}
+ await assert.rejects(readLocalBackup(folder(),projectSettings),/tamaño del original/)
+ assert.throws(()=>backupFileName('a'+String.fromCharCode(0)+'.mp4'))
+ const controller=new AbortController();controller.abort()
+ await assert.rejects(readLocalBackup(folder(),projectSettings,{signal:controller.signal}),/cancelada/)
+})
