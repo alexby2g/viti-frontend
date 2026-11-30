@@ -821,3 +821,15 @@ test('template demo timeline matches the four editable photo slots and original 
  }
  assert.throws(()=>drawDemoScene({},'invalid',0))
 })
+
+test('creative home uses existing tool IDs, accent-insensitive search and four most recent local plans',async()=>{
+ const {creativeHomeTools,recentCreativePlans,workspaceTool,workspaceTools}=await import('../src/services/nexoraWorkspace.js')
+ assert.equal(creativeHomeTools().length,workspaceTools.length)
+ assert.ok(creativeHomeTools().every(t=>workspaceTool(t.id)===t.id))
+ assert.equal(creativeHomeTools('musica')[0].id,'audio')
+ assert.equal(creativeHomeTools('subtitulos')[0].id,'text')
+ assert.deepEqual(creativeHomeTools('inexistente'),[])
+ const plans=Array.from({length:6},(_,i)=>({id:'plan-'+i,title:'Producción '+i,updatedAt:i}))
+ assert.deepEqual(recentCreativePlans(plans).map(p=>p.id),['plan-5','plan-4','plan-3','plan-2'])
+ assert.deepEqual(recentCreativePlans(null),[])
+})
