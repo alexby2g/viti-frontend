@@ -859,3 +859,20 @@ test('photo studio bounds dimensions, keeps crop covered, and validates non-dest
  const {creativeHomeTools}=await import('../src/services/nexoraWorkspace.js')
  assert.ok(creativeHomeTools('fotografia').some(t=>t.id==='photo'))
 })
+
+test('seven reusable template themes preserve editable text and media slots',async()=>{
+ const {slotTemplates,slotTemplateClips}=await import(projectUrl)
+ assert.equal(slotTemplates.length,7)
+ assert.equal(new Set(slotTemplates.map(p=>p.id)).size,7)
+ let n=0
+ const assets=Array.from({length:4},(_,i)=>({file:{name:'video-'+i+'.mp4',size:1000,type:'video/mp4'},duration:20}))
+ for(const id of ['birthday','gaming-highlights','travel-diary','product-showcase']){
+  const clips=slotTemplateClips(id,assets,()=> 'theme-'+(++n),'Mi título')
+  assert.equal(clips.length,4)
+  assert.ok(clips[0].look.layers.some(l=>l.text==='Mi título'))
+  assert.ok(clips.slice(1).every(c=>c.look.layers.some(l=>l.name==='Rótulo editable')))
+  assert.ok(clips.every(c=>c.look.layers.length<=12))
+  assert.equal(clips.reduce((sum,c)=>sum+clipOutputDuration(c),0),14)
+  assert.deepEqual(clips.map(c=>c.file),assets.map(a=>a.file))
+ }
+})
