@@ -1144,3 +1144,18 @@ test('sticker favorites are validated and shared by graphic identifier',async()=
  assert.deepEqual(browseStickers('favorites','',ids).map(x=>x.id),ids)
  assert.equal(browseStickers('favorites','neon',ids)[0].id,'pack-neon-heart')
 })
+
+
+test('visual effects provide bounded Canvas equivalents and preserve editable settings',async()=>{
+ const {visualEffectCatalog,cleanVisualEffects,drawVisualEffects}=await import(projectUrl)
+ const {photoSettings}=await import('../src/services/nexoraPhoto.js')
+ assert.equal(visualEffectCatalog.filter(x=>x.texture).length,11)
+ assert.equal(visualEffectCatalog.filter(x=>x.animated).length,14)
+ const raw=[{id:'grain',amount:2},{id:'grain',amount:.3},{id:'vignette',amount:-1},{id:'dust'}]
+ assert.deepEqual(cleanVisualEffects(raw),[{id:'grain',amount:1},{id:'vignette',amount:0}])
+ assert.deepEqual(photoSettings({visualEffects:raw}).visualEffects,cleanVisualEffects(raw))
+ assert.deepEqual(cleanClipLook({visualEffects:raw}).visualEffects,cleanVisualEffects(raw))
+ const calls=[],g={addColorStop(){}},ctx={canvas:{width:640,height:360},save(){calls.push('save')},restore(){calls.push('restore')},fillRect(){calls.push('fill')},createLinearGradient(){return g},createRadialGradient(){return g},beginPath(){},arc(){},fill(){calls.push('fill')}}
+ for(const effect of visualEffectCatalog.filter(e=>!['zoom-pulse','shake','glitch-slices','blur-edges'].includes(e.id))){calls.length=0;drawVisualEffects(ctx,[{id:effect.id,amount:.5}],2);assert.equal(calls[0],'save');assert.equal(calls.at(-1),'restore');assert.ok(calls.includes('fill'),effect.id)}
+ calls.length=0;drawVisualEffects(ctx,[{id:'grain',amount:0}]);assert.equal(calls.length,0)
+})

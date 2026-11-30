@@ -38,6 +38,7 @@
       <q-select dark outlined v-model="transition" :options="transitionOptions" emit-value map-options label="Transición" :disable="busy"/>
       <q-toggle dark v-model="silent" label="Silenciar audio original de todos los clips" :disable="busy"/>
       <NexoraFilterLibrary v-if="selected" :options="creativeFilters" scope="video" :selected="selected.look?.filter||'normal'" :disabled="busy" @select="setClipFilter"><template #default="{options,choose}"><q-select dark dense outlined :model-value="selected.look?.filter||'normal'" :display-value="creativeFilters.find(p=>p.value===(selected.look?.filter||'normal'))?.label" :options="options" emit-value map-options label="Filtro del clip" :disable="busy||!options.length" @update:model-value="choose"/></template></NexoraFilterLibrary><div v-if="selected&&selected.look?.filter&&selected.look.filter!=='normal'" class="clip-settings"><div class="setting-label"><span>Intensidad del filtro</span><strong>{{selected.look.filterIntensity??100}}%</strong></div><q-slider dark color="deep-orange" :key="selected.id" :model-value="selected.look.filterIntensity??100" :min="0" :max="100" :step="1" aria-label="Intensidad del filtro del clip" :disable="busy" @change="setClipFilterIntensity"/></div>
+      <NexoraVisualEffects v-if="selected" :model-value="selected.look?.visualEffects||[]" :disabled="busy" @update:model-value="v=>applyClipLook(selected.id,{...selected.look,visualEffects:v})"/>
       <q-expansion-item v-if="selected" icon="collections" label="Stickers del clip" class="clip-settings">
         <p class="note">Añade gráficos sin abrir Video Lab. Se guardan con los ajustes del clip y se incluyen en el render. Máximo 8 imágenes y 12 capas por clip; presupuesto compartido de 8 MiB. Cada capa admite hasta 300 segundos.</p>
         <q-select dark dense outlined v-model="stickerCategory" :options="stickerCategories" emit-value map-options label="Categoría" :disable="busy||stickerBusy"/>
@@ -83,6 +84,7 @@ import {creativeFilters,montageDurationLimit,slotTemplates,slotTemplateClips,loc
 import {readSilenceEnvelope,musicalOnsets} from '../services/sensacionesAudio'
 import NexoraSoundLibrary from './NexoraSoundLibrary.vue'
 import NexoraFilterLibrary from './NexoraFilterLibrary.vue'
+import NexoraVisualEffects from './NexoraVisualEffects.vue'
 import {graphicCategories,graphicPreview,graphicExportCanvas} from '../services/nexoraGraphics'
 import {useStickerFavorites,browseStickers} from '../services/nexoraStickerFavorites'
 import {canAddMontageSticker,addMontageSticker,editMontageSticker,removeMontageSticker,reorderMontageSticker} from '../services/nexoraMontageStickers'

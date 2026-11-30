@@ -1,11 +1,11 @@
 // Local non-destructive photo editing, shared preview/export geometry.
-import {packColorFilters,cleanFilterIntensity,scaleFilterRecipe} from './sensacionesProject.js'
+import {packColorFilters,cleanFilterIntensity,scaleFilterRecipe,cleanVisualEffects,drawVisualEffects} from './sensacionesProject.js'
 import {drawPhotoStickers} from './nexoraPhotoStickers.js'
 export const photoFormats=[{label:'Original',value:'original'},{label:'Cuadrado 1:1',value:'square'},{label:'Vertical 4:5',value:'portrait'},{label:'Historia 9:16',value:'story'},{label:'Horizontal 16:9',value:'wide'}]
 export const photoLooks=[{label:'Natural',value:'natural',filter:''},{label:'Cine',value:'cinema',filter:' contrast(1.15) saturate(.82)'},{label:'Vintage',value:'vintage',filter:' sepia(.38) saturate(.82) contrast(.95)'},{label:'Blanco y negro',value:'mono',filter:' grayscale(1)'},{label:'Retrato cálido',value:'warm',filter:' sepia(.16) saturate(1.12)'},{label:'Color intenso',value:'vivid',filter:' saturate(1.35) contrast(1.1)'},...packColorFilters]
 const bound=(v,min,max,d)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):d
 export function photoSettings(raw={}){
- return {format:photoFormats.some(p=>p.value===raw.format)?raw.format:'original',look:photoLooks.some(p=>p.value===raw.look)?raw.look:'natural',filterIntensity:cleanFilterIntensity(raw.filterIntensity),rotation:[0,90,180,270].includes(raw.rotation)?raw.rotation:0,mirror:raw.mirror===true,zoom:bound(raw.zoom,1,3,1),panX:bound(raw.panX,-1,1,0),panY:bound(raw.panY,-1,1,0),brightness:bound(raw.brightness,.5,1.5,1),contrast:bound(raw.contrast,.5,1.5,1),saturation:bound(raw.saturation,0,2,1),hue:bound(raw.hue,-180,180,0)}
+ return {format:photoFormats.some(p=>p.value===raw.format)?raw.format:'original',look:photoLooks.some(p=>p.value===raw.look)?raw.look:'natural',filterIntensity:cleanFilterIntensity(raw.filterIntensity),visualEffects:cleanVisualEffects(raw.visualEffects),rotation:[0,90,180,270].includes(raw.rotation)?raw.rotation:0,mirror:raw.mirror===true,zoom:bound(raw.zoom,1,3,1),panX:bound(raw.panX,-1,1,0),panY:bound(raw.panY,-1,1,0),brightness:bound(raw.brightness,.5,1.5,1),contrast:bound(raw.contrast,.5,1.5,1),saturation:bound(raw.saturation,0,2,1),hue:bound(raw.hue,-180,180,0)}
 }
 export function photoOutputSize(width,height,raw={},maxSide=4096){
  if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0||width*height>24000000||!Number.isFinite(maxSide)||maxSide<1||maxSide>4096)throw Error('Dimensiones de imagen no válidas.')
@@ -22,5 +22,5 @@ export function photoGeometry(width,height,outWidth,outHeight,raw={}){
 export function drawPhoto(ctx,image,raw={},original=false,stickers=[],stickerImages=null){
  const s=original?photoSettings():photoSettings(raw),w=ctx.canvas.width,h=ctx.canvas.height,g=photoGeometry(image.width,image.height,w,h,s)
  ctx.save();try{ctx.clearRect(0,0,w,h);ctx.translate(g.x,g.y);ctx.rotate(s.rotation*Math.PI/180);ctx.scale(s.mirror?-1:1,1);ctx.filter='brightness('+s.brightness+') contrast('+s.contrast+') saturate('+s.saturation+') hue-rotate('+s.hue+'deg)'+scaleFilterRecipe(photoLooks.find(p=>p.value===s.look).filter,s.filterIntensity);ctx.drawImage(image,-image.width*g.scale/2,-image.height*g.scale/2,image.width*g.scale,image.height*g.scale)}finally{ctx.restore()}
- if(!original)drawPhotoStickers(ctx,stickers,stickerImages)
+ if(!original){drawVisualEffects(ctx,s.visualEffects,0,true);drawPhotoStickers(ctx,stickers,stickerImages)}
 }

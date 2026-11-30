@@ -1,4 +1,4 @@
-import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter,scaleFilterRecipe,cleanFilterIntensity} from './sensacionesProject'
+import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter,scaleFilterRecipe,cleanFilterIntensity,drawVisualEffects} from './sensacionesProject'
 // Shared canvas compositor. All inputs are local files; no remote fonts or assets.
 export function outputSize(width,height,quality,format){
   const limit=quality===1080?1080:720
@@ -75,6 +75,7 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
   }
   drawCreativeOverlay(ctx,options.filter,time,options.filterIntensity)
   drawVideoEffects(ctx,options.effects,options.secondaryVideo,time)
+  drawVisualEffects(ctx,options.visualEffects,time)
   const base=Math.min(w,h)
   function textLine(value,y,size,x=w/2){
     if(!value?.trim())return
