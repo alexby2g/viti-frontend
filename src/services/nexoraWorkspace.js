@@ -70,3 +70,11 @@ export function cleanWorkspacePlans(raw){
 }
 export function workspaceProgress(plan){const p=cleanWorkspacePlan(plan);return {done:p.steps.length,total:workspaceSteps.length,percent:Math.round(p.steps.length/workspaceSteps.length*100),complete:p.steps.length===workspaceSteps.length}}
 export function workspaceNextTool(plan){const p=cleanWorkspacePlan(plan),next=workspaceSteps.find(s=>!p.steps.includes(s.id))?.id;return next==='idea'||next==='materials'?'media':next==='edit'?'templates':next==='audio'?'audio':next==='cover'?'thumbnail':next==='review'?'project':'media'}
+
+export function creativeHomeTools(query=''){
+ const labels={media:'Editar video',montage:'Montaje múltiple',templates:'Plantillas de video',audio:'Música y voz',text:'Textos y subtítulos',color:'Filtros y efectos',layers:'Stickers y capas',thumbnail:'Fotos y portadas',brand:'Identidad visual',project:'Recuperar proyecto'}
+ const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
+ const q=normalize(query)
+ return workspaceTools.map(t=>({...t,label:labels[t.id]||t.label})).filter(t=>normalize(t.label+' '+t.description+' '+t.id).includes(q))
+}
+export function recentCreativePlans(raw){return cleanWorkspacePlans(raw).slice(0,4)}
