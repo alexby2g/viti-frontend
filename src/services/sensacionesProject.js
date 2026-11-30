@@ -599,7 +599,11 @@ export function strongCameraKeys(mode,duration,base={},intensity=1){
 export const slotTemplates=[
  {id:'sweet-moments',name:'Momentos de amor',description:'4 escenas · corazones animados y retrato cálido',filter:'instant',motion:'pulse',color:'#ff476d',design:'retro'},
  {id:'analog-memory',name:'Memorias Super 8',description:'4 escenas · película antigua y rótulo editorial',filter:'super8',motion:'sweep',color:'#ffddad',design:'editorial'},
- {id:'energy-reel',name:'Reel de impacto',description:'4 escenas · cámara dinámica y texto de impacto',filter:'vivid',motion:'punch',color:'#e4ff95',design:'impact'}
+ {id:'energy-reel',name:'Reel de impacto',description:'4 escenas · cámara dinámica y texto de impacto',filter:'vivid',motion:'punch',color:'#e4ff95',design:'impact'},
+ {id:'birthday',name:'Feliz cumpleaños',description:'4 escenas · estrellas y felicitación animada',filter:'warm',motion:'pulse',color:'#ffd36a',design:'retro',markers:['✦','★'],labels:['FELIZ CUMPLEAÑOS','Un día especial','Momentos únicos','¡A celebrar!']},
+ {id:'gaming-highlights',name:'Gaming Highlights',description:'4 escenas · energía y rótulos de partida',filter:'glitch',motion:'punch',color:'#b9ff80',design:'impact',markers:['⚡','✦'],labels:['HIGHLIGHTS','EN ACCIÓN','MEJOR MOMENTO','GG']},
+ {id:'travel-diary',name:'Diario de viaje',description:'4 escenas · recorrido cinematográfico',filter:'filmwarm',motion:'sweep',color:'#ffe0b0',design:'editorial',labels:['DIARIO DE VIAJE','El camino','Descubrimientos','Hasta pronto']},
+ {id:'product-showcase',name:'Producto en escena',description:'4 escenas · presentación comercial editable',filter:'cinema',motion:'zoom',color:'#ffffff',design:'pill',labels:['NUEVO PRODUCTO','Detalles','En acción','Conoce más']}
 ]
 export function slotTemplateClips(id,assets,makeId,title=''){
  const preset=slotTemplates.find(p=>p.id===id)
@@ -612,6 +616,8 @@ export function slotTemplateClips(id,assets,makeId,title=''){
   if(id==='sweet-moments'){
    for(const [j,x,y] of [[0,.16,.19],[1,.83,.27],[2,.17,.66],[3,.83,.76]])layers.push({...common,id:makeId(),name:'Corazón animado '+(j+1),text:j%2?'♡':'♥',x,y,size:j%2?.085:.062,rotation:j%2?18:-16,design:'classic',outline:false,keyframes:[{time:0,x,y,size:.045,rotation:0,opacity:.7},{time:length/2,x,y:Math.max(0,y-.06),size:.09,rotation:j%2?18:-18,opacity:1},{time:length,x,y,size:.055,rotation:0,opacity:.8}]})
   }
+  if(preset.markers)for(const [j,x,y] of [[0,.16,.20],[1,.82,.32],[2,.18,.65]])layers.push({...common,id:makeId(),name:'Decoración animada '+(j+1),text:preset.markers[j%preset.markers.length],x,y,size:.065,design:'classic',outline:false,keyframes:[{time:0,x,y,size:.04,opacity:.6,rotation:-12},{time:length/2,x,y:Math.max(0,y-.06),size:.09,opacity:1,rotation:12},{time:length,x,y,size:.045,opacity:.6,rotation:0}]})
+  if(preset.labels&&!(i===0&&title.trim()))layers.push({...common,id:makeId(),name:'Rótulo editable',text:preset.labels[i],x:.5,y:.78,size:.065})
   if(title.trim()&&i===0)layers.push({...common,id:makeId(),name:'Título editable',text:title.trim().slice(0,80),x:.5,y:.78,size:.065})
   const look=cleanClipLook({...base,fit:'cover',filter:preset.filter,sceneKeys:strongCameraKeys(preset.motion,length,base,.8),layers})
   return {...a,id:makeId(),start,end,...(photo?{kind:'freeze',freezeAt:0,holdSeconds:length,...clipAudioSettings({volume:0})}:{kind:'video',...clipAudioSettings()}),look}
