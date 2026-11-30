@@ -149,7 +149,7 @@ export function projectSettings(raw){
   const total=clips.length?clips.reduce((n,c)=>n+c.end-c.start,0):selection.end-selection.start
   if(clips.length&&total>300)throw new Error('Secuencia demasiado larga.')
   const captions=cleanText(s.captions,65536);parseSrt(captions)
-  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(s.filterIntensity),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,voiceVolume:clamp(s.voiceVolume,0,1,.8),voiceOffset:clamp(s.voiceOffset,0,299.99,0),titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),soundCues:cleanSoundCues(s.soundCues),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
+  return {selection,clips,speed,captions,height:choice(s.height,[720,1080],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(s.filterIntensity),visualEffects:cleanVisualEffects(s.visualEffects),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,voiceVolume:clamp(s.voiceVolume,0,1,.8),voiceOffset:clamp(s.voiceOffset,0,299.99,0),titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),soundCues:cleanSoundCues(s.soundCues),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
 }
 
 export const layerLimit=12
@@ -341,6 +341,326 @@ export function introLayers(id,duration,makeId){
 }
 
 // Production recipes use the existing portable project state and compositor.
+export const packProductionPresets=Object.freeze([
+ {
+  "id": "pack-film-frame",
+  "name": "Film Frame",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "vertical",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-super-8",
+  "packEffects": [
+   "film-bars",
+   "grain",
+   "flicker"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#e8e0cf",
+  "title": "ROLL 04 — 1978",
+  "subtitle": "",
+  "closing": "",
+  "layout": "lower",
+  "font": "monospace"
+ },
+ {
+  "id": "pack-mlk-tape",
+  "name": "VHS Rec",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "vertical",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-vhs-1987",
+  "packEffects": [
+   "vhs",
+   "scanlines",
+   "grain"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ff2b2b",
+  "title": "● REC",
+  "subtitle": "PM 10:47:22",
+  "closing": "",
+  "layout": "upper",
+  "font": "monospace"
+ },
+ {
+  "id": "pack-neon-city",
+  "name": "Neon City",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "vertical",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-neon-noir",
+  "packEffects": [
+   "prism-flare",
+   "vignette"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ff3fd4",
+  "title": "NIGHT DRIVE",
+  "subtitle": "01 — DISTRITO 9",
+  "closing": "",
+  "layout": "lower",
+  "font": "sans-serif"
+ },
+ {
+  "id": "pack-story-clean",
+  "name": "Story Clean",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "vertical",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-airy",
+  "packEffects": [
+   "vignette"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ffffff",
+  "title": "Buenos días",
+  "subtitle": "Tu historia",
+  "closing": "",
+  "layout": "lower",
+  "font": "sans-serif"
+ },
+ {
+  "id": "pack-quote-gradient",
+  "name": "Quote Gradient",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "vertical",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-duotone-rosa",
+  "packEffects": [
+   "grain"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ffffff",
+  "title": "La vida es eso que pasa mientras haces otros planes",
+  "subtitle": "",
+  "closing": "",
+  "layout": "lower",
+  "font": "serif"
+ },
+ {
+  "id": "pack-news-quote",
+  "name": "Noticiero",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "vertical",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-clarendon",
+  "packEffects": [
+   "scanlines"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ffffff",
+  "title": "EN VIVO",
+  "subtitle": "Titular de la noticia aquí",
+  "closing": "",
+  "layout": "lower",
+  "font": "sans-serif"
+ },
+ {
+  "id": "pack-sale-promo",
+  "name": "Promo de Oferta",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "vertical",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-promo-pop",
+  "packEffects": [
+   "light-leak"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ffffff",
+  "title": "TU OFERTA",
+  "subtitle": "Escribe al DM",
+  "closing": "",
+  "layout": "lower",
+  "font": "sans-serif"
+ },
+ {
+  "id": "pack-quote-square",
+  "name": "Quote Square",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "square",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-moon",
+  "packEffects": [
+   "grain"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ffffff",
+  "title": "Cada día es una nueva oportunidad",
+  "subtitle": "— ANÓNIMO",
+  "closing": "",
+  "layout": "lower",
+  "font": "serif"
+ },
+ {
+  "id": "pack-polaroid-single",
+  "name": "Polaroid Single",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "square",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-polaroid",
+  "packEffects": [
+   "grain",
+   "vignette"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ffffff",
+  "title": "Recuerdos de verano",
+  "subtitle": "",
+  "closing": "",
+  "layout": "lower",
+  "font": "serif"
+ },
+ {
+  "id": "pack-youtube-lowerthird",
+  "name": "Lower Third",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "wide",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-clarendon",
+  "packEffects": [
+   "vignette"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ffffff",
+  "title": "NOMBRE DEL CANAL",
+  "subtitle": "Subtítulo o rol",
+  "closing": "",
+  "layout": "lower",
+  "font": "sans-serif"
+ },
+ {
+  "id": "pack-documentary",
+  "name": "Documental · Pack",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "wide",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-golden-hour",
+  "packEffects": [
+   "film-bars",
+   "grain"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#efe6d2",
+  "title": "CAPÍTULO II — EL VIAJE",
+  "subtitle": "",
+  "closing": "",
+  "layout": "lower",
+  "font": "serif"
+ },
+ {
+  "id": "pack-promo-horizontal",
+  "name": "Promo Horizontal",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "wide",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-live-vivo",
+  "packEffects": [
+   "light-leak"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ffffff",
+  "title": "NUEVA COLECCIÓN",
+  "subtitle": "Comprar ahora",
+  "closing": "",
+  "layout": "lower",
+  "font": "sans-serif"
+ },
+ {
+  "id": "pack-glitch-horizontal",
+  "name": "Glitch Intro",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "wide",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-glitch-rgb",
+  "packEffects": [
+   "glitch-slices",
+   "scanlines"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#ffffff",
+  "title": "SYSTEM.ERROR",
+  "subtitle": "",
+  "closing": "",
+  "layout": "center",
+  "font": "monospace"
+ },
+ {
+  "id": "pack-vintage-horizontal",
+  "name": "Postal Vintage",
+  "category": "effects-pack",
+  "description": "Adaptación de un solo medio · color, efectos y rótulos editables",
+  "icon": "auto_awesome",
+  "format": "wide",
+  "fit": "cover",
+  "look": "neutral",
+  "packFilter": "pack-kodachrome",
+  "packEffects": [
+   "dust",
+   "vignette",
+   "flicker"
+  ],
+  "transition": "cut",
+  "zoom": 1,
+  "color": "#d8cfb8",
+  "title": "Verano · 12 de julio · km 204",
+  "subtitle": "",
+  "closing": "",
+  "layout": "lower",
+  "font": "serif"
+ }
+].map(p=>Object.freeze({...p,packEffects:Object.freeze(p.packEffects)})))
 export const productionPresets=[
  {id:'birthday',category:'events',name:'Cumpleaños',description:'Celebración cálida con títulos animados',icon:'cake',format:'wide',fit:'contain',look:'vivid',transition:'fade',zoom:1.06,color:'#ffd58a',title:'Feliz cumpleaños',subtitle:'Un día para recordar',closing:'Gracias por compartir'},
  {id:'wedding',category:'events',name:'Boda y eventos',description:'Color suave y presentación elegante',icon:'favorite',format:'wide',fit:'contain',look:'soft',transition:'fade',zoom:1.04,color:'#fff2dc',title:'Nuestra historia',subtitle:'Un momento inolvidable',closing:'Con mucho cariño'},
@@ -369,10 +689,10 @@ export const productionPresets=[
  {"id":"biography","category":"story","name":"Biografías y personajes","description":"Narración histórica y títulos editoriales","icon":"auto_stories","format":"wide","fit":"contain","look":"cinema","transition":"warmdip","zoom":1.04,"color":"#f4d8a6","title":"Una vida, una historia","subtitle":"Nombre · Época","closing":"Fin del capítulo","layout":"lower","font":"serif"},
  {"id":"graduation","category":"events","name":"Graduaciones","description":"Recuerdos de promoción y cierre emotivo","icon":"school","format":"wide","fit":"contain","look":"soft","transition":"warmdip","zoom":1.03,"color":"#ffe1a0","title":"Lo logramos","subtitle":"Promoción · Año","closing":"Un nuevo comienzo","layout":"lower","font":"serif"},
  {"id":"real-estate","category":"business","name":"Recorrido inmobiliario","description":"Presentación de espacios sin recorte automático","icon":"home","format":"wide","fit":"contain","look":"neutral","transition":"wipe","zoom":1,"color":"#ffffff","title":"Conoce este espacio","subtitle":"Ubicación · Detalles","closing":"Agenda una visita","layout":"lower"},
- {"id":"microlearning","category":"learning","name":"Microlección vertical","description":"Una explicación breve con títulos claros","icon":"lightbulb","format":"vertical","fit":"contain","look":"neutral","transition":"cut","zoom":1,"color":"#ffe49a","title":"Aprende en minutos","subtitle":"Concepto clave","closing":"Repasa lo aprendido","layout":"upper"}
+ {"id":"microlearning","category":"learning","name":"Microlección vertical","description":"Una explicación breve con títulos claros","icon":"lightbulb","format":"vertical","fit":"contain","look":"neutral","transition":"cut","zoom":1,"color":"#ffe49a","title":"Aprende en minutos","subtitle":"Concepto clave","closing":"Repasa lo aprendido","layout":"upper"},...packProductionPresets
 ]
 export const productionCategories=[
- {value:'all',label:'Todas'},{value:'social',label:'Creadores y redes'},{value:'gaming',label:'Gaming y acción'},{value:'story',label:'Historia y cine'},{value:'learning',label:'Educación y tutoriales'},{value:'business',label:'Comercial'},{value:'events',label:'Eventos y recuerdos'}
+ {value:'all',label:'Todas'},{value:'effects-pack',label:'Effects Pack · adaptaciones'},{value:'social',label:'Creadores y redes'},{value:'gaming',label:'Gaming y acción'},{value:'story',label:'Historia y cine'},{value:'learning',label:'Educación y tutoriales'},{value:'business',label:'Comercial'},{value:'events',label:'Eventos y recuerdos'}
 ]
 export function findProductionPresets(category='all',query=''){
  const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
@@ -457,7 +777,7 @@ export function cleanPersonalProduction(raw){
  const c=raw.copy||{},v=raw.visual||{}
  return {id:raw.id,name:text(raw.name,60),baseId:raw.baseId,copy:{title:text(c.title,80),subtitle:text(c.subtitle,100),closing:text(c.closing,80),format:choice(c.format,['original','wide','vertical','square'],'original')},visual:{
  brightness:clamp(v.brightness,.5,1.5,1),contrast:clamp(v.contrast,.5,1.5,1),saturation:clamp(v.saturation,0,2,1),hue:clamp(v.hue,-180,180,0),
- filter:choice(v.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(v.filterIntensity),fit:choice(v.fit,['contain','cover'],'contain'),transition:choice(v.transition,transitionModes,'cut'),zoom:clamp(v.zoom,1,3,1)
+ filter:choice(v.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(v.filterIntensity),visualEffects:cleanVisualEffects(v.visualEffects),fit:choice(v.fit,['contain','cover'],'contain'),transition:choice(v.transition,transitionModes,'cut'),zoom:clamp(v.zoom,1,3,1)
  }}
 }
 export function cleanPersonalProductions(raw){
@@ -481,7 +801,7 @@ export function productionTemplate(id,duration,makeId,copy={}){
  const base={brightness:look.brightness,contrast:look.contrast,saturation:look.saturation,hue:look.hue,cameraZoom:1,cameraX:0,cameraY:0}
  const formatMode=choice(copy.format,['original','wide','vertical','square'],p.format)
  const fit=formatMode===p.format?p.fit:'contain'
- const settings={...base,formatMode,fit,filter:look.filter,filterIntensity:100,transition:p.transition,sceneKeys:cleanSceneKeys([{time:0,...base},{time:duration,...base,cameraZoom:p.zoom}],base)}
+ const settings={...base,formatMode,fit,filter:p.packFilter||look.filter,filterIntensity:100,...(p.packEffects?{visualEffects:cleanVisualEffects(p.packEffects.map(id=>({id})))}:{}),transition:p.transition,sceneKeys:cleanSceneKeys([{time:0,...base},{time:duration,...base,cameraZoom:p.zoom}],base)}
  const opening=Math.min(4,duration*.45),closing=Math.min(3,duration*.3)
  const common={type:'text',x:.5,rotation:0,opacity:1,enter:p.motion||'fade',exit:'fade',animationSeconds:.35,keyframes:[],font:p.font||(id==='wedding'?'serif':'sans-serif'),background:false,bold:true,outline:true}
  const layers=[]
@@ -563,7 +883,7 @@ export function makeFreezeClip(c,time,id){
 
 export function cleanClipLook(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
- return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(raw.filterIntensity),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04),layers:cleanLayers(raw.layers),sceneKeys:cleanSceneKeys(raw.sceneKeys,raw)}
+ return {...scenePose(raw),orientation:cleanOrientation(raw.orientation),fit:choice(raw.fit,['contain','cover'],'contain'),filter:choice(raw.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(raw.filterIntensity),visualEffects:cleanVisualEffects(raw.visualEffects),title:cleanText(raw.title),subtitle:cleanText(raw.subtitle),titleAnimation:choice(raw.titleAnimation,['none','fade','slide'],'none'),titleX:clamp(raw.titleX,0,1,.5),titleY:clamp(raw.titleY,0,1,.16),titleSize:clamp(raw.titleSize,.02,.3,.05),captionX:clamp(raw.captionX,0,1,.5),captionY:clamp(raw.captionY,0,1,.84),captionSize:clamp(raw.captionSize,.02,.3,.04),layers:cleanLayers(raw.layers),sceneKeys:cleanSceneKeys(raw.sceneKeys,raw)}
 }
 export function clipCompositionOptions(base,clip){
  const look=cleanClipLook(clip?.look)
@@ -698,4 +1018,88 @@ export function slotTemplateClips(id,assets,makeId,title=''){
  })
  normalizeMontage(result)
  return result
+}
+
+// Canvas equivalents of the pack's texture families and animated effects.
+// A bounded stack, stable time source, no remote assets or shader evaluation.
+export const visualEffectCatalog=Object.freeze([
+ ['grain','Grano de película',.35,true,true],['vhs','Cinta VHS',.5,false,true],['flicker','Proyector suave',.4,false,true],
+ ['light-leak','Fuga de luz',.55,true,true],['prism-flare','Prisma',.4,true,true],['bokeh-particles','Bokeh',.4,true,true],
+ ['dust','Polvo',.3,true,true],['scanlines','Líneas de escaneo',.3,true,true],['vignette','Viñeta',.45,true,true],
+ ['film-bars','Barras de cine',.65,false,true],['zoom-pulse','Zoom pulsante',.5,false,true],['shake','Movimiento suave',.35,false,true],
+ ['glitch-slices','Desplazamiento de franjas',.4,false,true],['blur-edges','Bordes desenfocados',.5,false,true],
+ ['paper','Papel',.3,true,false],['haze','Bruma',.35,true,false],['halftone','Trama de puntos',.35,true,false],['leak-top','Fuga superior',.5,true,false]
+].map(([id,label,amount,texture,animated])=>Object.freeze({id,label,amount,texture,animated})))
+const visualEffectIds=new Set(visualEffectCatalog.map(e=>e.id))
+export const visualEffectLimit=3
+export function cleanVisualEffects(raw){
+ if(!Array.isArray(raw))return []
+ const seen=new Set(),out=[]
+ for(const e of raw.slice(0,visualEffectLimit)){
+  if(!e||!visualEffectIds.has(e.id)||seen.has(e.id))continue
+  seen.add(e.id);out.push({id:e.id,amount:typeof e.amount==='number'&&Number.isFinite(e.amount)?Math.max(0,Math.min(1,e.amount)):visualEffectCatalog.find(x=>x.id===e.id).amount})
+ }
+ return out
+}
+const effectScratch=new WeakMap()
+function snapshotEffectCanvas(ctx,w,h){
+ let c=effectScratch.get(ctx)
+ if(!c){c=typeof OffscreenCanvas==='function'?new OffscreenCanvas(w,h):ctx.canvas.ownerDocument?.createElement('canvas');if(!c)return null;effectScratch.set(ctx,c)}
+ if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+ const s=c.getContext('2d');if(!s)return null
+ s.clearRect(0,0,w,h);s.drawImage(ctx.canvas,0,0);return c
+}
+export function drawVisualEffects(ctx,raw,time=0,still=false){
+ const stack=cleanVisualEffects(raw);if(!stack.length)return
+ const w=ctx.canvas.width,h=ctx.canvas.height,b=Math.min(w,h),t=still?0:(Number.isFinite(time)?Math.max(0,time):0)
+ for(const e of stack){
+  const a=e.amount;if(!a)continue
+  ctx.save()
+  try{
+   ctx.filter='none';ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
+   const gradient=(g,stops)=>{for(const [offset,color] of stops)g.addColorStop(offset,color);ctx.fillStyle=g;ctx.fillRect(0,0,w,h)}
+   let seed=(Math.floor(t*6)%65521)+97
+   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+   if(e.id==='grain'||e.id==='dust'||e.id==='paper'){
+    const count=e.id==='grain'?550:e.id==='dust'?90:400
+    ctx.globalCompositeOperation=e.id==='paper'?'multiply':'overlay';ctx.globalAlpha=a*(e.id==='grain'?.24:.45)
+    for(let i=0;i<count;i++){ctx.fillStyle=i%2?'#fff':'#16121b';const r=(e.id==='dust'?2:1)*Math.max(1,b/650)*(1+random()*2);ctx.fillRect(random()*w,random()*h,r,r)}
+    if(e.id==='paper'){ctx.globalAlpha=a*.2;ctx.fillStyle='#e4d0ad';ctx.fillRect(0,0,w,h)}
+   }else if(e.id==='light-leak'||e.id==='leak-top'||e.id==='prism-flare'){
+    ctx.globalCompositeOperation='screen';ctx.globalAlpha=a
+    const shift=still?0:Math.sin(t*.6)*.12
+    const g=e.id==='leak-top'?ctx.createLinearGradient(0,0,w*.2,h*.85):ctx.createLinearGradient(w*shift,0,w,h*.6)
+    gradient(g,e.id==='prism-flare'?[[0,'#0000'],[.23,'#ff244980'],[.4,'#e7a83580'],[.52,'#48e5e780'],[.7,'#653bea60'],[1,'#0000']]:[[0,'#ff6e26b0'],[.32,'#ffbb5470'],[.75,'#0000'],[1,'#0000']])
+   }else if(e.id==='bokeh-particles'){
+    ctx.globalCompositeOperation='screen';ctx.globalAlpha=a*.6
+    for(let i=0;i<12;i++){const x=(.1+((i*.237+Math.sin(t*.21+i)*.045)%1+1)%1*.8)*w,y=(.08+((i*.367+Math.cos(t*.18+i)*.06)%1+1)%1*.84)*h,r=b*(.035+(i%5)*.018);const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,i%2?'#ffe2a9b0':'#9bdfffa0');g.addColorStop(1,'#0000');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2)}
+   }else if(e.id==='scanlines'||e.id==='vhs'){
+    ctx.globalAlpha=a*.23;ctx.fillStyle='#000';for(let y=0;y<h;y+=Math.max(3,b/160))ctx.fillRect(0,y,w,Math.max(1,b/700))
+    if(e.id==='vhs'){ctx.globalAlpha=a*.18;ctx.fillStyle='#d9f7ff';ctx.fillRect(0,(t*.07%1)*h,w,h*.018)}
+   }else if(e.id==='vignette'||e.id==='haze'){
+    ctx.globalAlpha=a;const g=ctx.createRadialGradient(w/2,h/2,b*.16,w/2,h/2,Math.hypot(w,h)*.52)
+    gradient(g,e.id==='vignette'?[[0,'#0000'],[.55,'#0000'],[1,'#000e']]:[[0,'#ffffff60'],[.55,'#d9e4f130'],[1,'#0000']])
+   }else if(e.id==='halftone'){
+    ctx.globalCompositeOperation='multiply';ctx.globalAlpha=a*.35;ctx.fillStyle='#353038';const step=Math.max(6,b/75)
+    for(let y=step/2;y<h;y+=step)for(let x=step/2;x<w;x+=step){ctx.beginPath();ctx.arc(x,y,step*.22,0,Math.PI*2);ctx.fill()}
+   }else if(e.id==='film-bars'){
+    ctx.fillStyle='#08080a';ctx.fillRect(0,0,w,h*.12*a);ctx.fillRect(0,h-h*.12*a,w,h*.12*a)
+   }else if(e.id==='flicker'){
+    // Deliberately slow and low contrast, rather than the original fast flicker.
+    ctx.fillStyle='#000';ctx.globalAlpha=a*(.025+.025*Math.sin(t*2*Math.PI*.55));ctx.fillRect(0,0,w,h)
+   }else{
+    const c=snapshotEffectCanvas(ctx,w,h);if(!c)throw Error('El navegador no permite este efecto Canvas.')
+    if(e.id==='zoom-pulse'||e.id==='shake'){
+     const z=e.id==='zoom-pulse'?1+a*.075*(1+Math.sin(t*2.2))/2:1+a*.055
+     const dx=e.id==='shake'?Math.sin(t*3.2)*b*.016*a:0,dy=e.id==='shake'?Math.cos(t*2.7)*b*.014*a:0
+     ctx.drawImage(c,(w-w*z)/2+dx,(h-h*z)/2+dy,w*z,h*z)
+    }else if(e.id==='glitch-slices'){
+     const offset=Math.max(1,Math.round(w*.025*a)),band=Math.max(1,Math.round(h*.045))
+     for(let i=0;i<3;i++){const y=Math.floor(((Math.floor(t*3)*.173+i*.31)%1)*(h-band));ctx.drawImage(c,0,y,w,band,i%2?offset:-offset,y,w,band)}
+    }else if(e.id==='blur-edges'){
+     ctx.beginPath();ctx.rect(0,0,w,h);ctx.rect(w*.15,h*.15,w*.7,h*.7);ctx.clip('evenodd');ctx.filter='blur('+Math.max(1,b*.018*a)+'px)';ctx.drawImage(c,-w*.025,-h*.025,w*1.05,h*1.05)
+    }
+   }
+  }finally{ctx.restore()}
+ }
 }

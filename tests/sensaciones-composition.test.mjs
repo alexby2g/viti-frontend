@@ -499,9 +499,9 @@ test('rendered replacements do not apply baked gain or speed twice',()=>{
  assert.equal(clipOutputDuration(normalizeMontage([next])[0]),2)
 })
 
-test('production templates create bounded editable layers and portable scene settings',()=>{let n=0;assert.equal(productionPresets.length,28);for(const p of productionPresets){for(const d of [.5,5,300]){const out=productionTemplate(p.id,d,()=> 'preset-'+(++n));assert.equal(out.settings.formatMode,p.format);assert.equal(out.settings.sceneKeys[0].time,0);assert.ok(out.settings.sceneKeys.at(-1).time<=d+.001);assert.ok(out.layers.every(l=>l.start>=0&&l.end<=d&&l.start<l.end));assert.ok(out.layers.length<=3);assert.deepEqual(cleanLayers(out.layers),out.layers)}}const reel=productionTemplate('reels',12,()=> 'preset-'+(++n),{title:'Mi video',subtitle:'',closing:''});assert.equal(reel.settings.formatMode,'vertical');assert.equal(reel.layers.length,1);assert.equal(reel.layers[0].text,'Mi video');assert.throws(()=>productionTemplate('missing',12,()=> 'x'));assert.throws(()=>productionTemplate('reels',301,()=> 'x'))})
+test('production templates create bounded editable layers and portable scene settings',()=>{let n=0;assert.equal(productionPresets.length,42);for(const p of productionPresets){for(const d of [.5,5,300]){const out=productionTemplate(p.id,d,()=> 'preset-'+(++n));assert.equal(out.settings.formatMode,p.format);assert.equal(out.settings.sceneKeys[0].time,0);assert.ok(out.settings.sceneKeys.at(-1).time<=d+.001);assert.ok(out.layers.every(l=>l.start>=0&&l.end<=d&&l.start<l.end));assert.ok(out.layers.length<=3);assert.deepEqual(cleanLayers(out.layers),out.layers)}}const reel=productionTemplate('reels',12,()=> 'preset-'+(++n),{title:'Mi video',subtitle:'',closing:''});assert.equal(reel.settings.formatMode,'vertical');assert.equal(reel.layers.length,1);assert.equal(reel.layers[0].text,'Mi video');assert.throws(()=>productionTemplate('missing',12,()=> 'x'));assert.throws(()=>productionTemplate('reels',301,()=> 'x'))})
 
-test('creator templates are searchable by topic, accent and blog alias; formats preserve content',()=>{assert.equal(new Set(productionPresets.map(p=>p.id)).size,28);for(const p of productionPresets)assert.ok(productionCategories.some(c=>c.value===p.category));assert.equal(findProductionPresets('all','blog')[0].id,'vlog');assert.ok(findProductionPresets('all','história').some(p=>p.id==='history'));assert.ok(findProductionPresets('gaming','').every(p=>p.category==='gaming'));assert.deepEqual(findProductionPresets('all','no existe xxx'),[]);let n=0;const p=productionTemplate('gaming',15,()=> 'test-'+(++n),{format:'vertical'});assert.equal(p.settings.formatMode,'vertical');assert.equal(p.settings.fit,'contain');assert.equal(p.settings.cameraZoom,1);assert.equal(p.layers[0].enter,'slide');assert.ok(p.layers[0].y<.3);const doc=productionTemplate('history',15,()=> 'test-'+(++n));assert.equal(doc.layers[0].font,'serif');assert.ok(doc.layers[0].y>.6)})
+test('creator templates are searchable by topic, accent and blog alias; formats preserve content',()=>{assert.equal(new Set(productionPresets.map(p=>p.id)).size,42);for(const p of productionPresets)assert.ok(productionCategories.some(c=>c.value===p.category));assert.equal(findProductionPresets('all','blog')[0].id,'vlog');assert.ok(findProductionPresets('all','história').some(p=>p.id==='history'));assert.ok(findProductionPresets('gaming','').every(p=>p.category==='gaming'));assert.deepEqual(findProductionPresets('all','no existe xxx'),[]);let n=0;const p=productionTemplate('gaming',15,()=> 'test-'+(++n),{format:'vertical'});assert.equal(p.settings.formatMode,'vertical');assert.equal(p.settings.fit,'contain');assert.equal(p.settings.cameraZoom,1);assert.equal(p.layers[0].enter,'slide');assert.ok(p.layers[0].y<.3);const doc=productionTemplate('history',15,()=> 'test-'+(++n));assert.equal(doc.layers[0].font,'serif');assert.ok(doc.layers[0].y>.6)})
 
 test('personal production presets are portable across source durations without storing media or unsafe data',()=>{const raw={id:'abc-1',name:' Mi canal ',baseId:'gaming',copy:{title:'Mi canal',subtitle:'',closing:'GG',format:'vertical',file:'secret'},visual:{brightness:9,contrast:1.2,saturation:1.1,hue:30,filter:'warm',fit:'contain',transition:'cut',zoom:1.1},url:'secret',files:['secret']};const p=cleanPersonalProduction(raw);assert.equal(p.name,'Mi canal');assert.equal(p.visual.brightness,1.5);assert.equal(p.url,undefined);assert.equal(p.copy.file,undefined);assert.equal(p.files,undefined);assert.deepEqual(cleanPersonalProductions([raw,raw,null,{...raw,id:'bad id'}]),[p]);let n=0;for(const d of [.5,12,300]){const out=personalProductionTemplate(p,d,()=> 'saved-'+(++n));assert.equal(out.settings.formatMode,'vertical');assert.equal(out.settings.filter,'warm');assert.equal(out.settings.contrast,1.2);assert.equal(out.settings.sceneKeys.at(-1).cameraZoom,1.1);assert.ok(out.layers.every(l=>l.end<=d));assert.equal(out.layers[0].text,'Mi canal')}assert.throws(()=>cleanPersonalProduction({...raw,baseId:'invalid'}))})
 
@@ -1122,4 +1122,56 @@ test('montage quick stickers use portable clip layers, protect keyframes and res
  for(let i=0;i<7;i++)clips=addMontageSticker(clips,clip.id,{id:'extra-'+i,assetId:'heart',data})
  assert.equal(canAddMontageSticker(clips[0]),false)
  assert.throws(()=>addMontageSticker(clips,clip.id,{id:'overflow',assetId:'heart',data}))
+})
+
+
+test('photo JSON backups preserve local stickers and validate the original identity',async()=>{
+ const {cleanPhotoBackup,readPhotoBackup,matchesPhotoSource}=await import('../src/services/nexoraPhotoBackup.js')
+ const source={name:'original.jpg',size:100,type:'image/jpeg',sha256:'a'.repeat(64)}
+ const raw={format:'nexora-photo-project-v1',source,settings:{look:'pack-noir',filterIntensity:45},stickers:[{id:'s1',assetId:'heart',opacity:.3}]}
+ const saved=readPhotoBackup(JSON.stringify(raw))
+ assert.equal(saved.settings.filterIntensity,45);assert.equal(saved.stickers[0].opacity,.3)
+ assert.ok(matchesPhotoSource(source,{...source,name:'renamed.jpg'}));assert.equal(matchesPhotoSource(source,{...source,sha256:'b'.repeat(64)}),false)
+ assert.throws(()=>cleanPhotoBackup({...raw,stickers:[{id:'bad',assetId:'unknown'}]}))
+ assert.throws(()=>readPhotoBackup(' '.repeat(65537)))
+ assert.throws(()=>cleanPhotoBackup({...raw,source:{...source,sha256:'bad'}}))
+})
+
+test('sticker favorites are validated and shared by graphic identifier',async()=>{
+ const {cleanStickerFavorites,browseStickers}=await import('../src/services/nexoraStickerFavorites.js')
+ const ids=cleanStickerFavorites(['heart','pack-neon-heart','heart','invalid',{}])
+ assert.deepEqual(ids,['heart','pack-neon-heart'])
+ assert.deepEqual(browseStickers('favorites','',ids).map(x=>x.id),ids)
+ assert.equal(browseStickers('favorites','neon',ids)[0].id,'pack-neon-heart')
+})
+
+
+test('visual effects provide bounded Canvas equivalents and preserve editable settings',async()=>{
+ const {visualEffectCatalog,cleanVisualEffects,drawVisualEffects}=await import(projectUrl)
+ const {photoSettings}=await import('../src/services/nexoraPhoto.js')
+ assert.equal(visualEffectCatalog.filter(x=>x.texture).length,11)
+ assert.equal(visualEffectCatalog.filter(x=>x.animated).length,14)
+ const raw=[{id:'grain',amount:2},{id:'grain',amount:.3},{id:'vignette',amount:-1},{id:'dust'}]
+ assert.deepEqual(cleanVisualEffects(raw),[{id:'grain',amount:1},{id:'vignette',amount:0}])
+ assert.deepEqual(photoSettings({visualEffects:raw}).visualEffects,cleanVisualEffects(raw))
+ assert.deepEqual(cleanClipLook({visualEffects:raw}).visualEffects,cleanVisualEffects(raw))
+ const calls=[],g={addColorStop(){}},ctx={canvas:{width:640,height:360},save(){calls.push('save')},restore(){calls.push('restore')},fillRect(){calls.push('fill')},createLinearGradient(){return g},createRadialGradient(){return g},beginPath(){},arc(){},fill(){calls.push('fill')}}
+ for(const effect of visualEffectCatalog.filter(e=>!['zoom-pulse','shake','glitch-slices','blur-edges'].includes(e.id))){calls.length=0;drawVisualEffects(ctx,[{id:effect.id,amount:.5}],2);assert.equal(calls[0],'save');assert.equal(calls.at(-1),'restore');assert.ok(calls.includes('fill'),effect.id)}
+ calls.length=0;drawVisualEffects(ctx,[{id:'grain',amount:0}]);assert.equal(calls.length,0)
+})
+
+
+test('Effects Pack single-media template adaptations use valid editable filters and visual effects',async()=>{
+ const {packProductionPresets,visualEffectCatalog}=await import(projectUrl)
+ assert.equal(packProductionPresets.length,14)
+ assert.equal(findProductionPresets('effects-pack').length,14)
+ let n=0
+ for(const p of packProductionPresets){
+  const recipe=productionTemplate(p.id,12,()=> 'pack-layer-'+(++n))
+  assert.ok(creativeFilterModes.includes(recipe.settings.filter),p.id)
+  assert.equal(recipe.settings.visualEffects.length,p.packEffects.length)
+  assert.ok(recipe.settings.visualEffects.every(e=>visualEffectCatalog.some(x=>x.id===e.id)))
+  assert.ok(recipe.layers.length&&recipe.layers.every(l=>l.type==='text'))
+  assert.equal(recipe.settings.formatMode,p.format)
+ }
 })
