@@ -939,3 +939,11 @@ test('long export checks bytes on disk and records completed files with explicit
  await assert.rejects(writeLongReceipt(cancelDir,entries,{mode:'single',total:600,signal:controller.signal}),/cancelada/)
  assert.equal(aborted,true)
 })
+
+test('long creative exports accept single-source overlays and music but reject unsupported or out-of-range edits',async()=>{
+ const {validateLongCreative}=await import('../src/services/nexoraLongExport.js')
+ const settings={total:1200,options:{title:'Mi historia',layers:[{end:20}],cues:[{end:30}],effects:{pip:{enabled:false}}},voiceFile:{size:100},voiceOffset:50,musicFile:{size:100},logoFile:{size:100}}
+ assert.equal(validateLongCreative(settings),true)
+ for(const extra of [{segments:[{start:0,end:3}]},{montage:[{}]},{secondaryFile:{}},{soundCues:[{}]},{options:{effects:{pip:{enabled:true}}}},{total:1801},{voiceOffset:1200},{options:{cues:[{end:1201}]}},{options:{layers:[{end:1201}]}}])assert.throws(()=>validateLongCreative({...settings,...extra}))
+ assert.equal(validateLongCreative({total:1800}),true)
+})
