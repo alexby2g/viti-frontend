@@ -60,3 +60,56 @@ export async function readLocalBackup(folder,validate,{signal}={}){
  }
  return {project,settings,files,missing}
 }
+
+const montageKey=c=>JSON.stringify([c.name,c.size,c.type,c.duration])
+function montageReferences(project){
+ if(project?.format!=='sensaciones-montage-v1'||!Array.isArray(project.clips)||!project.clips.length||project.clips.length>12)throw new Error('Proyecto de montaje inválido.')
+ const refs=new Map()
+ for(const c of project.clips){
+  backupFileName(c.name)
+  const photo=['image/png','image/jpeg','image/webp'].includes(c.type)
+  if(!photo&&!['video/mp4','video/webm'].includes(c.type)||!Number.isFinite(c.size)||c.size<=0||c.size>(photo?15728640:2147483648)||!Number.isFinite(c.duration)||c.duration<=0)throw new Error('Referencia multimedia inválida.')
+  const key=montageKey(c)
+  if(!refs.has(key))refs.set(key,{name:c.name,size:c.size,type:c.type,duration:c.duration,folder:'medio-'+String(refs.size+1).padStart(2,'0')})
+ }
+ return [...refs.values()]
+}
+export function montageBackupPlan(project,clips,soundtrack,output,stale=false){
+ const refs=montageReferences(project)
+ const entries=refs.map(ref=>{
+  const matches=clips.filter(c=>montageKey({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration})===montageKey(ref))
+  if(!matches.length||new Set(matches.map(c=>c.file)).size!==1)throw new Error('Original faltante o referencias ambiguas: '+ref.name)
+  return {role:ref.folder,name:ref.name,file:matches[0].file}
+ })
+ const attachment=project.settings?.soundtrack?.attachment
+ if(attachment&&soundtrack&&soundtrack.name===attachment.name&&soundtrack.size===attachment.size)entries.push({role:'banda-sonora',name:backupFileName(soundtrack.name),file:soundtrack})
+ if(output)entries.push({role:'exportacion',name:backupFileName(output.name),file:output})
+ return {entries,missingSoundtrack:!!attachment&&!entries.some(e=>e.role==='banda-sonora'),stale:!!stale,bytes:entries.reduce((n,e)=>n+e.file.size,0)}
+}
+export async function saveMontageBackup(folder,project,plan,{signal,onSaved=()=>{}}={}){
+ for(const entry of plan.entries){
+  if(signal?.aborted)throw new Error('Respaldo cancelado.')
+  const dir=await folder.getDirectoryHandle(entry.role,{create:true})
+  await writeFile(dir,entry.name,entry.file,signal);onSaved(entry.role+'/'+entry.name)
+ }
+ await writeFile(folder,'LEEME.txt',new Blob(['NEXORA - MONTAJE LOCAL\nAbre Montaje múltiple > Restaurar carpeta. Los medios se recuperan desde las subcarpetas.\n'+(plan.missingSoundtrack?'Falta la banda sonora original.\n':'')+(plan.stale?'La última exportación corresponde a una edición anterior.\n':'')+'No se incluyen medios de biblioteca que no formen parte de la secuencia. Conserva otra copia en un disco diferente.'],{type:'text/plain'}),signal);onSaved('LEEME.txt')
+ // Project is the completion marker, written only after media and instructions.
+ await writeFile(folder,'montaje.json',new Blob([JSON.stringify(project)],{type:'application/json'}),signal);onSaved('montaje.json')
+}
+export async function readMontageBackup(folder,{signal}={}){
+ if(signal?.aborted)throw new Error('Restauración cancelada.')
+ const json=await (await folder.getFileHandle('montaje.json')).getFile()
+ if(!json.size||json.size>16*1024*1024)throw new Error('Proyecto demasiado grande o vacío.')
+ const project=JSON.parse(await json.text()),refs=montageReferences(project),files=[]
+ for(const ref of refs){
+  if(signal?.aborted)throw new Error('Restauración cancelada.')
+  const dir=await folder.getDirectoryHandle(ref.folder),file=await (await dir.getFileHandle(ref.name)).getFile()
+  if(file.name!==ref.name||file.size!==ref.size||file.type!==ref.type)throw new Error('El medio no coincide: '+ref.name)
+  files.push(file)
+ }
+ const a=project.settings?.soundtrack?.attachment
+ let soundtrack=null
+ if(a){try{backupFileName(a.name);const dir=await folder.getDirectoryHandle('banda-sonora');const f=await (await dir.getFileHandle(a.name)).getFile();if(f.name===a.name&&f.size===a.size&&f.size>0&&f.size<=20971520&&mediaRules.musica.types.includes(f.type))soundtrack=f}catch{/* recover sequence without optional audio */}}
+ if(signal?.aborted)throw new Error('Restauración cancelada.')
+ return {project,files,soundtrack,missingSoundtrack:!!a&&!soundtrack}
+}

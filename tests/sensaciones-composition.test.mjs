@@ -748,3 +748,26 @@ test('folder restore reads only the named original and permitted attachments, wi
  const controller=new AbortController();controller.abort()
  await assert.rejects(readLocalBackup(folder(),projectSettings,{signal:controller.signal}),/cancelada/)
 })
+
+test('montage folder backup deduplicates reused clips, separates equal names and validates restored references',async()=>{
+ const {montageBackupPlan,saveMontageBackup,readMontageBackup}=await import('../src/services/nexoraLocalBackup.js')
+ const first={name:'clip.mp4',size:1000,type:'video/mp4'},second={name:'clip.mp4',size:2000,type:'video/mp4'}
+ const clips=[{file:first,duration:20,start:0,end:5},{file:second,duration:30,start:3,end:8},{file:first,duration:20,start:8,end:12}]
+ const project=montageProject(clips,{soundtrack:{attachment:{name:'audio.wav',size:50}}})
+ const plan=montageBackupPlan(project,clips,null,null)
+ assert.equal(plan.entries.length,2);assert.equal(plan.bytes,3000);assert.equal(plan.missingSoundtrack,true)
+ assert.deepEqual(plan.entries.map(e=>e.role),['medio-01','medio-02'])
+ assert.throws(()=>montageBackupPlan(project,[...clips,{...clips[0],file:{...first}}],null,null),/ambiguas/)
+ const stored=new Map(),saved=[]
+ function folder(prefix=''){return {async getDirectoryHandle(name){return folder(prefix+name+'/')},async getFileHandle(name){const path=prefix+name;return {async createWritable(){return {async write(data){stored.set(path,data)},async close(){},async abort(){}}},async getFile(){if(!stored.has(path))throw Error('missing');return stored.get(path)}}}}}
+ await saveMontageBackup(folder(),project,plan,{onSaved:name=>saved.push(name)})
+ assert.equal(saved.at(-1),'montaje.json')
+ const bundle=await readMontageBackup(folder())
+ assert.deepEqual(bundle.files,[first,second]);assert.equal(bundle.missingSoundtrack,true)
+ const recovered=restoreMontageProject(bundle.project,[{file:first,duration:20},{file:second,duration:30}])
+ assert.equal(recovered.clips.length,3);assert.equal(recovered.clips[2].start,8)
+ stored.set('medio-01/clip.mp4',{...first,size:99})
+ await assert.rejects(readMontageBackup(folder()),/no coincide/)
+ const controller=new AbortController();controller.abort()
+ await assert.rejects(readMontageBackup(folder(),{signal:controller.signal}),/cancelada/)
+})
