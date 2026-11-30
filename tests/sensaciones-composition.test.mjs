@@ -947,3 +947,26 @@ test('long creative exports accept single-source overlays and music but reject u
  for(const extra of [{segments:[{start:0,end:3}]},{montage:[{}]},{secondaryFile:{}},{soundCues:[{}]},{options:{effects:{pip:{enabled:true}}}},{total:1801},{voiceOffset:1200},{options:{cues:[{end:1201}]}},{options:{layers:[{end:1201}]}}])assert.throws(()=>validateLongCreative({...settings,...extra}))
  assert.equal(validateLongCreative({total:1800}),true)
 })
+
+test('preview quality bounds preview pixels and schedules frames only during active playback',async()=>{
+ const {previewProfile,previewDimensions,previewFrameDue,createPreviewLoop}=await import('../src/services/nexoraPreviewQuality.js')
+ assert.deepEqual(previewDimensions(1920,1080,'light'),[480,270])
+ assert.deepEqual(previewDimensions(1080,1920,'balanced'),[405,720])
+ assert.deepEqual(previewDimensions(1920,1080,'high'),[960,540])
+ assert.deepEqual(previewDimensions(320,240,'high'),[320,240])
+ assert.equal(previewProfile('unknown').value,'balanced')
+ assert.equal(previewFrameDue(20,0,'light'),false)
+ assert.equal(previewFrameDue(50,0,'light'),true)
+ let active=false,draws=0,next=0
+ const pending=new Map()
+ const loop=createPreviewLoop({active:()=>active,draw:()=>draws++,mode:()=> 'light',request:cb=>{pending.set(++next,cb);return next},cancel:id=>pending.delete(id)})
+ function step(t){const [id,cb]=pending.entries().next().value;pending.delete(id);cb(t)}
+ loop.sync();assert.equal(pending.size,0)
+ active=true;loop.sync();loop.sync();assert.equal(pending.size,1)
+ step(0);assert.equal(draws,1)
+ step(16);assert.equal(draws,1)
+ step(50);assert.equal(draws,2)
+ active=false;loop.sync();assert.equal(pending.size,0)
+ active=true;loop.sync();step(51);assert.equal(draws,3)
+ loop.dispose();loop.sync();assert.equal(pending.size,0)
+})
