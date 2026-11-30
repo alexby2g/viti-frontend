@@ -225,7 +225,8 @@ function openVideoEditor(item=null,initial=null,tool='media'){
   editorItem.value=item;editorFile.value=initial;editorTool.value=workspaceTool(tool);videoEditor.value=true
 }
 function acceptVideoEdit(output){
-  if(busy.value)return
+  if(busy.value||!output)return
+  if(output.size>(overview.value?.max_video_bytes||3145728)){error.value='El video supera el límite de publicación del servidor. Descarga el resultado desde el editor.';return}
   if(editorItem.value){
     if((file.value||title.value.trim()||description.value.trim())&&!window.confirm('¿Usar la edición en el formulario? Se sustituirán los campos aún no guardados.'))return
     title.value=(editorItem.value.title+' · Edición').slice(0,150)
