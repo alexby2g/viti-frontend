@@ -18,14 +18,26 @@ export function normalizeSegments(segments,duration){
   return result
 }
 const bound=(n,min,max,fallback)=>Number.isFinite(Number(n))?Math.max(min,Math.min(max,Number(n))):fallback
-const presets={normal:'',cinema:' contrast(1.12) saturate(0.82)',warm:' sepia(0.22) saturate(1.15)',mono:' grayscale(1)',vivid:' saturate(1.35) contrast(1.05)',vhs:' saturate(0.72) contrast(0.94) sepia(0.12)',glitch:' saturate(1.2) contrast(1.12)',vignette:' contrast(1.08)',lightleak:' saturate(1.08) sepia(0.12)',dream:' contrast(0.9) saturate(0.9) brightness(1.08) blur(1px)'}
+const presets={normal:'',cinema:' contrast(1.12) saturate(0.82)',warm:' sepia(0.22) saturate(1.15)',mono:' grayscale(1)',vivid:' saturate(1.35) contrast(1.05)',vhs:' saturate(0.72) contrast(0.94) sepia(0.12)',glitch:' saturate(1.2) contrast(1.12)',vignette:' contrast(1.08)',lightleak:' saturate(1.08) sepia(0.12)',dream:' contrast(0.9) saturate(0.9) brightness(1.08) blur(1px)',super8:' sepia(.30) saturate(.78) contrast(1.18)',disposable:' saturate(1.2) contrast(1.18) brightness(1.05)',camcorder:' saturate(.72) contrast(.91) blur(.6px)',filmmono:' grayscale(1) contrast(1.22)',filmwarm:' sepia(.28) saturate(1.14) contrast(.96)',instant:' saturate(.75) contrast(.86) brightness(1.09)'}
 // Draw only over the footage, before captions, logos and independent layers.
 // Deterministic time-based accents, no random flicker or repeated bright flashes.
 export function drawCreativeOverlay(ctx,mode,time=0){
  const w=ctx.canvas.width,h=ctx.canvas.height
- if(!['vhs','glitch','vignette','lightleak','dream'].includes(mode))return
+ const analog=['super8','disposable','camcorder','filmmono','filmwarm','instant'].includes(mode)
+ if(!analog&&!['vhs','glitch','vignette','lightleak','dream'].includes(mode))return
  ctx.save()
- if(mode==='vhs'){
+ if(analog){
+  const phase=Math.floor(Math.max(0,Number.isFinite(time)?time:0)*12),seed=(phase%100003)+17
+  let state=seed
+  const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}
+  const count=mode==='super8'||mode==='filmmono'?340:170,dot=Math.max(1,h/450)
+  for(let i=0;i<count;i++){ctx.fillStyle=i%2?'rgba(0,0,0,.10)':'rgba(255,255,255,.11)';ctx.fillRect(random()*w,random()*h,dot*(.5+random()),dot*(.5+random()))}
+  const g=ctx.createRadialGradient(w*.5,h*.5,Math.min(w,h)*.20,w*.5,h*.5,Math.hypot(w,h)*.53)
+  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,mode==='instant'?'rgba(75,35,22,.32)':'rgba(0,0,0,.48)');ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
+  if(mode==='super8'||mode==='filmmono'){ctx.fillStyle='rgba(255,247,218,.12)';for(let i=0;i<3;i++)ctx.fillRect(random()*w,random()*h,Math.max(1,w*.001),h*(.08+random()*.35))}
+  if(mode==='camcorder'){ctx.fillStyle='rgba(0,0,0,.12)';for(let y=0;y<h;y+=Math.max(4,h/160))ctx.fillRect(0,y,w,1);ctx.fillStyle='rgba(215,235,255,.12)';ctx.fillRect(0,(time*h*.09)%h,w,h*.02)}
+  if(mode==='disposable'||mode==='filmwarm'||mode==='instant'){const leak=ctx.createLinearGradient(0,0,w,h);leak.addColorStop(0,mode==='disposable'?'rgba(255,122,63,.27)':'rgba(255,196,115,.20)');leak.addColorStop(.5,'rgba(255,182,85,0)');leak.addColorStop(1,'rgba(230,104,75,.12)');ctx.fillStyle=leak;ctx.fillRect(0,0,w,h)}
+ }else if(mode==='vhs'){
   ctx.fillStyle='rgba(0,0,0,0.12)';const step=Math.max(4,Math.round(h/180))
   for(let y=0;y<h;y+=step)ctx.fillRect(0,y,w,Math.max(1,Math.round(step*.25)))
   ctx.fillStyle='rgba(225,240,255,0.09)';const band=(Math.max(0,time)*h*.08)%h;ctx.fillRect(0,band,w,Math.max(2,h*.015))
@@ -128,12 +140,16 @@ export function drawLayers(ctx,layers=[],images,time){
     ctx.save();ctx.translate(layer.x*ctx.canvas.width,layer.y*ctx.canvas.height);ctx.rotate(layer.rotation*Math.PI/180);ctx.globalAlpha=layer.opacity
     if(layer.type==='image')ctx.drawImage(image,-box.width/2,-box.height/2,box.width,box.height)
     else {
-      if(layer.background){ctx.fillStyle='#000b';ctx.fillRect(-box.width/2,-box.height/2,box.width,box.height)}
+      const design=layer.design||'classic',s=base*layer.size
+      if(layer.background||design==='pill'){ctx.fillStyle=design==='pill'?'#171820':'#000b';ctx.fillRect(-box.width/2,-box.height/2,box.width,box.height)}
+      if(design==='editorial'){ctx.fillStyle=layer.color;ctx.fillRect(-box.width/2,box.height/2,box.width,Math.max(2,s*.08))}
       ctx.font=(layer.bold?'700 ':'400 ')+Math.max(1,base*layer.size)+'px '+layer.font
       ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=layer.color
       box.lines.forEach((line,i)=>{const y=(i-(box.lines.length-1)/2)*box.lineHeight
-        if(layer.outline){ctx.strokeStyle='#000';ctx.lineJoin='round';ctx.lineWidth=Math.max(1,base*layer.size*.12);ctx.strokeText(line,0,y,ctx.canvas.width*.95)}
-        ctx.fillText(line,0,y,ctx.canvas.width*.95)
+        if(design==='retro'){ctx.fillStyle='#572e25';for(let d=4;d>=1;d--)ctx.fillText(line,d*s*.045,y+d*s*.045,ctx.canvas.width*.95)}
+        if(design==='neon'){ctx.shadowColor=layer.color;ctx.shadowBlur=s*.34;ctx.fillStyle=layer.color;ctx.fillText(line,0,y,ctx.canvas.width*.95);ctx.shadowBlur=0}
+        if(layer.outline||design==='impact'||design==='retro'){ctx.strokeStyle='#111116';ctx.lineJoin='round';ctx.lineWidth=Math.max(1,s*(design==='impact'?.22:.12));ctx.strokeText(line,0,y,ctx.canvas.width*.95)}
+        ctx.fillStyle=design==='neon'?'#ffffff':layer.color;ctx.fillText(line,0,y,ctx.canvas.width*.95)
       })
     }
     ctx.restore()
