@@ -330,7 +330,7 @@ function persistPersonal(next){try{localStorage.setItem(personalKey,JSON.stringi
 function savePersonal(){
  if(working.value||voiceActive.value||!productionChoice.value||personalPresets.value.length>=personalProductionLimit)return
  try{
-  const p=cleanPersonalProduction({id:layerId(),name:personalName.value,baseId:productionChoice.value,copy:{...productionCopy.value,format:formatMode.value},visual:{brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,filter:filter.value,filterIntensity:filterIntensity.value,fit:fit.value,transition:transition.value,zoom:sceneKeys.value.at(-1)?.cameraZoom??cameraZoom.value}})
+  const p=cleanPersonalProduction({id:layerId(),name:personalName.value,baseId:productionChoice.value,copy:{...productionCopy.value,format:formatMode.value},visual:{brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,filter:filter.value,filterIntensity:filterIntensity.value,visualEffects:visualEffects.value,fit:fit.value,transition:transition.value,zoom:sceneKeys.value.at(-1)?.cameraZoom??cameraZoom.value}})
   if(persistPersonal([...personalPresets.value,p])){personalName.value='';productionApplied.value='Plantilla personal guardada en este navegador.';error.value=''}
  }catch(e){error.value=e.message||'No se pudo guardar la plantilla.'}
 }
@@ -345,7 +345,7 @@ function applyProduction(){
    if(activeBrand.value&&useBrandPalette.value)recipe.layers=cleanLayers(recipe.layers.map(l=>l.type==='text'?{...l,color:l.name.includes('subtítulo')?activeBrand.value.ink:activeBrand.value.primary}:l))
    const existing=layers.value.filter(l=>!l.id.startsWith('preset-'))
    if(existing.length+recipe.layers.length>12)throw new Error('Libera espacio para las capas de la plantilla (máximo 12).')
-   if(!window.confirm('¿Aplicar formato, color, cámara animada y transición de esta plantilla? Se reemplazarán las capas de producción anteriores. Tus demás capas, recortes, música y archivo original se conservan.'))return
+   if(!window.confirm('¿Aplicar formato, color, efectos incluidos, cámara animada y transición de esta plantilla? Se reemplazarán las capas de producción anteriores. Tus demás capas, recortes, música y archivo original se conservan.'))return
    flushEditHistory();stopSelection()
    for(const [key,value] of Object.entries(recipe.settings))projectRefs[key].value=value
    layers.value=[...existing,...recipe.layers];sceneSelected.value=null;selectedLayerId.value=null;activeKeyTime.value=null
