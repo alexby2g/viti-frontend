@@ -1101,3 +1101,25 @@ test('photo stickers are bounded, ordered, independent of photo color and includ
  calls.length=0;drawPhoto(ctx,base,{look:'vintage'},true,list,images);assert.equal(calls.length,1)
  assert.throws(()=>drawPhoto(ctx,base,{},false,list,new Map()),/Falta preparar/)
 })
+
+
+test('montage quick stickers use portable clip layers, protect keyframes and respect layer budgets',async()=>{
+ const {addMontageSticker,editMontageSticker,removeMontageSticker,reorderMontageSticker,canAddMontageSticker}=await import('../src/services/nexoraMontageStickers.js')
+ const {montageProject,restoreMontageProject,clipCompositionOptions}=await import('../src/services/sensacionesProject.js')
+ const file={name:'clip.mp4',type:'video/mp4',size:100},clip={id:'clip-a',file,url:'blob:clip',duration:12,start:0,end:12},data='data:image/png;base64,AAAA'
+ let clips=addMontageSticker([clip],clip.id,{id:'sticker-a',assetId:'pack-neon-heart',data})
+ assert.equal(clip.look,undefined);assert.equal(clips[0].look.layers[0].end,12)
+ clips=addMontageSticker(clips,clip.id,{id:'sticker-b',assetId:'heart',data})
+ clips=editMontageSticker(clips,clip.id,'sticker-a',{x:.2,opacity:.5,enter:'fade',start:1,end:8,data:'ignored',id:'ignored'})
+ const layer=clips[0].look.layers[0];assert.equal(layer.data,data);assert.equal(layer.id,'sticker-a');assert.equal(layer.opacity,.5);assert.equal(layer.start,1);assert.equal(layer.enter,'fade')
+ assert.throws(()=>editMontageSticker(clips,clip.id,'sticker-a',{end:13}),/Intervalo/)
+ assert.throws(()=>editMontageSticker([{...clips[0],look:{...clips[0].look,layers:[{...layer,keyframes:[{time:1}]}]}}],clip.id,'sticker-a',{x:.5}),/fotogramas clave/)
+ clips=reorderMontageSticker(clips,clip.id,'sticker-a',1)
+ assert.deepEqual(clips[0].look.layers.map(l=>l.id),['sticker-b','sticker-a'])
+ const restored=restoreMontageProject(montageProject(clips),[clip])
+ assert.deepEqual(clipCompositionOptions({},restored.clips[0]).layers,clips[0].look.layers)
+ clips=removeMontageSticker(clips,clip.id,'sticker-b')
+ for(let i=0;i<7;i++)clips=addMontageSticker(clips,clip.id,{id:'extra-'+i,assetId:'heart',data})
+ assert.equal(canAddMontageSticker(clips[0]),false)
+ assert.throws(()=>addMontageSticker(clips,clip.id,{id:'overflow',assetId:'heart',data}))
+})

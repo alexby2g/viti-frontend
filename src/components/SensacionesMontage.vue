@@ -38,6 +38,24 @@
       <q-select dark outlined v-model="transition" :options="transitionOptions" emit-value map-options label="Transición" :disable="busy"/>
       <q-toggle dark v-model="silent" label="Silenciar audio original de todos los clips" :disable="busy"/>
       <NexoraFilterLibrary v-if="selected" :options="creativeFilters" scope="video" :selected="selected.look?.filter||'normal'" :disabled="busy" @select="setClipFilter"><template #default="{options,choose}"><q-select dark dense outlined :model-value="selected.look?.filter||'normal'" :display-value="creativeFilters.find(p=>p.value===(selected.look?.filter||'normal'))?.label" :options="options" emit-value map-options label="Filtro del clip" :disable="busy||!options.length" @update:model-value="choose"/></template></NexoraFilterLibrary><div v-if="selected&&selected.look?.filter&&selected.look.filter!=='normal'" class="clip-settings"><div class="setting-label"><span>Intensidad del filtro</span><strong>{{selected.look.filterIntensity??100}}%</strong></div><q-slider dark color="deep-orange" :key="selected.id" :model-value="selected.look.filterIntensity??100" :min="0" :max="100" :step="1" aria-label="Intensidad del filtro del clip" :disable="busy" @change="setClipFilterIntensity"/></div>
+      <q-expansion-item v-if="selected" icon="collections" label="Stickers del clip" class="clip-settings">
+        <p class="note">Añade gráficos sin abrir Video Lab. Se guardan con los ajustes del clip y se incluyen en el render. Máximo 8 imágenes y 12 capas por clip; presupuesto compartido de 8 MiB. Cada capa admite hasta 300 segundos.</p>
+        <q-select dark dense outlined v-model="stickerCategory" :options="stickerCategories" emit-value map-options label="Categoría" :disable="busy||stickerBusy"/>
+        <q-input dark dense outlined clearable v-model="stickerQuery" label="Buscar sticker" :disable="busy||stickerBusy"/>
+        <label class="note">Color de gráficos originales <input type="color" v-model="stickerColor" :disabled="busy||stickerBusy"/></label>
+        <div class="montage-sticker-grid"><button v-for="asset in stickerOptions" :key="asset.id" type="button" :disabled="busy||stickerBusy||!canAddMontageSticker(selected)" :aria-label="'Añadir '+asset.label" @click="insertSticker(asset.id)"><img v-if="stickerPreviews[asset.id]" :src="stickerPreviews[asset.id]" alt=""/><span>{{asset.label}}</span></button></div>
+        <p v-if="!stickerOptions.length" class="note">No se encontraron gráficos.</p>
+        <q-select dark dense outlined :model-value="stickerId" :options="clipStickers.map(s=>({label:s.name,value:s.id}))" emit-value map-options label="Sticker seleccionado" :disable="busy||stickerBusy" @update:model-value="v=>stickerId=v"/>
+        <template v-if="activeSticker">
+          <p v-if="activeSticker.keyframes?.length" class="note">Este sticker tiene fotogramas clave. Edita su movimiento en Video Lab.</p>
+          <template v-else><div v-for="control in stickerControls" :key="control.key"><div class="setting-label"><span>{{control.label}}</span><strong>{{activeSticker[control.key]}}</strong></div><q-slider dark color="deep-orange" :key="activeSticker.id" :model-value="activeSticker[control.key]" :min="control.min" :max="control.max" :step="control.step" :aria-label="control.label" :disable="busy||stickerBusy" @change="v=>changeSticker(control.key,v)"/></div>
+          <q-select dark dense outlined :model-value="activeSticker.enter" :options="stickerMotions" emit-value map-options label="Animación de entrada" :disable="busy||stickerBusy" @update:model-value="v=>changeSticker('enter',v)"/>
+          <q-select dark dense outlined :model-value="activeSticker.exit" :options="stickerMotions" emit-value map-options label="Animación de salida" :disable="busy||stickerBusy" @update:model-value="v=>changeSticker('exit',v)"/>
+          <q-input dark dense outlined type="number" :model-value="activeSticker.start" label="Inicio en el clip (s)" min="0" :max="Math.min(300,clipOutputDuration(selected))" step=".1" :disable="busy||stickerBusy" @change="v=>changeSticker('start',Number(v))"/>
+          <q-input dark dense outlined type="number" :model-value="activeSticker.end" label="Final en el clip (s)" min="0" :max="Math.min(300,clipOutputDuration(selected))" step=".1" :disable="busy||stickerBusy" @change="v=>changeSticker('end',Number(v))"/></template>
+          <div class="actions"><q-btn flat dense icon="arrow_upward" label="Adelantar" no-caps :disable="busy||stickerBusy" @click="moveSticker(1)"/><q-btn flat dense icon="arrow_downward" label="Enviar atrás" no-caps :disable="busy||stickerBusy" @click="moveSticker(-1)"/><q-btn flat dense color="negative" icon="delete_outline" label="Eliminar" no-caps :disable="busy||stickerBusy" @click="deleteSticker"/></div>
+        </template>
+      </q-expansion-item>
       <p>Edita cada clip individualmente o aplica efectos al montaje completo después de exportarlo.</p>
     </aside>
     <main>
@@ -65,6 +83,8 @@ import {creativeFilters,montageDurationLimit,slotTemplates,slotTemplateClips,loc
 import {readSilenceEnvelope,musicalOnsets} from '../services/sensacionesAudio'
 import NexoraSoundLibrary from './NexoraSoundLibrary.vue'
 import NexoraFilterLibrary from './NexoraFilterLibrary.vue'
+import {graphicCategories,findGraphicAssets,graphicPreview,graphicExportCanvas} from '../services/nexoraGraphics'
+import {canAddMontageSticker,addMontageSticker,editMontageSticker,removeMontageSticker,reorderMontageSticker} from '../services/nexoraMontageStickers'
 import NexoraTemplatePreview from './NexoraTemplatePreview.vue'
 import {demoMediaFiles} from '../services/nexoraTemplateDemo'
 import {renderTrim,renderLongToDisk,trimMime} from '../services/sensacionesTrim'
@@ -163,6 +183,29 @@ watch([clips,quality,formatMode,transition,silent,autoSave,soundtrack],scheduleD
 const formats=[{label:'Horizontal 16:9',value:'wide'},{label:'Vertical 9:16',value:'vertical'},{label:'Cuadrado 1:1',value:'square'},{label:'Original del primer clip',value:'original'}]
 const selectedIndex=computed(()=>clips.value.findIndex(c=>c.id===selectedId.value))
 const selected=computed(()=>clips.value[selectedIndex.value])
+const stickerId=ref(''),stickerCategory=ref('all'),stickerQuery=ref(''),stickerColor=ref('#ff681e'),stickerBusy=ref(false)
+const stickerCategories=graphicCategories.map(c=>({label:c.label,value:c.id}))
+const stickerOptions=computed(()=>findGraphicAssets(stickerCategory.value,stickerQuery.value))
+const stickerPreviews=computed(()=>Object.fromEntries(stickerOptions.value.map(a=>{try{return [a.id,graphicPreview(a.id,stickerColor.value)]}catch{return [a.id,'']}})))
+const clipStickers=computed(()=>(selected.value?.look?.layers||[]).filter(l=>l.type==='image'))
+const activeSticker=computed(()=>clipStickers.value.find(l=>l.id===stickerId.value))
+const stickerControls=[{key:'x',label:'Posición X',min:0,max:1,step:.01},{key:'y',label:'Posición Y',min:0,max:1,step:.01},{key:'size',label:'Tamaño',min:.02,max:1,step:.01},{key:'rotation',label:'Rotación',min:-180,max:180,step:1},{key:'opacity',label:'Opacidad',min:0,max:1,step:.01}]
+const stickerMotions=[{label:'Sin animación',value:'none'},{label:'Fundido',value:'fade'},{label:'Deslizar',value:'slide'},{label:'Zoom',value:'zoom'},{label:'Rebote',value:'pop'},{label:'Subir',value:'rise'},{label:'Giro',value:'swing'}]
+watch(clipStickers,list=>{if(!list.some(l=>l.id===stickerId.value))stickerId.value=list[0]?.id||''})
+async function insertSticker(assetId){
+ if(busy.value||stickerBusy.value||!canAddMontageSticker(selected.value))return
+ const clipId=selected.value.id,originalClip=selected.value
+ stickerBusy.value=true;pause();error.value=''
+ try{
+  const canvas=await graphicExportCanvas(assetId,stickerColor.value)
+  if(disposed||busy.value||selected.value!==originalClip)return
+  const id='sticker-'+crypto.randomUUID(),data=canvas.toDataURL('image/png')
+  if(commit(addMontageSticker(clips.value,clipId,{id,assetId,data})))stickerId.value=id
+ }catch(e){if(!disposed)error.value=e.message||'No se pudo añadir el sticker.'}finally{stickerBusy.value=false}
+}
+function changeSticker(key,value){if(busy.value||stickerBusy.value||!activeSticker.value)return;try{commit(editMontageSticker(clips.value,selected.value.id,stickerId.value,{[key]:value}))}catch(e){error.value=e.message}}
+function deleteSticker(){if(busy.value||stickerBusy.value||!activeSticker.value)return;try{commit(removeMontageSticker(clips.value,selected.value.id,stickerId.value))}catch(e){error.value=e.message}}
+function moveSticker(delta){if(busy.value||stickerBusy.value||!activeSticker.value)return;try{const next=reorderMontageSticker(clips.value,selected.value.id,stickerId.value,delta);if(next!==clips.value)commit(next)}catch(e){error.value=e.message}}
 const total=computed(()=>clips.value.reduce((n,c)=>n+clipOutputDuration(c),0))
 const outputClock=computed(()=>clips.value.slice(0,Math.max(0,selectedIndex.value)).reduce((n,c)=>n+clipOutputDuration(c),0)+(selected.value?(selected.value.kind==='freeze'?holdClock.value:Math.max(0,Math.min(selected.value.end,clock.value)-selected.value.start)/clipAudioSettings(selected.value).speed):0))
 const urls=new Set()
@@ -377,4 +420,5 @@ onBeforeUnmount(()=>{++imageRevision;imageController?.abort();releaseClipImages(
 
 .slot-recipes{display:grid;gap:6px}.slot-recipes button{display:grid;grid-template-columns:28px 1fr;gap:4px 8px;text-align:left;align-items:center;background:#24252e;color:#e6e6eb;border:1px solid #ffffff24;border-radius:8px;padding:9px;cursor:pointer}.slot-recipes button.chosen{border-color:#ff985c;background:#ff985c14}.slot-recipes small{grid-column:2;font-size:10px;color:#c8c8d0}.slot-field{display:flex;align-items:center;gap:6px}.slot-field img{width:48px;height:34px;object-fit:cover;border-radius:4px}.slot-field .q-field{flex:1;min-width:0}
 .preview-quality{min-width:110px;max-width:150px}.preview-quality :deep(.q-field__native){font-size:11px}
+.montage-sticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:250px;overflow:auto;margin:8px 0}.montage-sticker-grid button{display:grid;gap:4px;background:#272832;border:1px solid #ffffff24;color:#eee;border-radius:6px;padding:5px;font-size:11px;overflow-wrap:anywhere;cursor:pointer}.montage-sticker-grid button:disabled{opacity:.5;cursor:default}.montage-sticker-grid img{width:100%;height:44px;object-fit:contain}
 </style>
