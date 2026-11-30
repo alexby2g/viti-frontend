@@ -1123,3 +1123,24 @@ test('montage quick stickers use portable clip layers, protect keyframes and res
  assert.equal(canAddMontageSticker(clips[0]),false)
  assert.throws(()=>addMontageSticker(clips,clip.id,{id:'overflow',assetId:'heart',data}))
 })
+
+
+test('photo JSON backups preserve local stickers and validate the original identity',async()=>{
+ const {cleanPhotoBackup,readPhotoBackup,matchesPhotoSource}=await import('../src/services/nexoraPhotoBackup.js')
+ const source={name:'original.jpg',size:100,type:'image/jpeg',sha256:'a'.repeat(64)}
+ const raw={format:'nexora-photo-project-v1',source,settings:{look:'pack-noir',filterIntensity:45},stickers:[{id:'s1',assetId:'heart',opacity:.3}]}
+ const saved=readPhotoBackup(JSON.stringify(raw))
+ assert.equal(saved.settings.filterIntensity,45);assert.equal(saved.stickers[0].opacity,.3)
+ assert.ok(matchesPhotoSource(source,{...source,name:'renamed.jpg'}));assert.equal(matchesPhotoSource(source,{...source,sha256:'b'.repeat(64)}),false)
+ assert.throws(()=>cleanPhotoBackup({...raw,stickers:[{id:'bad',assetId:'unknown'}]}))
+ assert.throws(()=>readPhotoBackup(' '.repeat(65537)))
+ assert.throws(()=>cleanPhotoBackup({...raw,source:{...source,sha256:'bad'}}))
+})
+
+test('sticker favorites are validated and shared by graphic identifier',async()=>{
+ const {cleanStickerFavorites,browseStickers}=await import('../src/services/nexoraStickerFavorites.js')
+ const ids=cleanStickerFavorites(['heart','pack-neon-heart','heart','invalid',{}])
+ assert.deepEqual(ids,['heart','pack-neon-heart'])
+ assert.deepEqual(browseStickers('favorites','',ids).map(x=>x.id),ids)
+ assert.equal(browseStickers('favorites','neon',ids)[0].id,'pack-neon-heart')
+})

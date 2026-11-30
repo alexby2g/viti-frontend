@@ -43,7 +43,7 @@
         <q-select dark dense outlined v-model="stickerCategory" :options="stickerCategories" emit-value map-options label="Categoría" :disable="busy||stickerBusy"/>
         <q-input dark dense outlined clearable v-model="stickerQuery" label="Buscar sticker" :disable="busy||stickerBusy"/>
         <label class="note">Color de gráficos originales <input type="color" v-model="stickerColor" :disabled="busy||stickerBusy"/></label>
-        <div class="montage-sticker-grid"><button v-for="asset in stickerOptions" :key="asset.id" type="button" :disabled="busy||stickerBusy||!canAddMontageSticker(selected)" :aria-label="'Añadir '+asset.label" @click="insertSticker(asset.id)"><img v-if="stickerPreviews[asset.id]" :src="stickerPreviews[asset.id]" alt=""/><span>{{asset.label}}</span></button></div>
+        <p v-if="stickerWarning" class="note">Favoritos disponibles solo en esta sesión.</p><div class="montage-sticker-grid"><div v-for="asset in stickerOptions" :key="asset.id" class="montage-favorite-card"><button type="button" :disabled="busy||stickerBusy||!canAddMontageSticker(selected)" :aria-label="'Añadir '+asset.label" @click="insertSticker(asset.id)"><img v-if="stickerPreviews[asset.id]" :src="stickerPreviews[asset.id]" alt=""/><span>{{asset.label}}</span></button><q-btn flat dense round size="sm" :icon="stickerFavorites.includes(asset.id)?'star':'star_border'" :color="stickerFavorites.includes(asset.id)?'deep-orange':'grey-4'" :aria-label="(stickerFavorites.includes(asset.id)?'Quitar de favoritos ':'Guardar favorito ')+asset.id" :aria-pressed="stickerFavorites.includes(asset.id)" :disable="busy||stickerBusy" @click="toggleStickerFavorite(asset.id)"/></div></div>
         <p v-if="!stickerOptions.length" class="note">No se encontraron gráficos.</p>
         <q-select dark dense outlined :model-value="stickerId" :options="clipStickers.map(s=>({label:s.name,value:s.id}))" emit-value map-options label="Sticker seleccionado" :disable="busy||stickerBusy" @update:model-value="v=>stickerId=v"/>
         <template v-if="activeSticker">
@@ -83,7 +83,8 @@ import {creativeFilters,montageDurationLimit,slotTemplates,slotTemplateClips,loc
 import {readSilenceEnvelope,musicalOnsets} from '../services/sensacionesAudio'
 import NexoraSoundLibrary from './NexoraSoundLibrary.vue'
 import NexoraFilterLibrary from './NexoraFilterLibrary.vue'
-import {graphicCategories,findGraphicAssets,graphicPreview,graphicExportCanvas} from '../services/nexoraGraphics'
+import {graphicCategories,graphicPreview,graphicExportCanvas} from '../services/nexoraGraphics'
+import {useStickerFavorites,browseStickers} from '../services/nexoraStickerFavorites'
 import {canAddMontageSticker,addMontageSticker,editMontageSticker,removeMontageSticker,reorderMontageSticker} from '../services/nexoraMontageStickers'
 import NexoraTemplatePreview from './NexoraTemplatePreview.vue'
 import {demoMediaFiles} from '../services/nexoraTemplateDemo'
@@ -184,8 +185,9 @@ const formats=[{label:'Horizontal 16:9',value:'wide'},{label:'Vertical 9:16',val
 const selectedIndex=computed(()=>clips.value.findIndex(c=>c.id===selectedId.value))
 const selected=computed(()=>clips.value[selectedIndex.value])
 const stickerId=ref(''),stickerCategory=ref('all'),stickerQuery=ref(''),stickerColor=ref('#ff681e'),stickerBusy=ref(false)
-const stickerCategories=graphicCategories.map(c=>({label:c.label,value:c.id}))
-const stickerOptions=computed(()=>findGraphicAssets(stickerCategory.value,stickerQuery.value))
+const {favorites:stickerFavorites,storageWarning:stickerWarning,toggle:toggleStickerFavorite}=useStickerFavorites()
+const stickerCategories=[{label:'Favoritos',value:'favorites'},...graphicCategories.map(c=>({label:c.label,value:c.id}))]
+const stickerOptions=computed(()=>browseStickers(stickerCategory.value,stickerQuery.value,stickerFavorites.value))
 const stickerPreviews=computed(()=>Object.fromEntries(stickerOptions.value.map(a=>{try{return [a.id,graphicPreview(a.id,stickerColor.value)]}catch{return [a.id,'']}})))
 const clipStickers=computed(()=>(selected.value?.look?.layers||[]).filter(l=>l.type==='image'))
 const activeSticker=computed(()=>clipStickers.value.find(l=>l.id===stickerId.value))
@@ -421,4 +423,5 @@ onBeforeUnmount(()=>{++imageRevision;imageController?.abort();releaseClipImages(
 .slot-recipes{display:grid;gap:6px}.slot-recipes button{display:grid;grid-template-columns:28px 1fr;gap:4px 8px;text-align:left;align-items:center;background:#24252e;color:#e6e6eb;border:1px solid #ffffff24;border-radius:8px;padding:9px;cursor:pointer}.slot-recipes button.chosen{border-color:#ff985c;background:#ff985c14}.slot-recipes small{grid-column:2;font-size:10px;color:#c8c8d0}.slot-field{display:flex;align-items:center;gap:6px}.slot-field img{width:48px;height:34px;object-fit:cover;border-radius:4px}.slot-field .q-field{flex:1;min-width:0}
 .preview-quality{min-width:110px;max-width:150px}.preview-quality :deep(.q-field__native){font-size:11px}
 .montage-sticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-height:250px;overflow:auto;margin:8px 0}.montage-sticker-grid button{display:grid;gap:4px;background:#272832;border:1px solid #ffffff24;color:#eee;border-radius:6px;padding:5px;font-size:11px;overflow-wrap:anywhere;cursor:pointer}.montage-sticker-grid button:disabled{opacity:.5;cursor:default}.montage-sticker-grid img{width:100%;height:44px;object-fit:contain}
+.montage-favorite-card{display:grid;align-content:start;min-width:0}.montage-favorite-card>button{width:100%}
 </style>
