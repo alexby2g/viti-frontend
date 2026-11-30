@@ -158,7 +158,7 @@ test('multi-file montage preserves order, file identity and independent trim ran
 })
 test('montage rejects unsupported files, invalid trims and duration overflow',()=>{
   const file={size:1024,type:'video/mp4'},clip={file,duration:400,start:0,end:200}
-  assert.throws(()=>normalizeMontage([clip,clip]))
+  assert.throws(()=>normalizeMontage(Array.from({length:10},()=>clip)))
   assert.throws(()=>normalizeMontage([{...clip,end:.2}]))
   assert.throws(()=>normalizeMontage([{...clip,end:401}]))
   assert.throws(()=>normalizeMontage([{...clip,file:{size:1024,type:'image/png'}}]))
@@ -295,7 +295,7 @@ test('montage speed and sound round trip and old projects keep neutral values',(
  assert.deepEqual(clipAudioSettings(restored),{speed:2,volume:.4,fadeIn:.5,fadeOut:1})
  const old={...saved,clips:[{name:file.name,size:file.size,type:file.type,duration:8,start:0,end:8}]}
  assert.deepEqual(clipAudioSettings(restoreMontageProject(old,[clip]).clips[0]),{speed:1,volume:1,fadeIn:0,fadeOut:0})
- assert.throws(()=>normalizeMontage([{...clip,duration:200,end:200,speed:.5}]))
+ assert.throws(()=>normalizeMontage([{...clip,duration:1000,end:1000,speed:.5}]))
  assert.equal(clipOutputDuration(normalizeMontage([{...clip,duration:400,end:400,speed:2}])[0]),200)
 })
 
@@ -345,7 +345,7 @@ test('frozen frames round trip through portable projects with legacy neutral def
  assert.equal(restored[1].freezeAt,3.25);assert.equal(restored[1].holdSeconds,7)
  assert.equal(clipGain(restored[1],3.25),0)
  assert.deepEqual(freezeSettings({kind:'freeze',duration:8,freezeAt:50,holdSeconds:99}),{kind:'freeze',freezeAt:7.96,holdSeconds:10})
- assert.throws(()=>normalizeMontage([{...video,duration:300,end:300},fixed]))
+ assert.throws(()=>normalizeMontage([{...video,duration:1800,end:1800},fixed]))
 })
 
 test('non-destructive clip looks persist independently and preserve shared output settings',()=>{
@@ -969,4 +969,20 @@ test('preview quality bounds preview pixels and schedules frames only during act
  active=false;loop.sync();assert.equal(pending.size,0)
  active=true;loop.sync();step(51);assert.equal(draws,3)
  loop.dispose();loop.sync();assert.equal(pending.size,0)
+})
+
+test('long montage supports 30 minutes, preserves project and soundtrack offsets and rejects overflow',async()=>{
+ const {montageDurationLimit}=await import(projectUrl)
+ assert.equal(montageDurationLimit,1800)
+ const asset={file:{name:'long.mp4',size:1000,type:'video/mp4'},duration:600,url:'blob:long'}
+ const clips=Array.from({length:3},(_,i)=>({...asset,id:'long-'+i,start:0,end:600}))
+ assert.equal(normalizeMontage(clips).reduce((sum,c)=>sum+clipOutputDuration(c),0),1800)
+ assert.throws(()=>normalizeMontage([...clips,{...asset,start:0,end:1}]))
+ const saved=montageProject(clips,{soundtrack:{offset:900,volume:.4}})
+ assert.equal(saved.settings.soundtrack.offset,900)
+ const restored=restoreMontageProject(saved,[asset])
+ assert.equal(restored.clips.length,3)
+ assert.equal(restored.settings.soundtrack.offset,900)
+ assert.equal(montagePosition(restored.clips,1250).index,2)
+ assert.throws(()=>normalizeMontage(Array.from({length:13},()=>({...asset,start:0,end:1}))))
 })
