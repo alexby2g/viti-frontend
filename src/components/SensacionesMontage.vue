@@ -37,6 +37,7 @@
       <q-select dark outlined v-model="quality" :options="[{label:'HD 720p',value:720},{label:'Full HD 1080p',value:1080}]" emit-value map-options label="Resolución" :disable="busy"/>
       <q-select dark outlined v-model="transition" :options="transitionOptions" emit-value map-options label="Transición" :disable="busy"/>
       <q-toggle dark v-model="silent" label="Silenciar audio original de todos los clips" :disable="busy"/>
+      <q-select v-if="selected" dark dense outlined :model-value="selected.look?.filter||'normal'" :options="creativeFilters" emit-value map-options label="Filtro del clip" :disable="busy" @update:model-value="setClipFilter"/>
       <p>Edita cada clip individualmente o aplica efectos al montaje completo después de exportarlo.</p>
     </aside>
     <main>
@@ -60,7 +61,7 @@
 <script setup>
 import {ref,computed,onBeforeUnmount,onMounted,nextTick,watch} from 'vue'
 import {montageBackupPlan,saveMontageBackup,readMontageBackup} from '../services/nexoraLocalBackup'
-import {montageDurationLimit,slotTemplates,slotTemplateClips,localVideoLimit,localExportLimit,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,transitionOptions,speedValues,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,freezeSettings,makeFreezeClip,clipCompositionOptions,orientationDimensions,transitionAt,updateClipLook,montageProjectFileLimit,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackWindow,soundtrackState,renderedClipReplacement,productionPresets,smartMontagePlan,smartMontageClips,isMontagePhoto,montagePhotoDuration,soundtrackOnsets,rhythmMontagePlan} from '../services/sensacionesProject'
+import {creativeFilters,montageDurationLimit,slotTemplates,slotTemplateClips,localVideoLimit,localExportLimit,normalizeMontage,moveMontage,resizeMontageClip,montageProject,restoreMontageProject,transitionOptions,speedValues,clipAudioSettings,clipOutputDuration,clipGain,montagePosition,freezeSettings,makeFreezeClip,clipCompositionOptions,orientationDimensions,transitionAt,updateClipLook,montageProjectFileLimit,duplicateMontageClip,copyClipSettings,pasteClipSettings,cleanSoundtrack,soundtrackWindow,soundtrackState,renderedClipReplacement,productionPresets,smartMontagePlan,smartMontageClips,isMontagePhoto,montagePhotoDuration,soundtrackOnsets,rhythmMontagePlan} from '../services/sensacionesProject'
 import {readSilenceEnvelope,musicalOnsets} from '../services/sensacionesAudio'
 import NexoraSoundLibrary from './NexoraSoundLibrary.vue'
 import NexoraTemplatePreview from './NexoraTemplatePreview.vue'
@@ -220,6 +221,7 @@ watch([()=>props.active,busy,previewQuality],refreshPreviewLoop)
 watch([selected,()=>props.active],()=>{previewTask=preparePreviewImages()},{flush:'sync'})
 watch([formatMode,quality,transition],()=>nextTick(renderPreview))
 watch(holdClock,()=>{if(!holdTimer)nextTick(renderPreview)})
+function setClipFilter(value){if(!selected.value||busy.value)return;try{applyClipLook(selected.value.id,{...selected.value.look,filter:value});renderPreview()}catch(e){error.value=e.message}}
 function applyClipLook(id,look,range=null,audio=null){if(busy.value)return false;try{commit(updateClipLook(clips.value,id,look,range,audio));selectedId.value=id;return true}catch(e){error.value=e.message;throw e}}
 function insertFreeze(){
  if(busy.value||!selected.value||selected.value.kind==='freeze'||clips.value.length>=12)return
