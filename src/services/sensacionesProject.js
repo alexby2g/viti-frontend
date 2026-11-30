@@ -2,7 +2,64 @@
 export const localVideoLimit=2*1024*1024*1024
 export const localExportLimit=512*1024*1024
 export const speedValues=[.5,.75,1,1.25,1.5,2]
-export const creativeFilters=[{label:'Natural',value:'normal'},{label:'Cinematográfico',value:'cinema'},{label:'Cálido',value:'warm'},{label:'Blanco y negro',value:'mono'},{label:'Vívido',value:'vivid'},{label:'VHS retro',value:'vhs'},{label:'Glitch digital',value:'glitch'},{label:'Viñeta cinematográfica',value:'vignette'},{label:'Luz cálida',value:'lightleak'},{label:'Sueño suave',value:'dream'},{label:'Super 8 · película',value:'super8'},{label:'Cámara desechable',value:'disposable'},{label:'Camcorder 90s',value:'camcorder'},{label:'Película B/N',value:'filmmono'},{label:'Negativo cálido',value:'filmwarm'},{label:'Retro instantánea',value:'instant'}]
+// Effects Pack 1.0.0: audited static Canvas color recipes only. Namespaced IDs preserve legacy projects.
+export const packColorFilters=Object.freeze([
+ {"value":"pack-vintage-76","label":"Vintage 76","categories":["vintage"],"filter":" sepia(0.28) contrast(0.92) brightness(1.06) saturate(1.12) hue-rotate(-6deg)"},
+ {"value":"pack-polaroid","label":"Polaroid","categories":["vintage"],"filter":" sepia(0.16) contrast(0.84) brightness(1.13) saturate(0.86) hue-rotate(-10deg)"},
+ {"value":"pack-kodachrome","label":"Kodachrome","categories":["vintage"],"filter":" contrast(1.18) saturate(1.22) sepia(0.14) brightness(1.02) hue-rotate(-8deg)"},
+ {"value":"pack-sepia-clasico","label":"Sepia Clásico","categories":["vintage"],"filter":" sepia(0.9) contrast(1.04) brightness(1.03)"},
+ {"value":"pack-vhs-1987","label":"VHS 1987","categories":["vintage","glitch"],"filter":" saturate(1.38) contrast(1.08) brightness(1.02) hue-rotate(3deg)"},
+ {"value":"pack-super-8","label":"Súper 8","categories":["vintage"],"filter":" sepia(0.32) saturate(1.3) contrast(1.1) brightness(1.04) hue-rotate(-12deg)"},
+ {"value":"pack-film-faded","label":"Film Desvanecido","categories":["vintage"],"filter":" contrast(0.86) brightness(1.09) saturate(0.9) sepia(0.1)"},
+ {"value":"pack-lomo","label":"Lomografía","categories":["vintage"],"filter":" contrast(1.32) saturate(1.45) brightness(0.97) hue-rotate(-4deg)"},
+ {"value":"pack-cross-process","label":"Cross Process","categories":["vintage"],"filter":" contrast(1.15) saturate(1.3) hue-rotate(-14deg) sepia(0.18)"},
+ {"value":"pack-retro-sunset","label":"Retro Sunset","categories":["vintage"],"filter":" sepia(0.2) saturate(1.5) contrast(1.02) brightness(1.05) hue-rotate(-12deg)"},
+ {"value":"pack-fifties","label":"Años 50","categories":["vintage"],"filter":" sepia(0.22) saturate(0.82) contrast(0.95) brightness(1.07) hue-rotate(6deg)"},
+ {"value":"pack-daguerrotipo","label":"Daguerrotipo","categories":["vintage","bn"],"filter":" grayscale(1) contrast(1.28) brightness(1.02) sepia(0.18)"},
+ {"value":"pack-teal-orange","label":"Teal & Orange","categories":["cine"],"filter":" contrast(1.1) saturate(1.14) hue-rotate(-6deg) brightness(1.01)"},
+ {"value":"pack-matrix","label":"Matrix","categories":["cine"],"filter":" hue-rotate(78deg) saturate(0.95) contrast(1.14) brightness(0.98)"},
+ {"value":"pack-midnight-blue","label":"Midnight Blue","categories":["cine"],"filter":" saturate(1.08) contrast(1.16) brightness(0.94) hue-rotate(10deg)"},
+ {"value":"pack-golden-hour","label":"Golden Hour","categories":["cine","vintage"],"filter":" sepia(0.24) saturate(1.26) contrast(1.03) brightness(1.07) hue-rotate(-8deg)"},
+ {"value":"pack-cold-war","label":"Cold War","categories":["cine"],"filter":" saturate(0.62) contrast(1.13) brightness(0.99) hue-rotate(6deg)"},
+ {"value":"pack-dreamy-pastel","label":"Dreamy Pastel","categories":["cine"],"filter":" saturate(0.85) contrast(0.9) brightness(1.12) hue-rotate(8deg)"},
+ {"value":"pack-day-for-night","label":"Día por Noche","categories":["cine"],"filter":" brightness(0.72) contrast(1.25) saturate(0.7) hue-rotate(18deg)"},
+ {"value":"pack-bleach-bypass","label":"Bleach Bypass","categories":["cine"],"filter":" saturate(0.45) contrast(1.35) brightness(1.04)"},
+ {"value":"pack-neon-noir","label":"Neon Noir","categories":["neon"],"filter":" saturate(1.7) contrast(1.24) brightness(0.97) hue-rotate(-26deg) sepia(0.12)"},
+ {"value":"pack-cyberpunk","label":"Cyberpunk","categories":["neon"],"filter":" saturate(1.55) contrast(1.2) brightness(1.03) hue-rotate(-34deg) sepia(0.1)"},
+ {"value":"pack-synthwave","label":"Synthwave","categories":["neon","vintage"],"filter":" hue-rotate(-24deg) saturate(1.5) contrast(1.14) brightness(1.04) sepia(0.08)"},
+ {"value":"pack-vaporwave","label":"Vaporwave","categories":["neon","vintage"],"filter":" saturate(1.4) hue-rotate(-32deg) brightness(1.08) contrast(0.96) sepia(0.08)"},
+ {"value":"pack-neon-glow","label":"Neon Glow","categories":["neon"],"filter":" saturate(1.7) contrast(1.1) brightness(1.08)"},
+ {"value":"pack-glitch-rgb","label":"Glitch RGB","categories":["glitch","neon"],"filter":" saturate(1.15) contrast(1.1)"},
+ {"value":"pack-infrared","label":"Infrarrojo","categories":["neon"],"filter":" hue-rotate(140deg) saturate(1.7) contrast(1.15) sepia(0.15)"},
+ {"value":"pack-duotone-rosa","label":"Duotono Rosa/Azul","categories":["neon"],"filter":" sepia(1) saturate(2.6) hue-rotate(-46deg) contrast(1.12)"},
+ {"value":"pack-acid","label":"Ácido","categories":["neon"],"filter":" hue-rotate(55deg) saturate(2.2) contrast(1.2) brightness(1.05)"},
+ {"value":"pack-noir","label":"Noir","categories":["bn"],"filter":" grayscale(1) contrast(1.45) brightness(1.02)"},
+ {"value":"pack-bn-suave","label":"B&N Suave","categories":["bn"],"filter":" grayscale(1) contrast(0.98) brightness(1.08)"},
+ {"value":"pack-bn-alto-contraste","label":"B&N Alto Contraste","categories":["bn"],"filter":" grayscale(1) contrast(1.9) brightness(1.05)"},
+ {"value":"pack-bn-vintage","label":"B&N Vintage","categories":["bn","vintage"],"filter":" grayscale(1) sepia(0.25) contrast(1.06) brightness(1.04)"},
+ {"value":"pack-bn-azulado","label":"B&N Azulado","categories":["bn","cine"],"filter":" grayscale(1) contrast(1.25) brightness(0.98) hue-rotate(190deg)"},
+ {"value":"pack-bn-plata","label":"Plata","categories":["bn"],"filter":" grayscale(1) contrast(1.15) brightness(1.02)"},
+ {"value":"pack-live-vivo","label":"Vivo","categories":["moderno"],"filter":" saturate(1.45) contrast(1.08) brightness(1.03)"},
+ {"value":"pack-clean","label":"Clean","categories":["moderno"],"filter":" brightness(1.06) contrast(1.02) saturate(1.12)"},
+ {"value":"pack-airy","label":"Airy","categories":["moderno"],"filter":" brightness(1.16) contrast(0.9) saturate(0.95) sepia(0.05)"},
+ {"value":"pack-moody","label":"Moody","categories":["moderno"],"filter":" brightness(0.9) contrast(1.2) saturate(0.85) hue-rotate(-5deg)"},
+ {"value":"pack-fade-mate","label":"Fade Mate","categories":["moderno"],"filter":" contrast(0.82) brightness(1.08) saturate(0.82)"},
+ {"value":"pack-promo-pop","label":"Promo Pop","categories":["moderno"],"filter":" saturate(1.35) contrast(1.15) brightness(1.06)"},
+ {"value":"pack-foodie","label":"Foodie","categories":["moderno"],"filter":" saturate(1.25) contrast(1.06) brightness(1.05) sepia(0.08) hue-rotate(-4deg)"},
+ {"value":"pack-y2k","label":"Y2K","categories":["moderno","neon"],"filter":" saturate(1.35) contrast(1.12) brightness(1.08) hue-rotate(6deg)"},
+ {"value":"pack-clarendon","label":"Clarendon","categories":["social"],"filter":" contrast(1.15) saturate(1.2) brightness(1.02)"},
+ {"value":"pack-gingham","label":"Gingham","categories":["social"],"filter":" brightness(1.1) contrast(0.9) sepia(0.06) saturate(0.9)"},
+ {"value":"pack-moon","label":"Moon","categories":["social","bn"],"filter":" grayscale(1) contrast(1.1) brightness(1.06)"},
+ {"value":"pack-lark","label":"Lark","categories":["social"],"filter":" contrast(1.05) brightness(1.06) saturate(1.08) hue-rotate(2deg)"}
+].map(p=>Object.freeze({...p,categories:Object.freeze(p.categories)})))
+const packColorById=new Map(packColorFilters.map(p=>[p.value,p]))
+export const packColorFilter=id=>packColorById.get(id)?.filter||''
+export function findCreativeFilters(options,query=''){
+ const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
+ const terms=normalize(query).split(/\s+/).filter(Boolean)
+ return options.filter(p=>terms.every(t=>normalize([p.label,p.value,...(p.categories||[]),p.categories?.includes('bn')?'blanco negro':''].join(' ')).includes(t)))
+}
+export const creativeFilters=[{label:'Natural',value:'normal'},{label:'Cinematográfico',value:'cinema'},{label:'Cálido',value:'warm'},{label:'Blanco y negro',value:'mono'},{label:'Vívido',value:'vivid'},{label:'VHS retro',value:'vhs'},{label:'Glitch digital',value:'glitch'},{label:'Viñeta cinematográfica',value:'vignette'},{label:'Luz cálida',value:'lightleak'},{label:'Sueño suave',value:'dream'},{label:'Super 8 · película',value:'super8'},{label:'Cámara desechable',value:'disposable'},{label:'Camcorder 90s',value:'camcorder'},{label:'Película B/N',value:'filmmono'},{label:'Negativo cálido',value:'filmwarm'},{label:'Retro instantánea',value:'instant'},...packColorFilters]
 export const creativeFilterModes=creativeFilters.map(p=>p.value)
 export const textDesigns=[{label:'Clásico',value:'classic'},{label:'Neón',value:'neon'},{label:'Editorial',value:'editorial'},{label:'Retro 3D',value:'retro'},{label:'Etiqueta',value:'pill'},{label:'Impacto',value:'impact'}]
 export const layerMotionModes=['none','fade','slide','zoom','pop','rise','swing']
