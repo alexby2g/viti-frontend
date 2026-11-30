@@ -1196,3 +1196,14 @@ test('multi-photo templates preserve pack slot geometry, validate crop and expor
  assert.throws(()=>drawMultiPhoto(ctx,[images[0]],{template:'collage-4'}),/Completa/)
  assert.doesNotThrow(()=>drawMultiPhoto(ctx,[],{template:'collage-4',strength:0},true))
 })
+
+
+test('multi-photo backup retains ordered original identities, geometry and resolution',async()=>{
+ const {cleanMultiPhotoBackup,readMultiPhotoBackup}=await import('../src/services/nexoraMultiPhotoBackup.js')
+ const source={name:'one.jpg',size:10,type:'image/jpeg',sha256:'a'.repeat(64)}
+ const raw={format:'nexora-multi-photo-v1',sources:[source,{...source,name:'two.jpg',sha256:'b'.repeat(64)}],settings:{template:'before-after',split:.65,slots:[{zoom:2}]},resolution:4096}
+ const p=readMultiPhotoBackup(JSON.stringify(raw));assert.equal(p.settings.split,.65);assert.equal(p.settings.slots[0].zoom,2);assert.equal(p.sources[1].name,'two.jpg')
+ assert.throws(()=>cleanMultiPhotoBackup({...raw,sources:[source]}));assert.throws(()=>cleanMultiPhotoBackup({...raw,resolution:99999}));assert.throws(()=>readMultiPhotoBackup(' '.repeat(65537)))
+ const {tryGpuVignette}=await import('../src/services/nexoraGpuVignette.js')
+ assert.equal(tryGpuVignette({canvas:{}},.5),false)
+})
