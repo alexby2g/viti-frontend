@@ -53,3 +53,42 @@ export function createLongChunkSink(writer,{maxBytes=longSingleMaxBytes,maxPendi
  async function finish(){sealed=true;await chain;check();if(!bytes)throw Error('La exportación está vacía.');return bytes}
  return {enqueue,finish,get bytes(){return bytes}}
 }
+
+export async function verifyLongFile(handle,expectedBytes){
+ if(!Number.isSafeInteger(expectedBytes)||expectedBytes<=0)throw Error('Tamaño de exportación no válido.')
+ const file=await handle.getFile()
+ if(file.size!==expectedBytes)throw Error('El tamaño del archivo guardado no coincide. Conserva el original y repite la exportación.')
+ return file
+}
+export function inspectLongVideo(file,expectedDuration,{signal,timeout=12000}={}){
+ return new Promise((resolve,reject)=>{
+  if(signal?.aborted){reject(Error('Verificación cancelada.'));return}
+  const video=document.createElement('video'),url=URL.createObjectURL(file)
+  let timer,finished=false
+  const finish=(error,result)=>{
+   if(finished)return;finished=true;clearTimeout(timer)
+   video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);signal?.removeEventListener('abort',abort)
+   video.removeAttribute('src');video.load();URL.revokeObjectURL(url)
+   if(error)reject(error);else resolve(result)
+  }
+  const abort=()=>finish(Error('Verificación cancelada.'))
+  const failed=()=>finish(null,{status:'unverified',reason:'El navegador no pudo abrir el video guardado.'})
+  const loaded=()=>{
+   const duration=Number.isFinite(video.duration)&&video.duration>0?video.duration:null
+   if(!video.videoWidth||!video.videoHeight){failed();return}
+   const mismatch=duration!==null&&Math.abs(duration-expectedDuration)>Math.max(1.5,expectedDuration*.03)
+   finish(null,{status:mismatch?'duration-mismatch':duration===null?'duration-unknown':'metadata-ok',duration,width:video.videoWidth,height:video.videoHeight})
+  }
+  video.preload='auto';video.muted=true;video.playsInline=true
+  video.addEventListener('loadeddata',loaded,{once:true});video.addEventListener('error',failed,{once:true});signal?.addEventListener('abort',abort,{once:true})
+  timer=setTimeout(()=>finish(null,{status:'unverified',reason:'No se pudo comprobar el primer fotograma a tiempo.'}),timeout)
+  try{video.src=url}catch{failed()}
+ })
+}
+export async function writeLongReceipt(directory,entries,{mode,total,signal}={}){
+ if(signal?.aborted)throw Error('Exportación cancelada.')
+ if(!['single','parts'].includes(mode)||!Number.isFinite(total)||total<.5||total>longExportLimit||!Array.isArray(entries)||!entries.length||entries.length>100||entries.some(e=>!/^((parte-\d{3})|nexora-video)\.(mp4|webm)$/.test(e.name)||!Number.isSafeInteger(e.bytes)||e.bytes<=0))throw Error('Registro de exportación inválido.')
+ const receipt={format:'nexora-export-v1',mode,expectedSeconds:total,completedAt:new Date().toISOString(),files:entries.map(e=>({name:e.name,bytes:e.bytes,expectedSeconds:e.expectedSeconds,inspection:e.inspection})),note:'Tamaño comprobado tras guardar. La comprobación del primer fotograma y duración no garantiza la reproducción completa ni el audio.'}
+ const handle=await directory.getFileHandle('exportacion.json',{create:true}),writer=await handle.createWritable()
+ try{await writer.write(new Blob([JSON.stringify(receipt,null,2)],{type:'application/json'}));if(signal?.aborted)throw Error('Exportación cancelada.');await writer.close();return 'exportacion.json'}catch(e){try{await writer.abort()}catch{/* already closed */}throw e}
+}
