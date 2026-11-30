@@ -1,4 +1,4 @@
-import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions} from './sensacionesProject'
+import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter} from './sensacionesProject'
 // Shared canvas compositor. All inputs are local files; no remote fonts or assets.
 export function outputSize(width,height,quality,format){
   const limit=quality===1080?1080:720
@@ -62,7 +62,7 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
   if(vw&&vh){
     const orientation=cleanOrientation(options.orientation),[rw,rh]=orientationDimensions(vw,vh,orientation)
     const [dx,dy,dw,dh]=cameraGeometry(w,h,rw,rh,options)
-    ctx.filter='brightness('+bound(options.brightness,0.5,1.5,1)+') contrast('+bound(options.contrast,.5,1.5,1)+') saturate('+bound(options.saturation,0,2,1)+') hue-rotate('+bound(options.hue,-180,180,0)+'deg)'+(presets[options.filter]||'')
+    ctx.filter='brightness('+bound(options.brightness,0.5,1.5,1)+') contrast('+bound(options.contrast,.5,1.5,1)+') saturate('+bound(options.saturation,0,2,1)+') hue-rotate('+bound(options.hue,-180,180,0)+'deg)'+(Object.hasOwn(presets,options.filter)?presets[options.filter]:packColorFilter(options.filter))
     if(orientation.rotation||orientation.mirrorX||orientation.mirrorY){
       ctx.save();ctx.translate(dx+dw/2,dy+dh/2);ctx.scale(orientation.mirrorX?-1:1,orientation.mirrorY?-1:1);ctx.rotate(orientation.rotation*Math.PI/180)
       const turned=orientation.rotation===90||orientation.rotation===270,sw=turned?dh:dw,sh=turned?dw:dh
