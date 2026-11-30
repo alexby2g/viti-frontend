@@ -78,6 +78,7 @@
         </div>
         <q-pagination v-if="last>1" v-model="page" :max="last" color="deep-orange" @update:model-value="load"/>
       </section>
+      <q-dialog v-model="photoEditor" persistent maximized><NexoraPhotoStudio v-if="photoEditor" @close="photoEditor=false"/></q-dialog>
       <q-dialog v-model="videoEditor" persistent maximized><SensacionesVideoEditor v-if="videoEditor" :item="editorItem" :initial-file="editorFile" :initial-tool="editorTool" :user-id="auth.user?.id" :max-bytes="overview?.max_video_bytes||3145728" @close="videoEditor=false" @result="acceptVideoEdit"/></q-dialog>
       <q-dialog v-model="editing"><q-card dark class="dialog"><q-card-section><h2>Editar publicación</h2></q-card-section><q-form @submit="saveEdit"><q-card-section class="form"><q-input dark outlined v-model="editTitle" label="Título" maxlength="150" :rules="[v=>!!v?.trim()||'Escribe un título']"/><q-input dark outlined v-model="editDescription" label="Descripción" type="textarea" maxlength="2000"/></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" v-close-popup/><q-btn color="deep-orange" label="Guardar" type="submit" :loading="busy"/></q-card-actions></q-form></q-card></q-dialog>
       <q-dialog v-model="posterDialog"><q-card dark class="dialog"><q-card-section><h2>Portada del video</h2><p>Sube una imagen o selecciona el archivo original para capturar un fotograma.</p></q-card-section><q-card-section class="form"><q-file dark outlined v-model="replacementPoster" label="Imagen (hasta 1 MiB)" accept=".jpg,.jpeg,.png,.webp" :max-file-size="1048576" clearable/><q-file dark outlined v-model="originalVideo" label="Video original (captura local)" accept=".mp4,.webm" clearable/><p v-if="posterError">{{posterError}}</p></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" v-close-popup :disable="busy"/><q-btn color="deep-orange" label="Guardar portada" :disable="!replacementPoster&&!originalVideo" :loading="busy" @click="replacePoster"/></q-card-actions></q-card></q-dialog>
@@ -97,6 +98,7 @@ import {validateUpload,uploadFraction,requiresDirectUpload} from '../services/se
 import SensacionesVideoEditor from '../components/SensacionesVideoEditor.vue'
 import NexoraCreatorWorkspace from '../components/NexoraCreatorWorkspace.vue'
 import NexoraCreativeHome from '../components/NexoraCreativeHome.vue'
+import NexoraPhotoStudio from '../components/NexoraPhotoStudio.vue'
 import {workspaceTool,workspaceRequestId} from '../services/nexoraWorkspace'
 import NexoraBatchUpload from '../components/NexoraBatchUpload.vue'
 import NexoraCommunityModeration from '../components/NexoraCommunityModeration.vue'
@@ -106,6 +108,7 @@ import NexoraCustomerAdmin from '../components/NexoraCustomerAdmin.vue'
 const router=useRouter(),auth=useAuthStore()
 const overview=ref(null),title=ref(''),description=ref(''),file=ref(null),items=ref([]),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false),page=ref(1),last=ref(1),progress=ref(0)
 const batchBusy=ref(false)
+const photoEditor=ref(false)
 const videoEditor=ref(false),editorItem=ref(null),editorFile=ref(null),editorTool=ref('media')
 const posterFile=ref(null),posterDialog=ref(false),replacementPoster=ref(null),originalVideo=ref(null),posterTarget=ref(null),posterError=ref('')
 const localPreview=ref(''),uploadStage=ref(''),uploadProgressKnown=ref(false)
@@ -221,7 +224,7 @@ async function savePoster(id,image){const data=new FormData();data.append('poste
 function openPoster(item){posterTarget.value=item.id;replacementPoster.value=null;originalVideo.value=null;posterError.value='';posterDialog.value=true}
 async function replacePoster(){if(busy.value)return;busy.value=true;posterError.value='';try{const image=replacementPoster.value||await capturePoster(originalVideo.value);await initCsrf();await savePoster(posterTarget.value,image);posterDialog.value=false;notice.value='Portada guardada.';await refresh()}catch{posterError.value='No se pudo guardar la portada. Prueba una imagen JPG de menos de 1 MiB.'}finally{busy.value=false}}
 function openRecentPlan(id){goSection('creator-workspace');workspacePlanId.value=typeof id==='string'?id:null}
-function openWorkspaceTool(tool){mobileNavOpen.value=false;openVideoEditor(null,null,workspaceTool(tool))}
+function openWorkspaceTool(tool){if(busy.value)return;mobileNavOpen.value=false;if(tool==='photo'){photoEditor.value=true;return}openVideoEditor(null,null,workspaceTool(tool))}
 function openVideoEditor(item=null,initial=null,tool='media'){
   if(busy.value)return
   editorItem.value=item;editorFile.value=initial;editorTool.value=workspaceTool(tool);videoEditor.value=true
