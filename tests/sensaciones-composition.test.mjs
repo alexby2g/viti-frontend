@@ -998,7 +998,7 @@ test('Effects Pack color catalog is shared by photo, video and montage with safe
  assert.ok(findCreativeFilters(creativeFilters,'blanco negro').some(p=>p.value==='pack-noir'))
  for(const p of packColorFilters){
   assert.match(p.value,/^pack-[a-z0-9-]+$/);assert.match(p.filter,/^(?: (?:sepia|contrast|brightness|saturate|hue-rotate|grayscale)\(-?\d+(?:\.\d+)?(?:deg)?\))+$/)
-  assert.equal(photoSettings({look:p.value}).look,p.value);assert.equal(cleanClipLook({filter:p.value}).filter,p.value);assert.equal(projectSettings({filter:p.value}).filter,p.value)
+  assert.equal(photoSettings({look:p.value}).look,p.value);assert.equal(cleanClipLook({filter:p.value}).filter,p.value);assert.equal(projectSettings({format:'sensaciones-video-lab-v1',source:{name:'demo.mp4',size:1024,duration:6},settings:{selection:{start:0,end:4},clips:[],filter:p.value}}).filter,p.value)
   const calls=[],ctx={canvas:{width:640,height:360},save(){},restore(){},fillRect(){},clearRect(){},translate(){},rotate(){},scale(){},drawImage(){calls.push(this.filter)},filter:'none'}
   drawComposition(ctx,{videoWidth:640,videoHeight:360},{filter:p.value});drawPhoto(ctx,{width:640,height:360},{look:p.value});assert.ok(calls[0].endsWith(p.filter));assert.equal(calls[0],calls[1])
  }
