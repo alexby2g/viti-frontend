@@ -45,6 +45,11 @@ async function browserCheck(){
   assert(l[0]>120&&l[0]>l[2]*1.5&&r[2]>120&&r[2]>r[0]*1.5,'Video export lost a source')
   v.pause();v.removeAttribute('src');v.load()
  }finally{URL.revokeObjectURL(url);videos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
+ const {makeMultiVideoProject,verifyMultiVideoSources}=await import('/src/services/nexoraMultiVideoProject.js')
+ const originalVideos=await Promise.all(['/red.webm','/blue.webm'].map(async (url,i)=>{const b=await (await fetch(url)).blob();return new File([b],'fixture-'+i+'.webm',{type:'video/webm'})}))
+ const saved=await makeMultiVideoProject(originalVideos,{...s,split:.65},90,[.8,.3]);assert(saved.requested===90&&saved.settings.split===.65&&saved.audioGains[0]===.8,'Multi-video settings lost')
+ await verifyMultiVideoSources(saved,originalVideos)
+ let wrongVideo=false;try{await verifyMultiVideoSources(saved,[originalVideos[1],originalVideos[0]])}catch{wrongVideo=true}assert(wrongVideo,'Multi-video backup accepted wrong originals')
  const tracks=await Promise.all(['/tone.webm','/blue.webm'].map(open))
  let audioBlob,peak=0
  try{audioBlob=await recordMultiVideo({canvas:canvas(320,320),videos:tracks,settings:s,duration:1.2,audioGains:[1,0]})
@@ -55,7 +60,7 @@ async function browserCheck(){
    assert(peak>.005,'Exported audio is silent')
   }finally{player?.pause();if(ac)await ac.close();URL.revokeObjectURL(aUrl)}
  }finally{tracks.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
- return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak}
+ return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified'}
 }
 try{
  server=createServer(async(req,res)=>{

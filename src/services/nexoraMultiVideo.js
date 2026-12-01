@@ -1,7 +1,7 @@
 // Short simultaneous video composition with optional local audio. Separate from long export.
 import {drawMultiPhoto,multiPhotoTemplates,multiPhotoSize} from './nexoraMultiPhoto.js'
 import {multiVideoGains,createMultiVideoMixer,syncMultiVideo} from './nexoraMultiVideoAudio.js'
-export const multiVideoMaxSeconds=30
+export const multiVideoMaxSeconds=120
 export const multiVideoMaxBytes=100*1024*1024
 export function multiVideoDuration(durations,requested=10){
  if(!Array.isArray(durations)||durations.length<2||durations.length>4||durations.some(d=>!Number.isFinite(d)||d<1)||!Number.isFinite(requested)||requested<1)throw Error('Duraciones de video inválidas.')
@@ -58,11 +58,13 @@ export async function recordMultiVideo({canvas,videos,settings,duration,audioGai
   try{await Promise.race([Promise.all(videos.map(v=>v.play())),new Promise((_,reject)=>playTimer=setTimeout(()=>reject(Error('No se pudo iniciar la reproducción.')),8000))])}catch(e){stop(e);return await result}
   if(signal?.aborted||document.hidden){stop(new DOMException('Cancelado','AbortError'));return await result}
   clearTimeout(playTimer)
-  const start=performance.now()
+  const start=performance.now();let lastFrame=-Infinity
   const tick=()=>{
    if(stopping)return
    try{
-    const elapsed=(performance.now()-start)/1000
+    const now=performance.now(),elapsed=(now-start)/1000
+    if(elapsed<d&&now-lastFrame<1000/30-2){frame=requestAnimationFrame(tick);return}
+    lastFrame=now
     if(videos.some(v=>v.error)){stop(Error('Un video dejó de estar disponible.'));return}
     syncMultiVideo(videos);drawMultiPhoto(ctx,videos,settings,false,{time:Math.min(d,elapsed),animated:true})
     onProgress(Math.min(1,elapsed/d))
