@@ -1215,3 +1215,16 @@ test('multi-video compositions cap duration to shortest source and use even dime
  assert.throws(()=>multiVideoDuration([0,5],5));assert.throws(()=>multiVideoDuration([4],5));assert.equal(multiVideoMaxBytes,104857600)
  assert.deepEqual(multiVideoSize('polaroid-stack'),{width:406,height:720})
 })
+
+
+test('multi-video mixer bounds and normalizes gains and corrects small drift',async()=>{
+ const {multiVideoGains,multiVideoSyncRate,syncMultiVideo}=await import('../src/services/nexoraMultiVideoAudio.js')
+ assert.deepEqual(multiVideoGains([1,1,-1,NaN],4),[.5,.5,0,0])
+ assert.deepEqual(multiVideoGains([.25,.5],2),[.25,.5])
+ assert.deepEqual(multiVideoGains([],2),[0,0])
+ assert.equal(multiVideoSyncRate(1,1.02),1)
+ assert.equal(multiVideoSyncRate(1,2),1.05)
+ assert.equal(multiVideoSyncRate(2,1),.95)
+ const v={currentTime:2,paused:false,seeking:false,ended:false,playbackRate:1}
+ syncMultiVideo([{currentTime:2.5},v]);assert.equal(v.playbackRate,1.05)
+})

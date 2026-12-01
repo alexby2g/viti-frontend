@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {createServer} from 'node:http'
 import {videoFixtures} from './fixtures/nexora-test-videos.mjs'
+import {toneFixture} from './fixtures/nexora-tone-video.mjs'
 const tmp=await mkdtemp(join(tmpdir(),'nexora-media-')),root=resolve('.')
 let chrome,server,socket
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
@@ -44,7 +45,17 @@ async function browserCheck(){
   assert(l[0]>120&&l[0]>l[2]*1.5&&r[2]>120&&r[2]>r[0]*1.5,'Video export lost a source')
   v.pause();v.removeAttribute('src');v.load()
  }finally{URL.revokeObjectURL(url);videos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
- return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified'}
+ const tracks=await Promise.all(['/tone.webm','/blue.webm'].map(open))
+ let audioBlob,peak=0
+ try{audioBlob=await recordMultiVideo({canvas:canvas(320,320),videos:tracks,settings:s,duration:1.2,audioGains:[1,0]})
+  const aUrl=URL.createObjectURL(audioBlob);let ac,player
+  try{player=await open(aUrl);ac=new AudioContext();await ac.resume();const src=ac.createMediaElementSource(player),an=ac.createAnalyser();an.fftSize=1024;src.connect(an);player.muted=false;await player.play()
+   const samples=new Float32Array(an.fftSize)
+   for(let i=0;i<10;i++){await new Promise(r=>setTimeout(r,70));an.getFloatTimeDomainData(samples);peak=Math.max(peak,Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length))}
+   assert(peak>.005,'Exported audio is silent')
+  }finally{player?.pause();if(ac)await ac.close();URL.revokeObjectURL(aUrl)}
+ }finally{tracks.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
+ return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak}
 }
 try{
  server=createServer(async(req,res)=>{
@@ -52,7 +63,7 @@ try{
    const path=new URL(req.url,'http://localhost').pathname
    if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Nexora media smoke</title><body>Media smoke</body>');return}
    if(/^\/src\/services\/[a-zA-Z0-9]+\.js$/.test(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(join(root,path.slice(1))));return}
-   if(/^\/(red|blue)\.webm$/.test(path)){const b=Buffer.from(videoFixtures[path.slice(1,-5)],'base64');res.setHeader('Content-Type','video/webm');res.setHeader('Content-Length',b.length);res.end(b);return}
+   if(/^\/(red|blue|tone)\.webm$/.test(path)){const b=Buffer.from(path==='/tone.webm'?toneFixture:videoFixtures[path.slice(1,-5)],'base64');res.setHeader('Content-Type','video/webm');res.setHeader('Content-Length',b.length);res.end(b);return}
    res.writeHead(404);res.end()
   }catch{res.writeHead(500);res.end()}
  })
