@@ -1276,3 +1276,12 @@ test('large media uploads explain the private R2 prerequisite without bypassing 
  assert.equal(validateUpload(video,direct),'')
  assert.match(validateUpload({type:'video/mp4',size:300*1024*1024},direct),/límite configurado/)
 })
+
+
+test('R2 diagnostic UI consumes only safe storage probe fields',async()=>{
+ const {normalizeStorageProbe}=await import('../src/services/nexoraStorageDiagnostics.js')
+ const parsed=normalizeStorageProbe({data:{listo:true,privado:{ok:true,driver:'s3',message:'Private storage works',diagnostico:'',secret:'must-not-be-exposed'},publico:{ok:true},configuracion:{private_bucket:'nexora-private',secret_key:true}}})
+ assert.deepEqual(parsed,{allOk:true,privateOk:true,privateDriver:'s3',privateMessage:'Private storage works',privateDiagnostic:'',privateBucket:'nexora-private',publicOk:true})
+ assert.equal(normalizeStorageProbe({data:{privado:{ok:true}}}),null)
+ assert.equal(normalizeStorageProbe(null),null)
+})
