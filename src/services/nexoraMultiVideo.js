@@ -1,7 +1,9 @@
 // Short simultaneous video composition with optional local audio. Separate from long export.
 import {drawMultiPhoto,multiPhotoTemplates,multiPhotoSize} from './nexoraMultiPhoto.js'
 import {multiVideoGains,createMultiVideoMixer,syncMultiVideo} from './nexoraMultiVideoAudio.js'
-export const multiVideoMaxSeconds=30
+import {drawVisualEffects} from './sensacionesProject.js'
+import {drawPhotoStickers} from './nexoraPhotoStickers.js'
+export const multiVideoMaxSeconds=120
 export const multiVideoMaxBytes=100*1024*1024
 export function multiVideoDuration(durations,requested=10){
  if(!Array.isArray(durations)||durations.length<2||durations.length>4||durations.some(d=>!Number.isFinite(d)||d<1)||!Number.isFinite(requested)||requested<1)throw Error('Duraciones de video inválidas.')
@@ -24,7 +26,7 @@ export function seekMultiVideo(video,time=0,signal){
   timer=setTimeout(fail,10000);try{video.currentTime=time}catch{fail()}
  })
 }
-export async function recordMultiVideo({canvas,videos,settings,duration,audioGains=[],signal,onProgress=()=>{}}){
+export async function recordMultiVideo({canvas,videos,settings,duration,audioGains=[],visualEffects=[],stickers=[],stickerImages=new Map(),signal,onProgress=()=>{}}){
  const template=multiPhotoTemplates.find(t=>t.id===settings?.template)
  if(!template||videos.length!==template.count||videos.some(v=>!v?.videoWidth||!v.videoHeight))throw Error('Completa todos los clips.')
  const gains=multiVideoGains(audioGains,videos.length),withAudio=gains.some(v=>v>0),mime=multiVideoMime(withAudio)
@@ -43,7 +45,7 @@ export async function recordMultiVideo({canvas,videos,settings,duration,audioGai
   videos.forEach(v=>{v.pause();v.playbackRate=1})
   await Promise.all(videos.map(v=>seekMultiVideo(v,0,signal)))
   if(signal?.aborted)throw new DOMException('Cancelado','AbortError')
-  drawMultiPhoto(ctx,videos,settings,false,{time:0,animated:true})
+  drawMultiPhoto(ctx,videos,settings,false,{time:0,animated:true});drawVisualEffects(ctx,visualEffects,0,false);drawPhotoStickers(ctx,stickers,stickerImages)
   stream=canvas.captureStream(30);for(const track of mixer?.tracks||[])stream.addTrack(track);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4000000,...(withAudio?{audioBitsPerSecond:128000}:{})})
   const result=new Promise((resolve,reject)=>{
    recorder.ondataavailable=e=>{if(e.data?.size){totalBytes+=e.data.size;if(totalBytes>multiVideoMaxBytes){stop(Error('Exportación superior al límite de memoria.'));return}chunks.push(e.data)}}
@@ -58,13 +60,15 @@ export async function recordMultiVideo({canvas,videos,settings,duration,audioGai
   try{await Promise.race([Promise.all(videos.map(v=>v.play())),new Promise((_,reject)=>playTimer=setTimeout(()=>reject(Error('No se pudo iniciar la reproducción.')),8000))])}catch(e){stop(e);return await result}
   if(signal?.aborted||document.hidden){stop(new DOMException('Cancelado','AbortError'));return await result}
   clearTimeout(playTimer)
-  const start=performance.now()
+  const start=performance.now();let lastFrame=-Infinity
   const tick=()=>{
    if(stopping)return
    try{
-    const elapsed=(performance.now()-start)/1000
+    const now=performance.now(),elapsed=(now-start)/1000
+    if(elapsed<d&&now-lastFrame<1000/30-2){frame=requestAnimationFrame(tick);return}
+    lastFrame=now
     if(videos.some(v=>v.error)){stop(Error('Un video dejó de estar disponible.'));return}
-    syncMultiVideo(videos);drawMultiPhoto(ctx,videos,settings,false,{time:Math.min(d,elapsed),animated:true})
+    syncMultiVideo(videos);drawMultiPhoto(ctx,videos,settings,false,{time:Math.min(d,elapsed),animated:true});drawVisualEffects(ctx,visualEffects,elapsed,false);drawPhotoStickers(ctx,stickers,stickerImages)
     onProgress(Math.min(1,elapsed/d))
     if(elapsed>=d){stop();return}
     frame=requestAnimationFrame(tick)
