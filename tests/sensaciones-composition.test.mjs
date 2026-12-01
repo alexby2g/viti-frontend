@@ -1211,7 +1211,7 @@ test('multi-photo backup retains ordered original identities, geometry and resol
 
 test('multi-video compositions cap duration to shortest source and use even dimensions',async()=>{
  const {multiVideoDuration,multiVideoSize,multiVideoMaxBytes}=await import('../src/services/nexoraMultiVideo.js')
- assert.equal(multiVideoDuration([40,22],30),22);assert.equal(multiVideoDuration([40,80],60),30)
+ assert.equal(multiVideoDuration([40,22],30),22);assert.equal(multiVideoDuration([40,80],60),40);assert.equal(multiVideoDuration([200,180],150),120)
  assert.throws(()=>multiVideoDuration([0,5],5));assert.throws(()=>multiVideoDuration([4],5));assert.equal(multiVideoMaxBytes,104857600)
  assert.deepEqual(multiVideoSize('polaroid-stack'),{width:406,height:720})
 })
@@ -1227,4 +1227,15 @@ test('multi-video mixer bounds and normalizes gains and corrects small drift',as
  assert.equal(multiVideoSyncRate(2,1),.95)
  const v={currentTime:2,paused:false,seeking:false,ended:false,playbackRate:1}
  syncMultiVideo([{currentTime:2.5},v]);assert.equal(v.playbackRate,1.05)
+})
+
+
+test('multi-video projects keep slot order, volume and duration without embedded media',async()=>{
+ const {cleanMultiVideoProject,readMultiVideoProject,swapVideoSlots}=await import('../src/services/nexoraMultiVideoProject.js')
+ const source={name:'a.webm',type:'video/webm',size:100,sha256:'a'.repeat(64)}
+ const raw={format:'nexora-multi-video-v1',settings:{template:'before-after',split:.6,slots:[{zoom:2}]},sources:[source,{...source,name:'b.webm',sha256:'b'.repeat(64)}],audioGains:[.7,2],requested:90}
+ const p=readMultiVideoProject(JSON.stringify(raw))
+ assert.equal(p.settings.split,.6);assert.equal(p.settings.slots[0].zoom,2);assert.equal(p.requested,90)
+ assert.deepEqual(p.audioGains,[.7,1]);assert.deepEqual(swapVideoSlots(p.sources,0,1).map(s=>s.name),['b.webm','a.webm']);assert.equal(p.sources[0].name,'a.webm')
+ assert.throws(()=>cleanMultiVideoProject({...raw,requested:121}));assert.throws(()=>cleanMultiVideoProject({...raw,sources:[source]}));assert.throws(()=>readMultiVideoProject(' '.repeat(65537)))
 })
