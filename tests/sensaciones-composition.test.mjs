@@ -1233,9 +1233,9 @@ test('multi-video mixer bounds and normalizes gains and corrects small drift',as
 test('multi-video projects keep slot order, volume and duration without embedded media',async()=>{
  const {cleanMultiVideoProject,readMultiVideoProject,swapVideoSlots}=await import('../src/services/nexoraMultiVideoProject.js')
  const source={name:'a.webm',type:'video/webm',size:100,sha256:'a'.repeat(64)}
- const raw={format:'nexora-multi-video-v1',settings:{template:'before-after',split:.6,slots:[{zoom:2}]},sources:[source,{...source,name:'b.webm',sha256:'b'.repeat(64)}],audioGains:[.7,2],requested:90}
+ const raw={format:'nexora-multi-video-v1',settings:{template:'before-after',split:.6,slots:[{zoom:2}]},sources:[source,{...source,name:'b.webm',sha256:'b'.repeat(64)}],audioGains:[.7,2],requested:90,stickers:[{id:'s1',assetId:'heart',x:.3,y:.4,size:.5,rotation:20,opacity:.8}],visualEffects:[{id:'grain',amount:.4}]}
  const p=readMultiVideoProject(JSON.stringify(raw))
  assert.equal(p.settings.split,.6);assert.equal(p.settings.slots[0].zoom,2);assert.equal(p.requested,90)
- assert.deepEqual(p.audioGains,[.7,1]);assert.deepEqual(swapVideoSlots(p.sources,0,1).map(s=>s.name),['b.webm','a.webm']);assert.equal(p.sources[0].name,'a.webm')
- assert.throws(()=>cleanMultiVideoProject({...raw,requested:121}));assert.throws(()=>cleanMultiVideoProject({...raw,sources:[source]}));assert.throws(()=>readMultiVideoProject(' '.repeat(65537)))
+ assert.deepEqual(p.audioGains,[.7,1]);assert.equal(p.stickers[0].assetId,'heart');assert.equal(p.visualEffects[0].id,'grain');assert.deepEqual(swapVideoSlots(p.sources,0,1).map(s=>s.name),['b.webm','a.webm']);assert.equal(p.sources[0].name,'a.webm')
+ assert.throws(()=>cleanMultiVideoProject({...raw,requested:121}));assert.throws(()=>cleanMultiVideoProject({...raw,sources:[source]}));assert.throws(()=>cleanMultiVideoProject({...raw,stickers:[{id:'bad',assetId:'not-real'}]}));assert.throws(()=>cleanMultiVideoProject({...raw,visualEffects:[{id:'not-real',amount:1}]}));assert.throws(()=>readMultiVideoProject(' '.repeat(65537)))
 })
