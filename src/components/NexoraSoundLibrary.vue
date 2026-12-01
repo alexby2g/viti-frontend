@@ -9,15 +9,14 @@
 <script setup>
 import {ref,computed,nextTick,watch,onBeforeUnmount} from 'vue'
 import {soundAssets,soundAssetWav} from '../services/nexoraAssets'
-import {useSoundFavorites} from '../services/nexoraSoundFavorites'
+import {useSoundFavorites,browseSoundAssets} from '../services/nexoraSoundFavorites'
 const props=defineProps({disabled:Boolean})
 const emit=defineEmits(['use','audition'])
 const previewUrl=ref(''),player=ref(null),message=ref('')
 const category=ref('all'),query=ref('')
 const {favorites,storageWarning,toggle:toggleFavorite}=useSoundFavorites()
 const tabs=[{value:'all',label:'Todos'},{value:'effect',label:'Efectos'},{value:'music',label:'Música'},{value:'favorites',label:'Favoritos'}]
-const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
-const visibleAssets=computed(()=>soundAssets.filter(a=>(category.value==='all'||category.value==='favorites'?category.value!=='favorites'||favorites.value.includes(a.id):(a.kind||'effect')===category.value)&&normalize(a.label+' '+a.id).includes(normalize(query.value))))
+const visibleAssets=computed(()=>browseSoundAssets(category.value,query.value,favorites.value))
 let rev=0,disposed=false
 function stop(){++rev;player.value?.pause();if(previewUrl.value)URL.revokeObjectURL(previewUrl.value);previewUrl.value=''}
 defineExpose({stop})

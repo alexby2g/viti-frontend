@@ -6,7 +6,10 @@ const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 export function cleanSoundFavorites(raw){return Array.isArray(raw)?[...new Set(raw.filter(id=>typeof id==='string'&&known.has(id)))].slice(0,known.size):[]}
 export function browseSoundAssets(category='all',query='',favorites=[]){
  const q=normalize(query)
- return soundAssets.filter(a=>(category==='all'||category==='favorites'?category!=='favorites'||favorites.includes(a.id):(a.kind||'effect')===category)&&normalize(a.label+' '+a.id).includes(q))
+ return soundAssets.filter(a=>{
+  const categoryMatch=category==='all'||(category==='favorites'?favorites.includes(a.id):(a.kind||'effect')===category)
+  return categoryMatch&&normalize(a.label+' '+a.id).includes(q)
+ })
 }
 export function useSoundFavorites(){
  const favorites=ref([]),storageWarning=ref(false)
