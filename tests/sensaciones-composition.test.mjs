@@ -1260,3 +1260,19 @@ test('production template favorites accept only catalog IDs and search within fa
  assert.deepEqual(browseProductionPresets('favorites','blog',favorites).map(p=>p.id),['vlog'])
  assert.equal(browseProductionPresets('favorites','not-found',favorites).length,0)
 })
+
+
+test('large media uploads explain the private R2 prerequisite without bypassing server limits',async()=>{
+ const {uploadLimit,validateUpload,requiresDirectUpload}=await import('../src/services/sensacionesUpload.js')
+ const video={type:'video/mp4',size:4*1024*1024},photo={type:'image/jpeg',size:4*1024*1024}
+ const overview={uploads_available:true,direct_uploads:false,max_video_bytes:262144000,max_photo_bytes:15728640}
+ assert.equal(uploadLimit(video,overview),3*1024*1024)
+ assert.match(validateUpload(video,overview),/almacenamiento privado R2/)
+ assert.match(validateUpload(photo,overview),/almacenamiento privado R2/)
+ assert.equal(requiresDirectUpload(video),true)
+ const direct={...overview,direct_uploads:true}
+ assert.equal(uploadLimit(video,direct),262144000)
+ assert.equal(uploadLimit(photo,direct),15728640)
+ assert.equal(validateUpload(video,direct),'')
+ assert.match(validateUpload({type:'video/mp4',size:300*1024*1024},direct),/límite configurado/)
+})

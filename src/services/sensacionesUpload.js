@@ -13,7 +13,11 @@ export function validateUpload(file, overview) {
   if (!Number.isSafeInteger(file.size) || file.size <= 0) return 'El archivo está vacío o no es válido.'
   const max = uploadLimit(file, overview)
   if (!max) return 'Carga no disponible. Comprueba el estado del estudio.'
-  if (file.size > max) return 'El archivo supera el límite de ' + (max / 1048576).toFixed(1) + ' MiB.'
+  if (file.size > max) {
+    const limit = (max / 1048576).toFixed(1) + ' MiB'
+    if (!overview.direct_uploads) return 'El límite actual es ' + limit + '. Para subir archivos más grandes, el servidor necesita almacenamiento privado R2 y cargas directas habilitadas.'
+    return 'El archivo supera el límite configurado de ' + limit + '.'
+  }
   return ''
 }
 export function uploadFraction(event) {
