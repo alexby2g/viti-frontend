@@ -2,10 +2,11 @@
  <q-card dark class="video-composition">
   <header><div><small>NEXORA / MULTI VIDEO</small><h2>Composición simultánea de videos</h2></div><q-btn flat round icon="close" aria-label="Cerrar composición de videos" :disable="busy" @click="close"/></header>
   <q-banner v-if="error" dense class="bg-negative text-white">{{error}}</q-banner>
-  <div class="vc-work"><main><canvas ref="canvas" aria-label="Vista previa de videos simultáneos"/><p>Salida experimental de 720 px de alto, sin audio. La grabación es local y en tiempo real.</p><q-linear-progress v-if="busy&&exporting" :value="progress" color="deep-orange"/></main>
+  <div class="vc-work"><main><canvas ref="canvas" aria-label="Vista previa de videos simultáneos"/><p>Salida experimental de 720 px de alto, con mezcla de audio opcional. La grabación es local y en tiempo real.</p><q-linear-progress v-if="busy&&exporting" :value="progress" color="deep-orange"/></main>
   <aside><q-select dark outlined dense :model-value="settings.template" :options="templates" option-label="label" option-value="id" emit-value map-options label="Composición" :disable="busy||playing" @update:model-value="switchTemplate"/>
    <p>Hasta 4 videos MP4/WebM, 100 MiB por clip y 1920 × 1080 píxeles de área equivalente por clip. Se usa el inicio de cada video.</p>
-   <div v-for="(_,i) in settings.slots" :key="i" class="vc-slot"><q-file dark outlined dense :model-value="null" accept=".mp4,.webm" :max-file-size="multiVideoMaxBytes" :label="'Video '+(i+1)" :disable="busy||playing" @update:model-value="file=>load(i,file)"/><div v-if="names[i]" class="vc-file"><span>{{names[i]}}</span><q-btn flat dense round icon="delete_outline" :aria-label="'Quitar video '+(i+1)" :disable="busy||playing" @click="remove(i)"/></div><template v-if="names[i]"><div v-for="control in controls" :key="control.key"><label>{{control.label}}</label><q-slider dark color="deep-orange" v-model="settings.slots[i][control.key]" :min="control.min" :max="control.max" :step=".05" :disable="busy||playing" :aria-label="control.label+' de video '+(i+1)"/></div></template></div>
+   <div v-for="(_,i) in settings.slots" :key="i" class="vc-slot"><q-file dark outlined dense :model-value="null" accept=".mp4,.webm" :max-file-size="multiVideoMaxBytes" :label="'Video '+(i+1)" :disable="busy||playing" @update:model-value="file=>load(i,file)"/><div v-if="names[i]" class="vc-file"><span>{{names[i]}}</span><q-btn flat dense round icon="delete_outline" :aria-label="'Quitar video '+(i+1)" :disable="busy||playing" @click="remove(i)"/></div><template v-if="names[i]"><div v-for="control in controls" :key="control.key"><label>{{control.label}}</label><q-slider dark color="deep-orange" v-model="settings.slots[i][control.key]" :min="control.min" :max="control.max" :step=".05" :disable="busy||playing" :aria-label="control.label+' de video '+(i+1)"/></div><label>Volumen del clip · {{Math.round(audioGains[i]*100)}}%</label><q-slider dark color="deep-orange" v-model="audioGains[i]" :min="0" :max="1" :step=".05" :disable="busy||playing" :aria-label="'Volumen del video '+(i+1)"/><q-btn flat dense no-caps icon="volume_off" label="Silenciar pista" :disable="busy||playing||!audioGains[i]" @click="audioGains[i]=0"/></template></div>
+   <p>Los videos comienzan silenciados. Ajusta el volumen de cada pista para activar la mezcla. Si varias pistas suenan, el nivel total se normaliza.</p><q-btn flat dense no-caps label="Silenciar todos" icon="volume_off" :disable="busy||playing" @click="audioGains=[0,0,0,0]"/>
    <template v-if="settings.template==='before-after'"><q-input dark dense outlined v-model="settings.before" maxlength="60" label="Etiqueta izquierda" :disable="busy||playing"/><q-input dark dense outlined v-model="settings.after" maxlength="60" label="Etiqueta derecha" :disable="busy||playing"/><q-slider dark color="deep-orange" v-model="settings.split" :min=".2" :max=".8" :step=".01" :disable="busy||playing" aria-label="División"/></template>
    <q-input v-if="settings.template==='polaroid-stack'" dark dense outlined v-model="settings.caption" maxlength="60" label="Texto" :disable="busy||playing"/>
    <template v-if="settings.template!=='before-after'"><label>Intensidad de estilo · {{settings.strength}}%</label><q-slider dark color="deep-orange" v-model="settings.strength" :min="0" :max="100" :step="1" :disable="busy||playing"/></template>
@@ -13,7 +14,7 @@
    <q-btn outline color="deep-orange" :icon="playing?'stop':'play_arrow'" :label="playing?'Detener':'Reproducir vista previa'" no-caps :disable="busy||!ready" @click="playing?pause():play()"/>
    <q-btn unelevated color="deep-orange" icon="movie" label="Exportar composición" no-caps :disable="busy||playing||!ready||!supported" @click="exportVideo"/><q-btn v-if="exporting" flat color="negative" label="Cancelar" no-caps @click="controller?.abort()"/>
    <q-btn v-if="result" outline color="deep-orange" icon="download" label="Descargar video" no-caps :disable="busy||playing" @click="download"/><video v-if="resultUrl" :src="resultUrl" controls playsinline class="vc-result"/>
-   <p v-if="!supported">Este navegador no admite MediaRecorder o captura Canvas.</p><p v-if="status" role="status">{{status}}</p><p>Sin mezcla de audio ni sincronización exacta por fotograma. Revisa y descarga el resultado antes de cerrar. No se suben los archivos.</p>
+   <p v-if="!supported">Este navegador no admite MediaRecorder o captura Canvas.</p><p v-if="status" role="status">{{status}}</p><p>Audio por pista con nivel total limitado; sincronización aproximada, no exacta por fotograma. Revisa y descarga el resultado antes de cerrar. No se suben los archivos.</p>
   </aside></div>
  </q-card>
 </template>
@@ -21,8 +22,10 @@
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {multiPhotoTemplates,cleanMultiPhotoSettings,drawMultiPhoto} from '../services/nexoraMultiPhoto'
 import {multiVideoMaxBytes,multiVideoSize,multiVideoDuration,multiVideoMime,seekMultiVideo,recordMultiVideo} from '../services/nexoraMultiVideo'
+import {multiVideoGains,syncMultiVideo} from '../services/nexoraMultiVideoAudio'
 const emit=defineEmits(['close']),templates=multiPhotoTemplates
 const canvas=ref(null),settings=ref(cleanMultiPhotoSettings({template:'before-after'})),names=ref([]),requested=ref(10),busy=ref(false),playing=ref(false),exporting=ref(false),progress=ref(0),error=ref(''),status=ref(''),result=ref(null),resultUrl=ref('')
+const audioGains=ref([0,0,0,0])
 const videos=[null,null,null,null],urls=['','','',''],durations=ref([])
 const supported=typeof HTMLCanvasElement!=='undefined'&&!!HTMLCanvasElement.prototype.captureStream&&!!multiVideoMime()
 const ready=computed(()=>settings.value.slots.every((_,i)=>!!names.value[i]))
@@ -32,8 +35,8 @@ let disposed=false,frame=0,controller=null,downloaded=false,playRevision=0
 function activeVideos(){return videos.slice(0,settings.value.slots.length)}
 function render(t=0){if(disposed||!canvas.value)return;const c=canvas.value,d=multiVideoSize(settings.value.template);if(c.width!==d.width||c.height!==d.height){c.width=d.width;c.height=d.height}drawMultiPhoto(c.getContext('2d',{alpha:false}),videos.map(v=>v?.readyState>=2?v:null),settings.value,true,{time:t,animated:playing.value})}
 function discard(){if(resultUrl.value)URL.revokeObjectURL(resultUrl.value);resultUrl.value='';result.value=null;downloaded=false;status.value=''}
-function release(i){const v=videos[i];if(v){v.pause();v.removeAttribute('src');v.load()}if(urls[i])URL.revokeObjectURL(urls[i]);videos[i]=null;urls[i]='';names.value[i]='';durations.value[i]=0}
-function pause(){++playRevision;playing.value=false;cancelAnimationFrame(frame);videos.forEach(v=>v?.pause())}
+function release(i){const v=videos[i];if(v){v.pause();v.removeAttribute('src');v.load()}if(urls[i])URL.revokeObjectURL(urls[i]);videos[i]=null;urls[i]='';names.value[i]='';durations.value[i]=0;audioGains.value[i]=0}
+function pause(){++playRevision;playing.value=false;cancelAnimationFrame(frame);videos.forEach(v=>{if(v){v.pause();v.playbackRate=1;v.muted=true}})}
 function switchTemplate(id){if(busy.value||playing.value||id===settings.value.template)return;const next=cleanMultiPhotoSettings({template:id});for(let i=next.slots.length;i<4;i++)release(i);settings.value=next;discard()}
 function remove(i){if(busy.value||playing.value)return;release(i);discard();render()}
 async function load(i,file){
@@ -51,18 +54,18 @@ async function load(i,file){
 async function play(){
  if(busy.value||playing.value||!ready.value)return
  const rev=++playRevision;playing.value=true;error.value=''
- try{const vs=activeVideos();await Promise.all(vs.map(v=>seekMultiVideo(v,0)));if(disposed||rev!==playRevision)return;await Promise.all(vs.map(v=>v.play()));if(disposed||rev!==playRevision){vs.forEach(v=>v.pause());return}const start=performance.now(),tick=()=>{if(!playing.value||rev!==playRevision)return;const t=(performance.now()-start)/1000;try{render(t);if(t>=duration.value){pause();return}frame=requestAnimationFrame(tick)}catch(e){error.value=e.message;pause()}};tick()}catch(e){if(rev===playRevision){error.value=e.message;pause()}}
+ try{const vs=activeVideos(),gains=multiVideoGains(audioGains.value,vs.length);vs.forEach((v,i)=>{v.volume=gains[i];v.muted=!gains[i];v.playbackRate=1});await Promise.all(vs.map(v=>seekMultiVideo(v,0)));if(disposed||rev!==playRevision)return;await Promise.all(vs.map(v=>v.play()));if(disposed||rev!==playRevision){vs.forEach(v=>v.pause());return}const start=performance.now(),tick=()=>{if(!playing.value||rev!==playRevision)return;const t=(performance.now()-start)/1000;try{syncMultiVideo(vs);render(t);if(t>=duration.value){pause();return}frame=requestAnimationFrame(tick)}catch(e){error.value=e.message;pause()}};tick()}catch(e){if(rev===playRevision){error.value=e.message;pause()}}
 }
 async function exportVideo(){
  if(busy.value||playing.value||!ready.value||!supported)return
  busy.value=true;exporting.value=true;progress.value=0;error.value='';controller=new AbortController()
- try{const c=document.createElement('canvas'),d=multiVideoSize(settings.value.template);c.width=d.width;c.height=d.height;const blob=await recordMultiVideo({canvas:c,videos:activeVideos(),settings:settings.value,duration:duration.value,signal:controller.signal,onProgress:v=>progress.value=v});if(disposed)return;discard();result.value=blob;resultUrl.value=URL.createObjectURL(blob);status.value='Video generado. Revísalo y descárgalo.'}catch(e){if(!disposed)error.value=e.name==='AbortError'?'Exportación cancelada.':e.message}finally{controller=null;exporting.value=false;busy.value=false;if(!disposed)render()}
+ try{const c=document.createElement('canvas'),d=multiVideoSize(settings.value.template);c.width=d.width;c.height=d.height;const blob=await recordMultiVideo({canvas:c,videos:activeVideos(),settings:settings.value,duration:duration.value,audioGains:audioGains.value,signal:controller.signal,onProgress:v=>progress.value=v});if(disposed)return;discard();result.value=blob;resultUrl.value=URL.createObjectURL(blob);status.value='Video generado. Revísalo y descárgalo.'}catch(e){if(!disposed)error.value=e.name==='AbortError'?'Exportación cancelada.':e.message}finally{controller=null;exporting.value=false;busy.value=false;if(!disposed)render()}
 }
 function download(){if(!result.value)return;const a=document.createElement('a');a.href=resultUrl.value;a.download='nexora-multi-video.'+(result.value.type.startsWith('video/mp4')?'mp4':'webm');a.click();downloaded=true;status.value='Descarga solicitada. Verifica el archivo.'}
 function close(){if(busy.value)return;if(videos.some(Boolean)&&!window.confirm(downloaded?'¿Verificaste la descarga?':'¿Cerrar esta composición sin guardar los cambios?'))return;pause();emit('close')}
 function beforeLeave(e){if(videos.some(Boolean)){e.preventDefault();e.returnValue=''}}
 function hidden(){if(document.hidden&&playing.value)pause()}
-watch([settings,requested],()=>{discard();nextTick(()=>render())},{deep:true})
+watch([settings,requested,audioGains],()=>{discard();nextTick(()=>render())},{deep:true})
 onMounted(()=>{render();window.addEventListener('beforeunload',beforeLeave);document.addEventListener('visibilitychange',hidden)})
 onBeforeUnmount(()=>{disposed=true;pause();controller?.abort();window.removeEventListener('beforeunload',beforeLeave);document.removeEventListener('visibilitychange',hidden);videos.forEach((_,i)=>release(i));discard()})
 </script>
