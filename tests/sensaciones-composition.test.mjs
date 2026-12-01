@@ -1250,3 +1250,13 @@ test('sound library favorites validate IDs, persist only catalog entries and fil
  assert.deepEqual(browseSoundAssets('effect','',favorites).filter(a=>favorites.includes(a.id)).map(a=>a.id),['click'])
  assert.equal(browseSoundAssets('favorites','no-match',favorites).length,0)
 })
+
+
+test('production template favorites accept only catalog IDs and search within favorites',async()=>{
+ const {cleanProductionFavorites,browseProductionPresets}=await import('../src/services/nexoraProductionFavorites.js')
+ const favorites=cleanProductionFavorites(['gaming','history','gaming','missing',{},'vlog'])
+ assert.deepEqual(favorites,['gaming','history','vlog'])
+ assert.deepEqual(browseProductionPresets('favorites','gaming',favorites).map(p=>p.id),['gaming'])
+ assert.deepEqual(browseProductionPresets('favorites','blog',favorites).map(p=>p.id),['vlog'])
+ assert.equal(browseProductionPresets('favorites','not-found',favorites).length,0)
+})
