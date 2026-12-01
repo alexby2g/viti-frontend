@@ -1,21 +1,23 @@
 <template>
 <q-expansion-item dense expand-separator icon="library_music"  :label="'Biblioteca gratuita · '+soundAssets.length+' recursos'" default-opened class="sound-library">
  <p class="sound-note">Sonidos y bases musicales originales, creados en tu navegador. Escucha, descarga en WAV, añade efectos en el punto actual o usa una base musical. No necesitas una suscripción.</p>
- <div class="sound-filters"><q-btn v-for="tab in tabs" :key="tab.value" dense no-caps :outline="category!==tab.value" :color="category===tab.value?'deep-orange':'grey-4'" :label="tab.label" :aria-pressed="category===tab.value" @click="category=tab.value"/></div><q-input dark dense outlined v-model="query" clearable placeholder="Buscar sonido o música" aria-label="Buscar recursos de audio"><template #prepend><q-icon name="search"/></template></q-input><p v-if="!visibleAssets.length" class="sound-note">No encontramos ese sonido. Prueba otra palabra.</p><div v-for="asset in visibleAssets" :key="asset.id" class="sound-row"><div><strong>{{asset.label}}</strong><small>{{asset.kind==='music'?'Base musical · ':'Efecto · '}}{{asset.duration}} s</small></div><q-btn flat round dense icon="play_arrow" color="deep-orange" :disable="disabled" :aria-label="'Escuchar '+asset.label" @click="preview(asset)"/><q-btn flat round dense icon="download" :disable="disabled" :aria-label="'Descargar '+asset.label" @click="download(asset)"/><q-btn flat round dense icon="add" color="deep-orange" :disable="disabled" :aria-label="'Usar '+asset.label" @click="use(asset)"/></div>
+ <div class="sound-filters"><q-btn v-for="tab in tabs" :key="tab.value" dense no-caps :outline="category!==tab.value" :color="category===tab.value?'deep-orange':'grey-4'" :label="tab.label" :aria-pressed="category===tab.value" @click="category=tab.value"/></div><q-input dark dense outlined v-model="query" clearable placeholder="Buscar sonido o música" aria-label="Buscar recursos de audio"><template #prepend><q-icon name="search"/></template></q-input><p v-if="!visibleAssets.length" class="sound-note">No encontramos ese sonido. Prueba otra palabra.</p><div v-for="asset in visibleAssets" :key="asset.id" class="sound-row"><div><strong>{{asset.label}}</strong><small>{{asset.kind==='music'?'Base musical · ':'Efecto · '}}{{asset.duration}} s</small></div><q-btn flat round dense :icon="favorites.includes(asset.id)?'star':'star_border'" :color="favorites.includes(asset.id)?'deep-orange':'grey-4'" :aria-label="(favorites.includes(asset.id)?'Quitar de favoritos ':'Guardar favorito ')+asset.label" :aria-pressed="favorites.includes(asset.id)" :disable="disabled" @click="toggleFavorite(asset.id)"/><q-btn flat round dense icon="play_arrow" color="deep-orange" :disable="disabled" :aria-label="'Escuchar '+asset.label" @click="preview(asset)"/><q-btn flat round dense icon="download" :disable="disabled" :aria-label="'Descargar '+asset.label" @click="download(asset)"/><q-btn flat round dense icon="add" color="deep-orange" :disable="disabled" :aria-label="'Usar '+asset.label" @click="use(asset)"/></div>
  <audio v-if="previewUrl" ref="player" :src="previewUrl" controls preload="auto" style="width:100%"/>
- <p v-if="message" role="status" class="sound-note">{{message}}</p>
+ <p v-if="storageWarning" class="sound-note">No se pudieron guardar los favoritos en este navegador; siguen disponibles durante esta sesión.</p><p v-else class="sound-note">Tus sonidos favoritos se conservan en este navegador.</p><p v-if="message" role="status" class="sound-note">{{message}}</p>
 </q-expansion-item>
 </template>
 <script setup>
 import {ref,computed,nextTick,watch,onBeforeUnmount} from 'vue'
 import {soundAssets,soundAssetWav} from '../services/nexoraAssets'
+import {useSoundFavorites} from '../services/nexoraSoundFavorites'
 const props=defineProps({disabled:Boolean})
 const emit=defineEmits(['use','audition'])
 const previewUrl=ref(''),player=ref(null),message=ref('')
 const category=ref('all'),query=ref('')
-const tabs=[{value:'all',label:'Todos'},{value:'effect',label:'Efectos'},{value:'music',label:'Música'}]
+const {favorites,storageWarning,toggle:toggleFavorite}=useSoundFavorites()
+const tabs=[{value:'all',label:'Todos'},{value:'effect',label:'Efectos'},{value:'music',label:'Música'},{value:'favorites',label:'Favoritos'}]
 const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
-const visibleAssets=computed(()=>soundAssets.filter(a=>(category.value==='all'||(a.kind||'effect')===category.value)&&normalize(a.label+' '+a.id).includes(normalize(query.value))))
+const visibleAssets=computed(()=>soundAssets.filter(a=>(category.value==='all'||category.value==='favorites'?category.value!=='favorites'||favorites.value.includes(a.id):(a.kind||'effect')===category.value)&&normalize(a.label+' '+a.id).includes(normalize(query.value))))
 let rev=0,disposed=false
 function stop(){++rev;player.value?.pause();if(previewUrl.value)URL.revokeObjectURL(previewUrl.value);previewUrl.value=''}
 defineExpose({stop})

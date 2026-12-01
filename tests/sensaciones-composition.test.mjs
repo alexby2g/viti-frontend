@@ -1240,3 +1240,13 @@ test('multi-video projects keep slot order, volume and duration without embedded
  assert.deepEqual(p.audioGains,[.7,1]);assert.equal(p.stickers[0].assetId,'heart');assert.equal(p.visualEffects[0].id,'grain');assert.deepEqual(swapVideoSlots(p.sources,0,1).map(s=>s.name),['b.webm','a.webm']);assert.equal(p.sources[0].name,'a.webm')
  assert.throws(()=>cleanMultiVideoProject({...raw,requested:121}));assert.throws(()=>cleanMultiVideoProject({...raw,sources:[source]}));assert.throws(()=>cleanMultiVideoProject({...raw,stickers:[{id:'bad',assetId:'not-real'}]}));assert.throws(()=>cleanMultiVideoProject({...raw,visualEffects:[{id:'not-real',amount:1}]}));assert.throws(()=>readMultiVideoProject(' '.repeat(65537)))
 })
+
+
+test('sound library favorites validate IDs, persist only catalog entries and filter search',async()=>{
+ const {cleanSoundFavorites,browseSoundAssets}=await import('../src/services/nexoraSoundFavorites.js')
+ const favorites=cleanSoundFavorites(['click','ambient-loop','click','unknown',{},'vlog-loop'])
+ assert.deepEqual(favorites,['click','ambient-loop','vlog-loop'])
+ assert.deepEqual(browseSoundAssets('favorites','loop',favorites).map(a=>a.id),['ambient-loop','vlog-loop'])
+ assert.deepEqual(browseSoundAssets('effect','',favorites).filter(a=>favorites.includes(a.id)).map(a=>a.id),['click'])
+ assert.equal(browseSoundAssets('favorites','no-match',favorites).length,0)
+})
