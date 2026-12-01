@@ -24,6 +24,7 @@ jobs:
         run: npm ci
 
       - name: Production build
+        id: build
         run: npm run build
 
       - name: Chrome browser smoke
@@ -36,6 +37,7 @@ jobs:
         run: bash scripts/browser-auth-smoke.sh
 
       - name: Real Nexora media export smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/nexora-media-browser-smoke.mjs
 
       # Keep this workflow explicitly tied to the current public-flow smoke contract.
