@@ -11,10 +11,11 @@ let chrome,server,socket
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const chromeBin=process.env.CHROME_BIN||execFileSync('bash',['-c','command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser'],{encoding:'utf8'}).trim()
 async function browserCheck(){
- const {drawMultiPhoto}=await import('/src/services/nexoraMultiPhoto.js')
- const {recordMultiVideo}=await import('/src/services/nexoraMultiVideo.js')
- const {tryGpuVignette,releaseGpuVignette}=await import('/src/services/nexoraGpuVignette.js')
- const {makeMultiPhotoBackup,verifyMultiPhotoSources}=await import('/src/services/nexoraMultiPhotoBackup.js')
+ const moduleAt=path=>import(new URL(path,document.baseURI).href)
+ const {drawMultiPhoto}=await moduleAt('/src/services/nexoraMultiPhoto.js')
+ const {recordMultiVideo}=await moduleAt('/src/services/nexoraMultiVideo.js')
+ const {tryGpuVignette,releaseGpuVignette}=await moduleAt('/src/services/nexoraGpuVignette.js')
+ const {makeMultiPhotoBackup,verifyMultiPhotoSources}=await moduleAt('/src/services/nexoraMultiPhotoBackup.js')
  const assert=(value,message)=>{if(!value)throw Error(message)}
  const canvas=(w,h,color)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');if(color){ctx.fillStyle=color;ctx.fillRect(0,0,w,h)}return c}
  const encode=(c,type)=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('Encoding failed')),type,.94))
@@ -45,9 +46,9 @@ async function browserCheck(){
   assert(l[0]>120&&l[0]>l[2]*1.5&&r[2]>120&&r[2]>r[0]*1.5,'Video export lost a source')
   v.pause();v.removeAttribute('src');v.load()
  }finally{URL.revokeObjectURL(url);videos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
- const {makeMultiVideoProject,verifyMultiVideoSources}=await import('/src/services/nexoraMultiVideoProject.js')
+ const {makeMultiVideoProject,verifyMultiVideoSources}=await moduleAt('/src/services/nexoraMultiVideoProject.js')
  const originalVideos=await Promise.all(['/red.webm','/blue.webm'].map(async (url,i)=>{const b=await (await fetch(url)).blob();return new File([b],'fixture-'+i+'.webm',{type:'video/webm'})}))
- const saved=await makeMultiVideoProject(originalVideos,{...s,split:.65},90,[.8,.3]);assert(saved.requested===90&&saved.settings.split===.65&&saved.audioGains[0]===.8,'Multi-video settings lost')
+ const saved=await makeMultiVideoProject(originalVideos,{...s,split:.65},90,[.8,.3],[{id:'s1',assetId:'heart',x:.25,y:.25,size:.3}],[{id:'grain',amount:.4}]);assert(saved.requested===90&&saved.settings.split===.65&&saved.audioGains[0]===.8&&saved.stickers[0].assetId==='heart'&&saved.visualEffects[0].id==='grain','Multi-video project settings lost')
  await verifyMultiVideoSources(saved,originalVideos)
  let wrongVideo=false;try{await verifyMultiVideoSources(saved,[originalVideos[1],originalVideos[0]])}catch{wrongVideo=true}assert(wrongVideo,'Multi-video backup accepted wrong originals')
  const tracks=await Promise.all(['/tone.webm','/blue.webm'].map(open))
@@ -60,6 +61,15 @@ async function browserCheck(){
    assert(peak>.005,'Exported audio is silent')
   }finally{player?.pause();if(ac)await ac.close();URL.revokeObjectURL(aUrl)}
  }finally{tracks.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
+ const {graphicExportCanvas}=await moduleAt('/src/services/nexoraGraphics.js')
+ const stickerImage=await graphicExportCanvas('heart','#00ff00'),sticker={id:'smoke-sticker',assetId:'heart',x:.25,y:.25,size:.3,rotation:0,opacity:1}
+ const overlayVideos=await Promise.all(['/red.webm','/blue.webm'].map(open))
+ let overlayBlob
+ try{overlayBlob=await recordMultiVideo({canvas:canvas(320,320),videos:overlayVideos,settings:s,duration:1.1,stickers:[sticker],stickerImages:new Map([[sticker.id,stickerImage]]),visualEffects:[{id:'film-bars',amount:.5}]})
+  const overlayUrl=URL.createObjectURL(overlayBlob);let overlayPlayer
+  try{overlayPlayer=await open(overlayUrl);const frame=canvas(320,320),fc=frame.getContext('2d');fc.drawImage(overlayPlayer,0,0,320,320);const mark=pixel(fc,80,80),bar=pixel(fc,200,8),clear=pixel(fc,200,45);assert(mark[1]>mark[0]*1.1,'Video export omitted sticker overlay');assert(bar[0]+bar[1]+bar[2]<clear[0]+clear[1]+clear[2],'Video export omitted texture effect')}
+  finally{overlayPlayer?.pause();overlayPlayer?.removeAttribute('src');overlayPlayer?.load();URL.revokeObjectURL(overlayUrl)}
+ }finally{overlayVideos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
  return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified'}
 }
 try{
