@@ -1,0 +1,73 @@
+// Short, silent simultaneous video composition. Separate from long export.
+import {drawMultiPhoto,multiPhotoTemplates,multiPhotoSize} from './nexoraMultiPhoto.js'
+export const multiVideoMaxSeconds=30
+export const multiVideoMaxBytes=100*1024*1024
+export function multiVideoDuration(durations,requested=10){
+ if(!Array.isArray(durations)||durations.length<2||durations.length>4||durations.some(d=>!Number.isFinite(d)||d<1)||!Number.isFinite(requested)||requested<1)throw Error('Duraciones de video inválidas.')
+ return Math.min(multiVideoMaxSeconds,requested,...durations)
+}
+export function multiVideoMime(){
+ if(typeof MediaRecorder==='undefined')return ''
+ return ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m))||''
+}
+export function seekMultiVideo(video,time=0,signal){
+ return new Promise((resolve,reject)=>{
+  if(signal?.aborted){reject(new DOMException('Cancelado','AbortError'));return}
+  let timer
+  const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',done);video.removeEventListener('error',fail);signal?.removeEventListener('abort',abort)}
+  const done=()=>{cleanup();resolve()}
+  const fail=()=>{cleanup();reject(Error('No se pudo preparar un clip.'))}
+  const abort=()=>{cleanup();reject(new DOMException('Cancelado','AbortError'))}
+  if(Math.abs(video.currentTime-time)<.005&&!video.seeking&&video.readyState>=2){resolve();return}
+  video.addEventListener('seeked',done,{once:true});video.addEventListener('error',fail,{once:true});signal?.addEventListener('abort',abort,{once:true})
+  timer=setTimeout(fail,10000);try{video.currentTime=time}catch{fail()}
+ })
+}
+export async function recordMultiVideo({canvas,videos,settings,duration,signal,onProgress=()=>{}}){
+ const template=multiPhotoTemplates.find(t=>t.id===settings?.template)
+ if(!template||videos.length!==template.count||videos.some(v=>!v?.videoWidth||!v.videoHeight))throw Error('Completa todos los clips.')
+ if(!canvas?.captureStream||!multiVideoMime())throw Error('Este navegador no permite grabar composiciones.')
+ const d=multiVideoDuration(videos.map(v=>v.duration),duration),ctx=canvas.getContext('2d',{alpha:false})
+ if(!ctx)throw Error('Canvas no disponible.')
+ if(signal?.aborted)throw new DOMException('Cancelado','AbortError')
+ let stream,recorder,frame=0,timeout=0,playTimer=0,stopping=false,failure=null,totalBytes=0
+ const chunks=[]
+ const stop=err=>{if(err&&!failure)failure=err;if(stopping)return;stopping=true;cancelAnimationFrame(frame);clearTimeout(timeout);videos.forEach(v=>v.pause());if(recorder?.state==='recording')recorder.stop()}
+ const abort=()=>stop(new DOMException('Cancelado','AbortError'))
+ const hidden=()=>{if(document.hidden)stop(Error('Mantén la pestaña visible durante la exportación.'))}
+ try{
+  videos.forEach(v=>{v.pause();v.muted=true;v.playbackRate=1})
+  await Promise.all(videos.map(v=>seekMultiVideo(v,0,signal)))
+  if(signal?.aborted)throw new DOMException('Cancelado','AbortError')
+  drawMultiPhoto(ctx,videos,settings,false,{time:0,animated:true})
+  stream=canvas.captureStream(30);recorder=new MediaRecorder(stream,{mimeType:multiVideoMime(),videoBitsPerSecond:4000000})
+  const result=new Promise((resolve,reject)=>{
+   recorder.ondataavailable=e=>{if(e.data?.size){totalBytes+=e.data.size;if(totalBytes>multiVideoMaxBytes){stop(Error('Exportación superior al límite de memoria.'));return}chunks.push(e.data)}}
+   recorder.onerror=()=>{stop(Error('No se pudo grabar el video.'));reject(failure)}
+   recorder.onstop=()=>{if(failure){reject(failure);return}const blob=new Blob(chunks,{type:recorder.mimeType||'video/webm'});blob.size?resolve(blob):reject(Error('Grabación vacía.'))}
+  })
+  // Install a rejection handler before starting any asynchronous playback.
+  result.catch(()=>{})
+  recorder.start(250)
+  signal?.addEventListener('abort',abort,{once:true});document.addEventListener('visibilitychange',hidden)
+  timeout=setTimeout(()=>stop(Error('La grabación superó el tiempo permitido.')),Math.ceil(d*1000)+15000)
+  try{await Promise.race([Promise.all(videos.map(v=>v.play())),new Promise((_,reject)=>playTimer=setTimeout(()=>reject(Error('No se pudo iniciar la reproducción.')),8000))])}catch(e){stop(e);return await result}
+  if(signal?.aborted||document.hidden){stop(new DOMException('Cancelado','AbortError'));return await result}
+  clearTimeout(playTimer)
+  const start=performance.now()
+  const tick=()=>{
+   if(stopping)return
+   try{
+    const elapsed=(performance.now()-start)/1000
+    if(videos.some(v=>v.error)){stop(Error('Un video dejó de estar disponible.'));return}
+    drawMultiPhoto(ctx,videos,settings,false,{time:Math.min(d,elapsed),animated:true})
+    onProgress(Math.min(1,elapsed/d))
+    if(elapsed>=d){stop();return}
+    frame=requestAnimationFrame(tick)
+   }catch(e){stop(e)}
+  }
+  tick()
+  return await result
+ }finally{cancelAnimationFrame(frame);clearTimeout(timeout);clearTimeout(playTimer);signal?.removeEventListener('abort',abort);document.removeEventListener('visibilitychange',hidden);videos.forEach(v=>v.pause());if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop())}
+}
+export function multiVideoSize(template){const d=multiPhotoSize(template,720);return {width:Math.round(d.width/2)*2,height:720}}

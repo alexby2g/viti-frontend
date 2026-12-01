@@ -1,5 +1,6 @@
 // Multi-photo adaptations of the pack's declarative slots. No CSS or scripts executed.
 import {packColorFilter,scaleFilterRecipe,drawVisualEffects} from './sensacionesProject.js'
+import {tryGpuVignette} from './nexoraGpuVignette.js'
 export const multiPhotoTemplates=Object.freeze([
  {id:'polaroid-stack',label:'Polaroid Stack',aspect:'9:16',count:2,filter:'pack-vintage-76',effects:[{id:'grain',amount:.25},{id:'vignette',amount:.3}]},
  {id:'collage-4',label:'Collage 4',aspect:'1:1',count:4,filter:'pack-clean',effects:[{id:'grain',amount:.18}]},
@@ -33,8 +34,9 @@ function rounded(ctx,x,y,w,h,r){
  if(typeof ctx.roundRect==='function')ctx.roundRect(x,y,w,h,r)
  else ctx.rect(x,y,w,h)
 }
-export function drawMultiPhoto(ctx,images,raw={},placeholder=false){
+export function drawMultiPhoto(ctx,images,raw={},placeholder=false,options={}){
  const s=cleanMultiPhotoSettings(raw),t=multiPhotoTemplates.find(t=>t.id===s.template),w=ctx.canvas.width,h=ctx.canvas.height,b=Math.min(w,h)
+ let renderer='Canvas'
  if(!placeholder&&(!Array.isArray(images)||images.length<t.count||Array.from({length:t.count},(_,i)=>images[i]).some(i=>!i)))throw Error('Completa todas las fotografías antes de exportar.')
  ctx.save()
  try{
@@ -48,7 +50,7 @@ export function drawMultiPhoto(ctx,images,raw={},placeholder=false){
     ctx.translate((r.x+r.w/2)*w,(r.y+r.h/2)*h);ctx.rotate(r.rotation*Math.PI/180)
     if(r.frame==='polaroid'){ctx.shadowColor='#0005';ctx.shadowBlur=b*.025;ctx.shadowOffsetY=b*.015;ctx.fillStyle='#fdfaf2';ctx.fillRect(-rw/2,-rh/2,rw,rh);ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.shadowColor='transparent'}
     rounded(ctx,x,y,iw,ih,r.frame==='rounded'?b*.026:0);ctx.clip()
-    if(im){const g=multiPhotoCover(im.width,im.height,iw,ih,s.slots[r.index]);ctx.filter='brightness(1)'+scaleFilterRecipe(packColorFilter(t.filter),s.strength);ctx.drawImage(im,x+g.x,y+g.y,g.width,g.height);ctx.filter='none'}
+    if(im){const g=multiPhotoCover(im.videoWidth||im.width,im.videoHeight||im.height,iw,ih,s.slots[r.index]);ctx.filter='brightness(1)'+scaleFilterRecipe(packColorFilter(t.filter),s.strength);ctx.drawImage(im,x+g.x,y+g.y,g.width,g.height);ctx.filter='none'}
     else{ctx.fillStyle='#34343c';ctx.fillRect(x,y,iw,ih);ctx.font='600 '+Math.round(b*.035)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ddd';ctx.fillText('Foto '+(r.index+1),x+iw/2,y+ih/2,iw*.8)}
    }finally{ctx.restore()}
   }
@@ -64,6 +66,7 @@ export function drawMultiPhoto(ctx,images,raw={},placeholder=false){
     ctx.fillStyle='#0009';ctx.fillRect((x-span*.43)*w,h*.035,span*.86*w,b*.065);ctx.fillStyle='#fff';ctx.fillText(label,x*w,h*.035+b*.0325,span*.8*w)
    }
   }
-  drawVisualEffects(ctx,t.effects.map(e=>({...e,amount:e.amount*s.strength/100})),0,true)
+  for(const effect of t.effects){const e={...effect,amount:effect.amount*s.strength/100};if(options.gpu&&e.id==='vignette'&&tryGpuVignette(ctx,e.amount))renderer='WebGL + Canvas';else drawVisualEffects(ctx,[e],options.time||0,!options.animated)}
  }finally{ctx.restore()}
+ return {renderer}
 }

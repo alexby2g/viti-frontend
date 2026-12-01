@@ -16,9 +16,11 @@
     <template v-if="settings.template==='before-after'"><q-input dark dense outlined v-model="settings.before" maxlength="60" label="Etiqueta anterior" :disable="busy"/><q-input dark dense outlined v-model="settings.after" maxlength="60" label="Etiqueta posterior" :disable="busy"/><label>División · {{Math.round(settings.split*100)}}%</label><q-slider dark color="deep-orange" v-model="settings.split" :min=".2" :max=".8" :step=".01" :disable="busy" aria-label="División antes y después"/></template>
     <template v-else><label>Intensidad de estilo · {{settings.strength}}%</label><q-slider dark color="deep-orange" v-model="settings.strength" :min="0" :max="100" :step="1" :disable="busy"/></template>
     <q-select dark dense outlined v-model="resolution" :options="[1080,2048,4096]" label="Lado mayor (px)" :disable="busy"/>
+    <q-toggle dark v-model="useGpu" label="WebGL experimental (viñeta)" :disable="busy"/><p>Motor de vista previa: {{gpuStatus}}. Canvas si WebGL no está disponible.</p>
+    <q-btn outline color="deep-orange" icon="save" label="Guardar composición JSON" no-caps :disable="busy||!ready" @click="saveProject"/><q-file dark dense outlined :model-value="null" accept=".json,application/json" :max-file-size="multiPhotoBackupLimit" label="Restaurar composición JSON" :disable="busy||!ready" @update:model-value="restoreProject"/><p>Para recuperar, selecciona la plantilla y carga las mismas fotos en su orden original.</p>
     <q-btn color="deep-orange" unelevated icon="download" label="Descargar PNG" no-caps :disable="busy||!ready" @click="download('image/png')"/>
     <q-btn outline color="deep-orange" icon="download" label="Descargar JPG" no-caps :disable="busy||!ready" @click="download('image/jpeg')"/>
-    <p>Conserva los originales. Esta composición es temporal: descarga y comprueba el archivo antes de cerrar. No se sube ningún medio.</p><p v-if="status" role="status">{{status}}</p>
+    <p>Conserva los originales. Guarda el JSON con los originales y descarga el resultado antes de cerrar. No se sube ningún medio.</p><p v-if="status" role="status">{{status}}</p>
    </aside>
   </div>
  </q-card>
@@ -26,18 +28,21 @@
 <script setup>
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {multiPhotoTemplates,cleanMultiPhotoSettings,multiPhotoSize,drawMultiPhoto} from '../services/nexoraMultiPhoto'
+import {makeMultiPhotoBackup,readMultiPhotoBackup,verifyMultiPhotoSources,multiPhotoBackupLimit} from '../services/nexoraMultiPhotoBackup'
+import {releaseGpuVignette} from '../services/nexoraGpuVignette'
 const emit=defineEmits(['close'])
 const templates=multiPhotoTemplates,canvas=ref(null),settings=ref(cleanMultiPhotoSettings()),resolution=ref(2048),names=ref([]),busy=ref(false),error=ref(''),status=ref('')
-const images=[null,null,null,null]
+const images=[null,null,null,null],sourceFiles=[null,null,null,null]
+const useGpu=ref(false),gpuStatus=ref('Canvas')
 let disposed=false,downloaded=false
 const size=computed(()=>multiPhotoSize(settings.value.template,resolution.value))
 const ready=computed(()=>Array.from({length:settings.value.slots.length},(_,i)=>!!names.value[i]).every(Boolean))
 const controls=[{key:'zoom',label:'Zoom',min:1,max:3},{key:'x',label:'Horizontal',min:-1,max:1},{key:'y',label:'Vertical',min:-1,max:1}]
 function render(){
  if(disposed||!canvas.value)return
- try{const d=multiPhotoSize(settings.value.template,960),c=canvas.value;c.width=d.width;c.height=d.height;drawMultiPhoto(c.getContext('2d'),images,settings.value,true)}catch(e){error.value=e.message||'No se pudo renderizar.'}
+ try{const d=multiPhotoSize(settings.value.template,960),c=canvas.value;c.width=d.width;c.height=d.height;gpuStatus.value=drawMultiPhoto(c.getContext('2d'),images,settings.value,true,{gpu:useGpu.value}).renderer}catch(e){error.value=e.message||'No se pudo renderizar.'}
 }
-function release(i){images[i]?.close();images[i]=null;names.value[i]=''}
+function release(i){images[i]?.close();images[i]=null;sourceFiles[i]=null;names.value[i]=''}
 function switchTemplate(id){if(busy.value||id===settings.value.template)return;const next=cleanMultiPhotoSettings({template:id});for(let i=next.slots.length;i<images.length;i++)release(i);settings.value=next}
 async function load(i,file){
  if(!file||busy.value||i>=settings.value.slots.length)return
@@ -48,20 +53,28 @@ async function load(i,file){
   if(disposed)return
   const pixels=image.width*image.height,other=images.reduce((sum,v,j)=>sum+(j!==i&&v?v.width*v.height:0),0)
   if(pixels>24000000||pixels+other>48000000)throw Error('Supera el límite de 24 MP por foto o 48 MP en conjunto.')
-  release(i);images[i]=image;image=null;names.value[i]=file.name;settings.value.slots[i]={zoom:1,x:0,y:0};downloaded=false;status.value='';await nextTick();render()
+  release(i);images[i]=image;sourceFiles[i]=file;image=null;names.value[i]=file.name;settings.value.slots[i]={zoom:1,x:0,y:0};downloaded=false;status.value='';await nextTick();render()
  }catch(e){if(!disposed)error.value=e.message||'No se pudo abrir la foto.'}finally{image?.close();busy.value=false}
 }
 function remove(i){if(busy.value)return;release(i);downloaded=false;status.value='';render()}
 function download(type){
  if(busy.value||!ready.value)return
  busy.value=true;error.value=''
- try{const c=document.createElement('canvas'),d=size.value;c.width=d.width;c.height=d.height;drawMultiPhoto(c.getContext('2d'),images,settings.value);c.toBlob(blob=>{busy.value=false;if(disposed)return;if(!blob||blob.type!==type){error.value='No se pudo generar el archivo.';return}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='nexora-'+settings.value.template+(type==='image/png'?'.png':'.jpg');a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);downloaded=true;status.value='Descarga solicitada. Verifica el archivo en tu equipo.'},type,.94)}catch(e){busy.value=false;error.value=e.message||'No se pudo exportar.'}
+ try{const c=document.createElement('canvas'),d=size.value;c.width=d.width;c.height=d.height;const ctx=c.getContext('2d');try{drawMultiPhoto(ctx,images,settings.value,false,{gpu:useGpu.value})}finally{releaseGpuVignette(ctx)}c.toBlob(blob=>{busy.value=false;if(disposed)return;if(!blob||blob.type!==type){error.value='No se pudo generar el archivo.';return}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='nexora-'+settings.value.template+(type==='image/png'?'.png':'.jpg');a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);downloaded=true;status.value='Descarga solicitada. Verifica el archivo en tu equipo.'},type,.94)}catch(e){busy.value=false;error.value=e.message||'No se pudo exportar.'}
+}
+async function saveProject(){
+ if(busy.value||!ready.value)return;busy.value=true;error.value=''
+ try{const p=await makeMultiPhotoBackup(sourceFiles.slice(0,settings.value.slots.length),settings.value,resolution.value);if(disposed)return;const u=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='nexora-composicion.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);status.value='JSON descargado. Conserva los originales.'}catch(e){if(!disposed)error.value=e.message}finally{busy.value=false}
+}
+async function restoreProject(file){
+ if(!file||busy.value||!ready.value)return;busy.value=true;error.value=''
+ try{if(file.size>multiPhotoBackupLimit)throw Error('Proyecto demasiado grande.');const p=readMultiPhotoBackup(await file.text());if(p.settings.template!==settings.value.template)throw Error('Selecciona primero la plantilla guardada.');await verifyMultiPhotoSources(p,sourceFiles.slice(0,settings.value.slots.length));if(disposed||!window.confirm('¿Recuperar encuadres, estilos y textos guardados?'))return;settings.value=p.settings;resolution.value=p.resolution;await nextTick();status.value='Composición recuperada.'}catch(e){if(!disposed)error.value=e.message}finally{busy.value=false}
 }
 function close(){if(busy.value)return;if(images.some(Boolean)&&!window.confirm(downloaded?'¿Verificaste la descarga de la composición?':'La composición no se ha descargado. ¿Cerrar sin guardarla?'))return;emit('close')}
 function beforeLeave(e){if(images.some(Boolean)){e.preventDefault();e.returnValue=''}}
-watch([settings,resolution],()=>{downloaded=false;status.value='';nextTick(render)},{deep:true})
+watch([settings,resolution,useGpu],()=>{downloaded=false;status.value='';nextTick(render)},{deep:true})
 onMounted(()=>{window.addEventListener('beforeunload',beforeLeave);render()})
-onBeforeUnmount(()=>{disposed=true;window.removeEventListener('beforeunload',beforeLeave);images.forEach((_,i)=>release(i))})
+onBeforeUnmount(()=>{disposed=true;window.removeEventListener('beforeunload',beforeLeave);if(canvas.value)releaseGpuVignette(canvas.value.getContext('2d'));images.forEach((_,i)=>release(i))})
 </script>
 <style scoped>
 .multi-photo{width:min(1080px,95vw);max-width:95vw;background:#17181f;color:#fff;padding:16px}.multi-photo header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}.multi-photo header small{color:#ffab83;letter-spacing:.12em;font-size:10px}.multi-photo h2{font-size:21px;margin:4px 0}.multi-work{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}.multi-work main{min-width:0;display:grid;place-items:center;align-content:start;background:#0b0c11;border-radius:10px;padding:12px}.multi-work canvas{max-width:100%;max-height:66vh;object-fit:contain}.multi-work aside{display:grid;align-content:start;gap:8px;max-height:72vh;overflow:auto}.multi-work p,.multi-work label{font-size:12px;color:#c8c7d0;margin:4px 0}.multi-slot{border:1px solid #ffffff24;padding:7px;border-radius:8px}.multi-file{display:flex;align-items:center;justify-content:space-between;font-size:11px;overflow-wrap:anywhere}.multi-file span{min-width:0}@media(max-width:700px){.multi-work{grid-template-columns:1fr}.multi-work aside{max-height:none;overflow:visible}.multi-work canvas{max-height:40vh}}
