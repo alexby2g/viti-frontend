@@ -21,7 +21,7 @@ check_page(){
   local slug
   slug="$(echo "$path" | tr '/?' '__')"
   local file="${RUNNER_TEMP:-/tmp}/viti-auth-${slug}.html"
-  "$CHROME_BIN" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=11000 --dump-dom "$BASE$path" >"$file"
+  CHROME_BIN="$CHROME_BIN" node scripts/browser-page-ready.mjs "$BASE$path" "$@" >"$file" || { echo "No se completó la pantalla autenticada $path" >&2; tail -c 2500 "$file" >&2; exit 1; }
   echo "Comprobando pantalla autenticada: $path"
   for text in "$@"; do
     if ! grep -Fq "$text" "$file"; then

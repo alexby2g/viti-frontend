@@ -1,0 +1,38 @@
+// Wait for the actual page contract using real wall-clock time, not virtual time.
+import {spawn} from 'node:child_process'
+import {mkdtemp,readFile,rm} from 'node:fs/promises'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+const [url,...expected]=process.argv.slice(2)
+if(!url||!expected.length||!process.env.CHROME_BIN)throw Error('URL, expected content and CHROME_BIN required')
+const profile=await mkdtemp(join(tmpdir(),'nexora-page-'))
+const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+let chrome,socket,sequence=0
+const pending=new Map(),errors=[]
+let last=''
+try{
+ chrome=spawn(process.env.CHROME_BIN,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+profile,url],{stdio:['ignore','ignore','ignore']})
+ let port
+ for(let i=0;i<100&&!port;i++){try{port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]}catch{await sleep(100)}}
+ if(!port)throw Error('Chrome debugging unavailable')
+ let target
+ for(let i=0;i<100&&!target;i++){try{target=(await(await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(t=>t.type==='page'&&t.url.startsWith(new URL(url).origin))}catch{}if(!target)await sleep(100)}
+ if(!target)throw Error('Page target unavailable')
+ socket=new WebSocket(target.webSocketDebuggerUrl)
+ await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('CDP connection timeout')),5000);socket.addEventListener('open',()=>{clearTimeout(timer);resolve()},{once:true});socket.addEventListener('error',()=>{clearTimeout(timer);reject(Error('CDP connection error'))},{once:true})})
+ socket.addEventListener('message',event=>{const m=JSON.parse(event.data);if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);const p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result)}})
+ const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method))},5000);pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params}))})
+ await call('Runtime.enable')
+ const deadline=Date.now()+25000
+ while(Date.now()<deadline){
+  const r=await call('Runtime.evaluate',{expression:'document.documentElement?.outerHTML || ""',returnByValue:true})
+  last=r.result?.value||''
+  if(expected.every(t=>last.includes(t)))break
+  await sleep(200)
+ }
+ process.stdout.write(last)
+ const missing=expected.filter(t=>!last.includes(t))
+ if(missing.length){console.error('Real-time page readiness timeout; missing:',missing.join(' | '));if(errors.length)console.error('Browser exceptions:',errors.slice(-5).join('\n'));process.exitCode=1}
+}finally{
+ socket?.close();for(const p of pending.values())clearTimeout(p.timer);chrome?.kill('SIGTERM');await sleep(300);await rm(profile,{recursive:true,force:true,maxRetries:4,retryDelay:250})
+}

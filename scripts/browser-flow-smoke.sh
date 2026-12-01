@@ -62,7 +62,7 @@ check_page(){
   local file="$TMP/viti-flow-${name}.html"
   local console="$TMP/viti-flow-${name}-chrome.log"
   echo "Comprobando $name → $url"
-  "$CHROME_BIN" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --enable-logging=stderr --v=1 --virtual-time-budget=11000 --dump-dom "$url" >"$file" 2>"$console" || fail_smoke "Chrome no pudo abrir $name ($url) | $(console_summary "$console")"
+  CHROME_BIN="$CHROME_BIN" node scripts/browser-page-ready.mjs "$url" "$@" >"$file" 2>"$console" || fail_smoke "Chrome no pudo abrir $name ($url) | $(console_summary "$console")"
   for text in "$@"; do
     if ! grep -Fq "$text" "$file"; then
       local summary chrome_summary
