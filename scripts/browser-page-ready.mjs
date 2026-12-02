@@ -38,6 +38,8 @@ try{
   }
   const assert=(ok,message)=>{if(!ok)throw Error(message)}
   const layout=()=>evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth,nav:getComputedStyle(document.querySelector('.mobile-studio-nav')).display,rail:getComputedStyle(document.querySelector('.rail')).display,columns:getComputedStyle(document.querySelector('.premium-studio')).gridTemplateColumns})")
+  const comic=await evaluate("({scope:!!document.querySelector('.premium-studio.nexora-comic'),heading:!!document.querySelector('.studio-header .nx-display'),color:getComputedStyle(document.querySelector('.studio-header h1')).color,logo:document.querySelector('.rail .brand img').naturalWidth})")
+  assert(comic.scope&&comic.heading&&comic.color==='rgb(22, 211, 214)'&&comic.logo>0,'Comic identity did not render')
   for(const width of [1440,1024,768,390,320]){
    await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false})
    await sleep(250)
