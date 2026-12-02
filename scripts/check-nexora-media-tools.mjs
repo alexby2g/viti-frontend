@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {browseVisualEffects,cleanVisualEffectFavorites} from '../src/services/nexoraEffectFavorites.js'
-import {photoBackupFileName,cleanPhotoBackup} from '../src/services/nexoraPhotoBackup.js'
+import {photoBackupFileName,cleanPhotoBackup,photoSourceIdentity,matchesPhotoSource,savePhotoBackupFolder,readPhotoBackupFolder} from '../src/services/nexoraPhotoBackup.js'
 import {photoSettings} from '../src/services/nexoraPhoto.js'
 
 const clean=cleanVisualEffectFavorites(['grain','grain','unknown',7,'paper'])
@@ -27,4 +27,44 @@ const project=cleanPhotoBackup({
 })
 assert.equal(project.source.name,'foto.png')
 assert.equal(project.format,'nexora-photo-project-v1')
+
+class MemoryFileHandle{
+ constructor(name){this.name=name;this.data=null}
+ async createWritable(){
+  let pending=null
+  return {write:async data=>{pending=data},close:async()=>{this.data=pending},abort:async()=>{pending=null}}
+ }
+ async getFile(){
+  if(!this.data)throw Error('Archivo inexistente: '+this.name)
+  return new File([this.data],this.name,{type:this.data.type||''})
+ }
+}
+class MemoryDirectory{
+ constructor(){this.files=new Map();this.directories=new Map()}
+ async getFileHandle(name,{create=false}={}){
+  if(!this.files.has(name)){if(!create)throw Error('Archivo inexistente: '+name);this.files.set(name,new MemoryFileHandle(name))}
+  return this.files.get(name)
+ }
+ async getDirectoryHandle(name,{create=false}={}){
+  if(!this.directories.has(name)){if(!create)throw Error('Carpeta inexistente: '+name);this.directories.set(name,new MemoryDirectory())}
+  return this.directories.get(name)
+ }
+}
+const original=new File([new Uint8Array([1,2,3,4])],'foto-original.png',{type:'image/png'})
+const identity=await photoSourceIdentity(original)
+const verifiedProject=cleanPhotoBackup({
+ format:'nexora-photo-project-v1',
+ source:identity,
+ settings:photoSettings({look:'cinema'}),
+ stickers:[],
+})
+const output=new Blob([new Uint8Array([9,8,7])],{type:'image/png'})
+const folder=new MemoryDirectory()
+const saved=await savePhotoBackupFolder(folder,original,verifiedProject,output)
+const restored=await readPhotoBackupFolder(folder)
+assert.equal(saved.outputName,'foto-editada.png')
+assert.ok(matchesPhotoSource(verifiedProject.source,await photoSourceIdentity(restored.sourceFile)),'La restauración debe verificar el original por SHA-256')
+assert.equal(restored.editedFile.type,'image/png')
+assert.equal(restored.editedFile.size,3)
+
 console.log('Nexora media tools smoke: PASS')
