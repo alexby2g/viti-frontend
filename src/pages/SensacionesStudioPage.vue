@@ -192,6 +192,13 @@
             </article>
           </div>
           <div v-else class="security-clear"><q-icon name="shield_check" size="20px"/> No se detectan IP que superen el umbral de intentos fallidos en los últimos 15 minutos.</div>
+          <div v-if="securityOverview.admin_alerts?.length" class="security-admin-alerts">
+            <div class="security-subtitle"><h3>Operaciones administrativas importantes</h3><q-badge color="warning">{{securityOverview.admin_alerts.length}} cambios · 24 h</q-badge></div>
+            <article v-for="event in securityOverview.admin_alerts" :key="event.id" class="security-alert">
+              <q-icon :name="event.action.includes('permisos')?'admin_panel_settings':'manage_accounts'" color="warning" size="22px"/>
+              <div><strong>{{event.label}}</strong><small>{{event.description||event.label}}</small><small>{{event.actor}} · {{formatTrashDate(event.created_at)}}<template v-if="event.ip"> · IP {{event.ip}}</template></small></div>
+            </article>
+          </div>
           <div class="security-columns">
             <section class="security-subpanel">
               <div class="security-subtitle"><h3>Intentos rechazados recientes</h3><span>Últimos 7 días</span></div>
@@ -714,6 +721,7 @@ onMounted(refresh)
 .security-stat small{font-size:10px;color:var(--studio-muted)}
 .security-stat-alert{border-color:#b54c4c;background:#291d20}
 .security-alerts{display:grid;gap:9px;margin:18px 0;padding:15px;border:1px solid #8d4141;border-radius:10px;background:#281c20}
+.security-admin-alerts{display:grid;gap:9px;margin:18px 0;padding:15px;border:1px solid #8d7444;border-radius:10px;background:#28251c}
 .security-alert{display:flex;align-items:center;gap:12px;padding:10px;background:#17181e;border-radius:8px}
 .security-alert strong,.security-alert small{display:block}
 .security-alert small{font-size:11px;color:#b7b7c1;margin-top:4px}
