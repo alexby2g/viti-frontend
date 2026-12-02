@@ -1045,7 +1045,7 @@ function editSelectedFragment(operation,value){
  }catch(e){fragmentNotice.value=e.message}
 }
 function jumpClip(index){const clip=(clips.value.length?clips.value:[{start:start.value,end:end.value}])[index];if(clip){stopSelection();seekSource(clip.start);clipHint=index}}
-watch(activeTool,()=>{if(typeof window!=='undefined'&&window.matchMedia('(max-width:760px)').matches)mobileView.value='tools';else if(mobileView.value==='preview')mobileView.value='tools';nextTick(()=>{if(inspector.value)inspector.value.scrollTop=0})})
+watch(activeTool,()=>{mobileActionsOpen.value=false;if(typeof window!=='undefined'&&window.matchMedia('(max-width:760px)').matches)mobileView.value='tools';else if(mobileView.value==='preview')mobileView.value='tools';nextTick(()=>{if(inspector.value)inspector.value.scrollTop=0})})
 function fullscreenMonitor(){const node=monitorCanvas.value?.parentElement;if(node?.requestFullscreen)node.requestFullscreen().catch(()=>{error.value='No se pudo ampliar el monitor.'})}
 function renderMonitor(event=null,captureCanvas=null){
   const v=preview.value,c=captureCanvas||monitorCanvas.value
