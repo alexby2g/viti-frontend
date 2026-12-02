@@ -94,5 +94,11 @@ assert.match(studioPage,/autocomplete="current-password"/,'El campo debe usar la
 assert.match(studioPage,/current_password:deletePassword\.value/,'La contraseña debe enviarse al endpoint protegido')
 assert.match(studioPage,/api\.delete\('\/sensaciones\/studio\/media\//,'La biblioteca debe llamar al endpoint DELETE')
 assert.match(studioPage,/deletePassword\.value='';deleteBusy\.value=false/,'La contraseña debe limpiarse al terminar')
+assert.match(studioPage,/Papelera de reciclaje/,'El estudio debe mostrar la papelera de reciclaje')
+assert.match(studioPage,/api\.get\('\/sensaciones\/studio\/trash'/,'La papelera debe consultar los elementos eliminados')
+assert.match(studioPage,/api\.post\('\/sensaciones\/studio\/trash\/'\+item\.id\+'\/restore'/,'La papelera debe permitir restaurar contenido')
+assert.match(studioPage,/api\.delete\('\/sensaciones\/studio\/trash'/,'Vaciar la papelera debe usar el endpoint protegido')
+assert.match(studioPage,/current_password:emptyTrashPassword\.value/,'Vaciar la papelera debe exigir la contraseña actual')
+assert.match(studioPage,/durante 7 días/,'La interfaz debe explicar el plazo de recuperación')
 
 console.log('Nexora media tools smoke: PASS')
