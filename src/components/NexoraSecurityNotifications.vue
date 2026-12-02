@@ -1,6 +1,6 @@
 <template>
   <div class="security-notifications">
-    <div class="head"><div><h3>Notificaciones de seguridad</h3><small>Últimos 30 días · hasta 50 eventos · actualización cada minuto</small></div><div class="actions"><q-btn flat color="deep-orange" icon="refresh" label="Actualizar" no-caps :loading="loading" @click="load"/><q-btn flat color="grey-4" label="Marcar como leídas" no-caps :disable="!events.length||!unread" @click="markRead"/></div></div>
+    <div class="head"><div><h3>Notificaciones de seguridad</h3><small>Últimos 30 días · hasta 50 eventos · cada minuto en seguridad; cada 3 minutos en otras secciones</small></div><div class="actions"><q-btn flat color="deep-orange" icon="refresh" label="Actualizar" no-caps :loading="loading" @click="load"/><q-btn flat color="grey-4" label="Marcar como leídas" no-caps :disable="!events.length||!unread" @click="markRead"/></div></div>
     <q-banner v-if="error" rounded class="bg-negative text-white">{{error}}</q-banner>
     <p v-else-if="!events.length&&!loading" class="muted">No hay notificaciones registradas.</p>
     <div v-for="event in events" :key="event.id" class="event">
@@ -58,9 +58,11 @@ async function revoke(){
   catch(e){actionError.value=e.response?.data?.message||'No se pudieron revocar las sesiones.'}
   finally{password.value='';secret.value='';working.value=false}
 }
-watch(()=>props.active, active=>{if(active){load();loadWeb()}})
-onMounted(()=>{readSeen();load();if(props.active)loadWeb();timer=setInterval(()=>{if(!document.hidden)load()},60000)})
-onBeforeUnmount(()=>{disposed=true;clearInterval(timer);password.value='';secret.value=''})
+function schedule(){clearTimeout(timer);if(disposed||document.hidden)return;timer=setTimeout(async()=>{await load();schedule()},props.active?60000:180000)}
+function visibilityChanged(){if(document.hidden){clearTimeout(timer);return}load();schedule()}
+watch(()=>props.active, active=>{if(active){load();loadWeb()}schedule()})
+onMounted(()=>{readSeen();load();if(props.active)loadWeb();document.addEventListener('visibilitychange',visibilityChanged);schedule()})
+onBeforeUnmount(()=>{disposed=true;clearTimeout(timer);document.removeEventListener('visibilitychange',visibilityChanged);password.value='';secret.value=''})
 </script>
 <style scoped>
 .security-notifications{margin:18px 0;padding:16px;border:1px solid #ffffff20;border-radius:10px;background:#17181e}.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.head h3,.confirm h3{margin:0;font-size:16px}.head small,.event small,.muted{color:#b7b7c1;font-size:12px}.actions{display:flex;gap:4px;flex-wrap:wrap}.event{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #ffffff18}.event>div{flex:1;min-width:0;overflow-wrap:anywhere}.event strong,.event small{display:block}.event strong{font-size:13px}.web-sessions{margin-top:22px}.confirm{width:min(95vw,500px)}.fields{display:grid;gap:8px}.muted{margin:12px 0 0}@media(max-width:500px){.event{flex-wrap:wrap}.event>div{min-width:150px}}
