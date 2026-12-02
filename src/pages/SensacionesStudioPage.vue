@@ -272,7 +272,7 @@
           </q-form>
         </q-card>
       </q-dialog>
-      <q-dialog v-model="photoEditor" persistent maximized><NexoraPhotoStudio v-if="photoEditor" @close="photoEditor=false"/></q-dialog>
+      <q-dialog v-model="photoEditor" persistent maximized><NexoraPhotoStudio v-if="photoEditor" :user-id="auth.user?.id" @close="photoEditor=false"/></q-dialog>
       <q-dialog v-model="videoEditor" persistent maximized><SensacionesVideoEditor v-if="videoEditor" :item="editorItem" :initial-file="editorFile" :initial-tool="editorTool" :user-id="auth.user?.id" :max-bytes="overview?.max_video_bytes||3145728" @close="videoEditor=false" @result="acceptVideoEdit"/></q-dialog>
       <q-dialog v-model="editing"><q-card dark class="dialog"><q-card-section><h2>Editar publicación</h2></q-card-section><q-form @submit="saveEdit"><q-card-section class="form"><q-input dark outlined v-model="editTitle" label="Título" maxlength="150" :rules="[v=>!!v?.trim()||'Escribe un título']"/><q-input dark outlined v-model="editDescription" label="Descripción" type="textarea" maxlength="2000"/></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" v-close-popup/><q-btn color="deep-orange" label="Guardar" type="submit" :loading="busy"/></q-card-actions></q-form></q-card></q-dialog>
       <q-dialog v-model="deleteDialog" persistent>
