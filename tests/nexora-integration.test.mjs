@@ -35,3 +35,36 @@ test('client portal includes private project material and professional navigatio
 test('first client dashboard opens the request form only once and guides material submission',()=>{const portal=read('src/pages/NexoraCustomerPage.vue');assert.match(portal,/if\(initialDashboard\)\{initialDashboard=false;if\(page\.value===1&&!threads\.value\.length&&canRequest\.value\)newThread\.value=true\}/);assert.ok(portal.includes('PASO 1 DE 2'));assert.ok(portal.includes('Material del proyecto'));assert.ok(portal.includes('await open(data.id)'))})
 
 test('customer attachment picker honors the backend size limit and transfer timeout',()=>{const page=read('src/pages/NexoraCustomerPage.vue'),picker=read('src/components/NexoraCustomerAttachments.vue'),service=read('src/services/nexoraCustomers.js');assert.ok(page.includes(':max-bytes="attachmentMaxBytes"'));assert.ok(page.includes('attachmentMaxBytes.value=data.attachment_max_bytes'));assert.ok(picker.includes(':max-file-size="fileLimit"'));assert.ok(picker.includes('timeout:600000'));assert.ok(service.includes('Math.min(value,104857600)'))})
+
+
+test('Nexora install manifest is same-origin and preserves public start and private route guards',()=>{
+  const manifest=JSON.parse(read('public/nexora.webmanifest'))
+  assert.equal(manifest.name,'Nexora Studio')
+  assert.equal(manifest.start_url,'/')
+  assert.equal(manifest.display,'standalone')
+  for(const icon of manifest.icons)assert.ok(existsSync(new URL('../public'+icon.src,import.meta.url)))
+  assert.ok(read('index.html').includes('href="/nexora.webmanifest"'))
+  assert.ok(read('src/boot/offline.js').includes('initNexoraInstall()'))
+  assert.ok(read('src/pages/SensacionesStudioPage.vue').includes('<NexoraInstallButton'))
+  assert.ok(read('src/components/SensacionesPublicHeader.vue').includes('<NexoraInstallButton'))
+})
+test('Nexora service worker excludes API, private media and signed requests from cache',async()=>{
+  const {runInNewContext}=await import('node:vm')
+  const handlers={}
+  runInNewContext(read('public/sw.js'),{self:{location:{origin:'https://example.test'},addEventListener:(name,fn)=>{handlers[name]=fn}},URL})
+  const intercepted=(path,options={})=>{
+    let result=false
+    handlers.fetch({request:{method:options.method||'GET',url:'https://example.test'+path,mode:options.mode||'cors',headers:{has:()=>!!options.authorization}},respondWith:promise=>{result=true;promise.catch(()=>{})}})
+    return result
+  }
+  for(const path of ['/api/v1/auth/me','/storage/private/video.mp4','/sanctum/csrf-cookie','/uploads/private.jpg','/assets/video.mp4','/assets/chunk.js?token=abc'])assert.equal(intercepted(path),false,path)
+  assert.equal(intercepted('/assets/chunk.js',{authorization:true}),false)
+  assert.equal(intercepted('/assets/chunk.js',{method:'POST'}),false)
+  assert.equal(intercepted('/api/v1/auth/me',{mode:'navigate'}),false)
+  assert.equal(intercepted('/assets/chunk.js'),true)
+  assert.ok(read('public/sw.js').includes("cache.match('/nexora-offline.html')"))
+})
+test('timeline offers touch scrubbing and accessible keyboard positioning without bypassing export guard',()=>{
+  const editor=read('src/components/SensacionesVideoEditor.vue')
+  for(const token of ['startTimelineScrub','moveTimelineScrub','endTimelineScrub','stepTimeline','role="slider"','touch-action:pan-y','working.value||voiceActive.value'])assert.ok(editor.includes(token),token)
+})
