@@ -1,5 +1,5 @@
-import { ref } from 'vue'
-const promptEvent=ref(null)
+import { ref, shallowRef } from 'vue'
+const promptEvent=shallowRef(null)
 const installed=ref(false)
 const supported=ref(false)
 let started=false
