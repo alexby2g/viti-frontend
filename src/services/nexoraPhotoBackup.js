@@ -46,7 +46,8 @@ export async function savePhotoBackupFolder(folder,sourceFile,rawProject,outputB
  if(!outputBlob||!types.includes(outputBlob.type)||!Number.isFinite(outputBlob.size)||outputBlob.size<=0||outputBlob.size>maxBackupImageBytes)throw Error('La exportación fotográfica no es válida o supera 100 MiB.')
  const original=await folder.getDirectoryHandle('original',{create:true})
  const exportacion=await folder.getDirectoryHandle('exportacion',{create:true})
- const outputName=outputBlob.type==='image/jpeg'?'foto-editada.jpg':'foto-editada.png'
+ const extension={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[outputBlob.type]
+ const outputName='foto-editada.'+extension
  await writeBackupFile(original,project.source.name,sourceFile,signal);onSaved('original/'+project.source.name)
  await writeBackupFile(exportacion,outputName,outputBlob,signal);onSaved('exportacion/'+outputName)
  const readme=[
@@ -70,6 +71,7 @@ export async function readPhotoBackupFolder(folder,{signal}={}){
  const manifest=await (await folder.getFileHandle('proyecto.json')).getFile()
  if(!manifest.size||manifest.size>photoBackupLimit)throw Error('El proyecto del respaldo está vacío o supera el límite.')
  const project=readPhotoBackup(await manifest.text())
+ photoBackupFileName(project.source.name)
  const originalFolder=await folder.getDirectoryHandle('original')
  const sourceFile=await (await originalFolder.getFileHandle(project.source.name)).getFile()
  const identity=await photoSourceIdentity(sourceFile)
@@ -77,7 +79,7 @@ export async function readPhotoBackupFolder(folder,{signal}={}){
  if(signal?.aborted)throw Error('Restauración cancelada.')
  const exportFolder=await folder.getDirectoryHandle('exportacion')
  let editedFile=null
- for(const name of ['foto-editada.png','foto-editada.jpg']){
+ for(const name of ['foto-editada.png','foto-editada.jpg','foto-editada.webp']){
   try{
    const candidate=await (await exportFolder.getFileHandle(name)).getFile()
    if(types.includes(candidate.type)&&candidate.size>0&&candidate.size<=maxBackupImageBytes){editedFile=candidate;break}
