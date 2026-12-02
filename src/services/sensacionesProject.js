@@ -833,8 +833,8 @@ export function productionTemplate(id,duration,makeId,copy={}){
  return {settings,layers:cleanLayers(layers)}
 }
 
-export const transitionModes=['cut','fade','flash','shutter','curtain','wipe','warmdip']
-export const transitionOptions=[{label:'Corte directo',value:'cut'},{label:'Fundido a negro',value:'fade'},{label:'Destello blanco',value:'flash'},{label:'Cortinilla horizontal',value:'shutter'},{label:'Cortinilla vertical',value:'curtain'},{label:'Barrido lateral',value:'wipe'},{label:'Fundido cálido',value:'warmdip'}]
+export const transitionModes=['cut','fade','flash','shutter','curtain','wipe','warmdip','diagonal','iris','blind','comic','ink-dip']
+export const transitionOptions=[{label:'Corte directo',value:'cut'},{label:'Fundido a negro',value:'fade'},{label:'Destello blanco',value:'flash'},{label:'Cortinilla horizontal',value:'shutter'},{label:'Cortinilla vertical',value:'curtain'},{label:'Barrido lateral',value:'wipe'},{label:'Fundido cálido',value:'warmdip'},{label:'Corte diagonal',value:'diagonal'},{label:'Iris circular',value:'iris'},{label:'Persianas',value:'blind'},{label:'Viñetas cómic',value:'comic'},{label:'Fundido tinta',value:'ink-dip'}]
 export function transitionAt(mode,localTime,length){
  if(!transitionModes.includes(mode)||mode==='cut'||!Number.isFinite(length)||length<=0)return 0
  const edge=Math.min(.5,length/3)
