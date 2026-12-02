@@ -15,7 +15,7 @@ async function browserCheck(){
  // Wait for a real HTTP base URL so module imports never resolve against about:blank.
  let baseUrl=''
  for(let i=0;i<100;i++){
-  if(document.baseURI.startsWith('http://')||document.baseURI.startsWith('https://')){baseUrl=document.baseURI;break}
+  if((document.baseURI.startsWith('http://')||document.baseURI.startsWith('https://'))&&document.readyState==='complete'){baseUrl=document.baseURI;break}
   await new Promise(resolve=>setTimeout(resolve,25))
  }
  if(!baseUrl)throw Error('Chrome test page did not finish navigation before media checks.')
@@ -100,11 +100,25 @@ try{
  if(!target)throw Error('Chrome test page unavailable')
  socket=new WebSocket(target.webSocketDebuggerUrl)
  await new Promise((r,j)=>{socket.addEventListener('open',r,{once:true});socket.addEventListener('error',j,{once:true})})
- const response=await new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>reject(Error('Browser media smoke timed out')),45000)
-  socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id===1){clearTimeout(timer);resolve(m)} })
-  socket.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:'('+browserCheck.toString()+')()',awaitPromise:true,returnByValue:true}}))
- })
+ let response=null
+ for(let attempt=0;attempt<6;attempt++){
+  const id=attempt+1
+  response=await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('Browser media smoke timed out')),45000)
+   const onMessage=e=>{
+    const message=JSON.parse(e.data)
+    if(message.id===id){clearTimeout(timer);socket.removeEventListener('message',onMessage);resolve(message)}
+   }
+   socket.addEventListener('message',onMessage)
+   socket.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression:'('+browserCheck.toString()+')()',awaitPromise:true,returnByValue:true}}))
+  })
+  if(response.error?.code===-32000&&/Execution context was destroyed/.test(response.error.message)){
+   await sleep(150)
+   continue
+  }
+  break
+ }
+ if(!response)throw Error('Chrome no devolvió una respuesta para la prueba multimedia.')
  if(response.error||response.result?.exceptionDetails)throw Error(JSON.stringify(response.error||response.result.exceptionDetails))
  console.log('Nexora real media smoke:',JSON.stringify(response.result.result.value))
 }finally{socket?.close();chrome?.kill('SIGTERM');server?.close();await sleep(300);await rm(tmp,{recursive:true,force:true,maxRetries:4,retryDelay:250})}
