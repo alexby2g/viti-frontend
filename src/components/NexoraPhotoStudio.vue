@@ -5,7 +5,7 @@
   <q-dialog v-model="multiPhotoOpen" persistent maximized><NexoraMultiPhotoStudio v-if="multiPhotoOpen" @close="multiPhotoOpen=false"/></q-dialog>
   <q-banner v-if="error" dense class="bg-negative text-white">{{error}}</q-banner>
   <div class="photo-work">
-   <main><div class="photo-monitor"><canvas v-show="hasImage" ref="canvas" aria-label="Vista previa de fotografía" @pointerdown="startStickerDrag" @pointermove="moveStickerDrag" @pointerup="endStickerDrag" @pointercancel="endStickerDrag"/><div v-if="!hasImage" class="photo-empty"><q-icon name="photo" size="54px"/><h3>Una nueva mirada</h3><p>Importa una fotografía para empezar.</p></div></div>
+   <main><div class="photo-monitor" :class="{transparent:settings.keyEnabled&&!original}"><canvas v-show="hasImage" ref="canvas" aria-label="Vista previa de fotografía" @pointerdown="photoPointerDown" @pointermove="moveStickerDrag" @pointerup="endStickerDrag" @pointercancel="endStickerDrag"/><div v-if="!hasImage" class="photo-empty"><q-icon name="photo" size="54px"/><h3>Una nueva mirada</h3><p>Importa una fotografía para empezar.</p></div></div>
     <div v-if="hasImage" class="photo-actions"><q-btn-toggle dark unelevated no-caps v-model="original" :options="[{label:'Original',value:true},{label:'Editado',value:false}]" toggle-color="deep-orange"/><span>{{dimensions.width}} × {{dimensions.height}} px de salida</span></div>
     <p v-if="fileName" class="photo-note">{{fileName}} · El original se conserva intacto.</p>
    </main>
@@ -16,11 +16,20 @@
      <h3>Estilos</h3><NexoraFilterLibrary :options="photoLooks" scope="photo" :selected="settings.look" :disabled="busy" @select="v=>{settings.look=v;original=false}"><template #default="{options,choose}"><div class="photo-looks"><button v-for="p in options" :key="p.value" type="button" :disabled="busy" :class="{chosen:settings.look===p.value}" :aria-pressed="settings.look===p.value" @click="choose(p.value)">{{p.label}}</button></div></template></NexoraFilterLibrary>
      <div class="photo-slider"><label>Intensidad del filtro <span>{{settings.filterIntensity}}%</span></label><q-slider dark color="deep-orange" v-model="settings.filterIntensity" :min="0" :max="100" :step="1" aria-label="Intensidad del filtro" :disable="busy||settings.look==='natural'" @update:model-value="original=false"/></div>
      <div v-for="control in sliders" :key="control.key" class="photo-slider"><label>{{control.label}} <span>{{settings[control.key]}}</span></label><q-slider dark color="deep-orange" v-model="settings[control.key]" :min="control.min" :max="control.max" :step="control.step" :disable="busy"/></div>
+     <q-expansion-item icon="auto_fix_high" label="Retoque y eliminación de fondo" class="photo-finish">
+       <p class="photo-note">Elimina un fondo uniforme por color, sin enviar la fotografía a internet. Los objetos de color similar también pueden volverse transparentes.</p>
+       <q-toggle dark v-model="settings.keyEnabled" label="Eliminar fondo por color" :disable="busy"/>
+       <div v-if="settings.keyEnabled" class="photo-actions"><label>Color de fondo <input type="color" v-model="settings.keyColor" :disabled="busy"/></label><q-btn outline color="deep-orange" icon="colorize" :label="sampling?'Toca el fondo':'Tomar color de la foto'" no-caps :disable="busy" @click="startSample"/><q-btn v-if="sampling" flat label="Cancelar" no-caps @click="cancelSample"/></div>
+       <p v-if="sampling" role="status" class="photo-note">Selecciona un punto del fondo en la vista previa original.</p>
+       <template v-if="settings.keyEnabled"><div class="photo-slider"><label>Tolerancia <span>{{settings.keyTolerance}}%</span></label><q-slider dark color="deep-orange" v-model="settings.keyTolerance" :min="0" :max="100" :step="1" :disable="busy" aria-label="Tolerancia del color de fondo"/></div><div class="photo-slider"><label>Suavizar bordes <span>{{settings.keyFeather}}%</span></label><q-slider dark color="deep-orange" v-model="settings.keyFeather" :min="0" :max="100" :step="1" :disable="busy" aria-label="Suavidad de bordes"/></div><p class="photo-note">PNG y WebP conservan transparencia. JPG rellena el fondo de blanco.</p></template>
+       <div v-for="control in finishSliders" :key="control.key" class="photo-slider"><label>{{control.label}} <span>{{settings[control.key]}}</span></label><q-slider dark color="deep-orange" v-model="settings[control.key]" :min="-100" :max="100" :step="1" :disable="busy" :aria-label="control.label"/></div>
+       <q-btn flat color="grey-4" icon="restart_alt" label="Restablecer retoque" no-caps :disable="busy" @click="resetFinish"/>
+     </q-expansion-item>
      <NexoraVisualEffects v-model="settings.visualEffects" photo :disabled="busy"/>
      <q-expansion-item icon="collections" label="Stickers y capas" class="photo-stickers"><p class="photo-note">Añade hasta {{photoStickerLimit}} gráficos al resultado. Arrástralos sobre la fotografía o ajusta sus controles. Se mantienen independientes de los filtros y del encuadre.</p><q-select dark dense outlined v-model="stickerCategory" :options="stickerCategories" emit-value map-options label="Categoría" :disable="busy"/><q-input dark dense outlined clearable v-model="stickerQuery" label="Buscar sticker" :disable="busy"/><div class="photo-actions"><label>Color de gráficos <input type="color" v-model="stickerColor" :disabled="busy"/></label><span>Los stickers del pack tienen color fijo.</span></div><p v-if="stickerWarning" class="photo-note">Favoritos disponibles solo en esta sesión.</p><div class="photo-sticker-grid"><div v-for="a in visibleStickers" :key="a.id" class="photo-favorite-card"><button type="button" :disabled="busy||stickers.length>=photoStickerLimit" :aria-label="'Añadir '+a.label" @click="addSticker(a.id)"><img v-if="stickerPreviews[a.id]" :src="stickerPreviews[a.id]" alt=""/><span>{{a.label}}</span></button><q-btn flat dense round size="sm" :icon="stickerFavorites.includes(a.id)?'star':'star_border'" :color="stickerFavorites.includes(a.id)?'deep-orange':'grey-4'" :aria-label="(stickerFavorites.includes(a.id)?'Quitar de favoritos ':'Guardar favorito ')+a.id" :aria-pressed="stickerFavorites.includes(a.id)" :disable="busy" @click="toggleStickerFavorite(a.id)"/></div></div><p v-if="!visibleStickers.length" class="photo-note">No se encontraron gráficos.</p><h3>Capas · {{stickers.length}} / {{photoStickerLimit}}</h3><div class="photo-layer-list"><button v-for="s in stickers" :key="s.id" type="button" :class="{chosen:s.id===selectedStickerId}" :aria-pressed="s.id===selectedStickerId" :disabled="busy" @click="selectedStickerId=s.id">{{stickerName(s.assetId)}}</button></div><template v-if="selectedSticker"><div v-for="control in stickerControls" :key="control.key" class="photo-slider"><label>{{control.label}} <span>{{selectedSticker[control.key]}}</span></label><q-slider dark color="deep-orange" v-model="selectedSticker[control.key]" :min="control.min" :max="control.max" :step="control.step" :aria-label="control.label" :disable="busy"/></div><div class="photo-actions"><q-btn flat dense icon="arrow_upward" label="Adelantar" no-caps :disable="busy||selectedStickerIndex===stickers.length-1" @click="reorderSticker(1)"/><q-btn flat dense icon="arrow_downward" label="Enviar atrás" no-caps :disable="busy||selectedStickerIndex===0" @click="reorderSticker(-1)"/><q-btn flat dense icon="content_copy" label="Duplicar" no-caps :disable="busy||stickers.length>=photoStickerLimit" @click="duplicateSticker"/><q-btn flat dense color="negative" icon="delete_outline" label="Eliminar" no-caps :disable="busy" @click="removeSticker"/></div></template></q-expansion-item>
      <q-expansion-item icon="folder_copy" label="Respaldo editable"><p class="photo-note">El respaldo completo conserva la fotografía original, la exportación final y el proyecto con sus ajustes y stickers. Se guarda en tu equipo; no se sube a Viti.</p><q-btn unelevated color="deep-orange" icon="folder_copy" label="Crear respaldo completo" no-caps :disable="busy||!sourceFile||!folderBackupSupported" @click="createPhotoBackup"/><q-btn outline color="deep-orange" icon="folder_open" label="Restaurar carpeta de respaldo" no-caps :disable="busy||!folderBackupSupported" @click="restorePhotoFolder"/><p v-if="!folderBackupSupported" class="photo-note">La copia de carpetas requiere Chrome o Edge de escritorio en una conexión segura. También puedes guardar el proyecto JSON y descargar la foto por separado.</p><q-separator dark/><q-btn outline color="deep-orange" icon="save" label="Guardar proyecto JSON" no-caps :disable="busy" @click="savePhotoProject"/><q-file dark dense outlined :model-value="null" accept=".json,application/json" :max-file-size="photoBackupLimit" label="Recuperar proyecto JSON" :disable="busy" @update:model-value="restorePhotoProject" @rejected="error='Proyecto demasiado grande o no admitido.'"/></q-expansion-item>
      <q-btn flat color="grey-4" icon="restart_alt" label="Restablecer ajustes" no-caps :disable="busy" @click="resetPhoto"/>
-     <q-btn unelevated color="deep-orange" icon="download" label="Descargar JPG" no-caps :disable="busy" @click="download('image/jpeg')"/><q-btn outline color="deep-orange" icon="download" label="Descargar PNG" no-caps :disable="busy" @click="download('image/png')"/>
+     <q-btn unelevated color="deep-orange" icon="download" label="Descargar JPG" no-caps :disable="busy" @click="download('image/jpeg')"/><q-btn outline color="deep-orange" icon="download" label="Descargar PNG" no-caps :disable="busy" @click="download('image/png')"/><q-btn outline color="deep-orange" icon="download" label="Descargar WebP" no-caps :disable="busy" @click="download('image/webp')"/>
     </template>
     <p class="photo-note">Hasta 24 megapíxeles de entrada y 4096 px por lado de salida. Todo se procesa en tu navegador. Descarga la foto final antes de cerrar; no se publica automáticamente.</p><p v-if="status" role="status" class="photo-note">{{status}}</p>
    </aside>
@@ -30,6 +39,7 @@
 <script setup>
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import {photoSettings,photoFormats,photoLooks,photoOutputSize,drawPhoto} from '../services/nexoraPhoto'
+import {cleanPhotoFinish} from '../services/nexoraPhotoFinish'
 import NexoraFilterLibrary from './NexoraFilterLibrary.vue'
 import NexoraVisualEffects from './NexoraVisualEffects.vue'
 import NexoraMultiPhotoStudio from './NexoraMultiPhotoStudio.vue'
@@ -54,7 +64,7 @@ const selectedSticker=computed(()=>stickers.value[selectedStickerIndex.value])
 const stickerControls=[{label:'Posición X',key:'x',min:0,max:1,step:.01},{label:'Posición Y',key:'y',min:0,max:1,step:.01},{label:'Tamaño',key:'size',min:.03,max:1.5,step:.01},{label:'Rotación',key:'rotation',min:-180,max:180,step:1},{label:'Opacidad',key:'opacity',min:0,max:1,step:.01}]
 const stickerName=id=>allGraphicAssets.find(a=>a.id===id)?.label||'Sticker'
 function clearStickers(){stickers.value=[];selectedStickerId.value='';stickerImages.clear()}
-function resetPhoto(){settings.value=photoSettings();clearStickers()}
+function resetPhoto(){sampling.value=false;settings.value=photoSettings();clearStickers()}
 async function addSticker(assetId){
  if(!image||busy.value||stickers.value.length>=photoStickerLimit)return
  busy.value=true;error.value=''
@@ -63,6 +73,19 @@ async function addSticker(assetId){
 function duplicateSticker(){const s=selectedSticker.value;if(!s||busy.value||stickers.value.length>=photoStickerLimit)return;const img=stickerImages.get(s.id);if(!img)return;const id='photo-sticker-'+crypto.randomUUID();const [copy]=cleanPhotoStickers([{...s,id,x:Math.min(1,s.x+.03),y:Math.min(1,s.y+.03)}]);stickerImages.set(id,img);stickers.value=[...stickers.value,copy];selectedStickerId.value=id}
 function removeSticker(){if(busy.value||!selectedSticker.value)return;const id=selectedStickerId.value;stickerImages.delete(id);stickers.value=stickers.value.filter(s=>s.id!==id);selectedStickerId.value=stickers.value.at(-1)?.id||''}
 function reorderSticker(delta){if(!busy.value)stickers.value=movePhotoSticker(stickers.value,selectedStickerId.value,delta)}
+const sampling=ref(false)
+const finishSliders=[{label:'Temperatura',key:'warmth'},{label:'Sombras',key:'shadows'},{label:'Altas luces',key:'highlights'}]
+function startSample(){sampling.value=true;original.value=true}
+function cancelSample(){sampling.value=false;original.value=false}
+function resetFinish(){sampling.value=false;Object.assign(settings.value,cleanPhotoFinish());original.value=false}
+function photoPointerDown(event){
+ if(!sampling.value){startStickerDrag(event);return}
+ if(busy.value)return
+ const point=canvasPoint(event),c=canvas.value
+ if(!point||point.x<0||point.x>=1||point.y<0||point.y>=1||!c)return
+ try{const pixel=c.getContext('2d').getImageData(Math.floor(point.x*c.width),Math.floor(point.y*c.height),1,1).data;settings.value.keyColor='#'+[pixel[0],pixel[1],pixel[2]].map(v=>v.toString(16).padStart(2,'0')).join('');settings.value.keyEnabled=true;cancelSample()}catch{error.value='No se pudo tomar el color.';cancelSample()}
+ event.preventDefault()
+}
 const hasImage=computed(()=>!!sourceSize.value)
 const dimensions=computed(()=>sourceSize.value?photoOutputSize(sourceSize.value.width,sourceSize.value.height,settings.value):{width:0,height:0})
 const sliders=[{label:'Zoom',key:'zoom',min:1,max:3,step:.05},{label:'Horizontal',key:'panX',min:-1,max:1,step:.05},{label:'Vertical',key:'panY',min:-1,max:1,step:.05},{label:'Brillo',key:'brightness',min:.5,max:1.5,step:.05},{label:'Contraste',key:'contrast',min:.5,max:1.5,step:.05},{label:'Saturación',key:'saturation',min:0,max:2,step:.05},{label:'Tono',key:'hue',min:-180,max:180,step:5}]
@@ -94,7 +117,7 @@ function download(type){
  if(!image||busy.value)return
  busy.value=true;error.value=''
  try{const d=dimensions.value,c=document.createElement('canvas');c.width=d.width;c.height=d.height;const ctx=c.getContext('2d');drawPhoto(ctx,image,settings.value,false,stickers.value,stickerImages);if(type==='image/jpeg'){ctx.save();ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.restore()}
- c.toBlob(blob=>{busy.value=false;if(disposed)return;if(!blob||blob.type!==type){error.value='No se pudo generar la imagen.';return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nexora-foto.'+(type==='image/jpeg'?'jpg':'png');a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);downloaded=true;status.value='Descarga solicitada. Comprueba el archivo en tu equipo.'},type,.94)}catch(e){busy.value=false;error.value=e.message||'No se pudo exportar.'}
+ c.toBlob(blob=>{busy.value=false;if(disposed)return;if(!blob||blob.type!==type){error.value='No se pudo generar la imagen.';return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nexora-foto.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[type]);a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);downloaded=true;status.value='Descarga solicitada. Comprueba el archivo en tu equipo.'},type,.94)}catch(e){busy.value=false;error.value=e.message||'No se pudo exportar.'}
 }
 async function renderPhotoBlob(type='image/png'){
  if(!image)throw Error('No hay una fotografía abierta.')
@@ -172,7 +195,7 @@ function close(){if(!busy.value&&confirmLeave())emit('close')}
 function beforeLeave(e){if(image&&!downloaded){e.preventDefault();e.returnValue=''}}
 watch(settings,()=>{downloaded=false;original.value=false;status.value='';nextTick(render)},{deep:true})
 watch(stickers,()=>{downloaded=false;original.value=false;status.value='';nextTick(render)},{deep:true})
-watch(original,()=>nextTick(render))
+watch(original,v=>{if(!v)sampling.value=false;nextTick(render)})
 onMounted(()=>window.addEventListener('beforeunload',beforeLeave))
 onBeforeUnmount(()=>{disposed=true;window.removeEventListener('beforeunload',beforeLeave);image?.close();sourceFile=null;stickerImages.clear()})
 </script>
@@ -184,4 +207,5 @@ onBeforeUnmount(()=>{disposed=true;window.removeEventListener('beforeunload',bef
 /* Touch-first photo controls; retain the existing canvas and export pipeline. */
 .photo-studio{background:#131418;padding:18px}.photo-studio header{border-bottom:1px solid #ffffff16;padding:4px 0 14px;flex-wrap:wrap}.photo-studio h2{font-size:clamp(21px,2.6vw,28px);letter-spacing:-.035em}.photo-work{gap:18px;grid-template-columns:minmax(0,1fr) minmax(280px,340px)}.photo-work aside{background:#1d1e24;border:1px solid #ffffff16;border-radius:12px;padding:14px;min-width:0;scrollbar-width:thin}.photo-monitor{border-radius:14px;min-width:0}.photo-actions .q-btn,.photo-looks button{min-height:44px}.photo-studio .photo-slider{padding:6px 2px}.photo-studio .photo-sticker-grid button,.photo-studio .photo-layer-list button{min-height:44px}.photo-studio button:focus-visible{outline:2px solid #ffb187;outline-offset:2px}
 @media(max-width:700px){.photo-studio{padding:12px 10px calc(18px + env(safe-area-inset-bottom,0px))}.photo-work{grid-template-columns:minmax(0,1fr);gap:12px}.photo-studio header>div:first-child{flex:1}.photo-studio header .photo-actions{width:100%;gap:6px}.photo-studio header .photo-actions .q-btn:not(.q-btn--round){flex:1;font-size:11px}.photo-work aside{padding:12px;overflow:visible;max-height:none}.photo-monitor{min-height:170px}.photo-monitor canvas{max-height:44dvh}.photo-studio .photo-actions{gap:6px}.photo-studio .photo-actions span{font-size:11px}}
+.photo-monitor.transparent{background:repeating-conic-gradient(#31323a 0 25%,#494a53 0 50%) 50% / 20px 20px}.photo-finish{border:1px solid #ffffff20;border-radius:10px;padding:5px}.photo-finish .photo-slider{margin:8px 0}.photo-finish input[type=color]{width:42px;height:38px;vertical-align:middle;border:1px solid #ffffff30;border-radius:6px;background:#202127}
 </style>
