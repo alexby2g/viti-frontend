@@ -20,7 +20,7 @@
        <p class="photo-note">Elimina un fondo uniforme por color, sin enviar la fotografía a internet. Los objetos de color similar también pueden volverse transparentes.</p>
        <q-toggle dark v-model="settings.keyEnabled" label="Eliminar fondo por color" :disable="busy"/>
        <div v-if="settings.keyEnabled" class="photo-actions"><label>Color de fondo <input type="color" v-model="settings.keyColor" :disabled="busy"/></label><q-btn outline color="deep-orange" icon="colorize" :label="sampling?'Toca el fondo':'Tomar color de la foto'" no-caps :disable="busy" @click="startSample"/><q-btn v-if="sampling" flat label="Cancelar" no-caps @click="cancelSample"/></div>
-       <p v-if="sampling" role="status" class="photo-note">Selecciona un punto del fondo en la vista previa original.</p>
+       <p v-if="sampling" role="status" class="photo-note">Selecciona un punto del fondo con los filtros actuales, antes de aplicar el retoque y la transparencia.</p>
        <template v-if="settings.keyEnabled"><div class="photo-slider"><label>Tolerancia <span>{{settings.keyTolerance}}%</span></label><q-slider dark color="deep-orange" v-model="settings.keyTolerance" :min="0" :max="100" :step="1" :disable="busy" aria-label="Tolerancia del color de fondo"/></div><div class="photo-slider"><label>Suavizar bordes <span>{{settings.keyFeather}}%</span></label><q-slider dark color="deep-orange" v-model="settings.keyFeather" :min="0" :max="100" :step="1" :disable="busy" aria-label="Suavidad de bordes"/></div><p class="photo-note">PNG y WebP conservan transparencia. JPG rellena el fondo de blanco.</p></template>
        <div v-for="control in finishSliders" :key="control.key" class="photo-slider"><label>{{control.label}} <span>{{settings[control.key]}}</span></label><q-slider dark color="deep-orange" v-model="settings[control.key]" :min="-100" :max="100" :step="1" :disable="busy" :aria-label="control.label"/></div>
        <q-btn flat color="grey-4" icon="restart_alt" label="Restablecer retoque" no-caps :disable="busy" @click="resetFinish"/>
@@ -75,8 +75,8 @@ function removeSticker(){if(busy.value||!selectedSticker.value)return;const id=s
 function reorderSticker(delta){if(!busy.value)stickers.value=movePhotoSticker(stickers.value,selectedStickerId.value,delta)}
 const sampling=ref(false)
 const finishSliders=[{label:'Temperatura',key:'warmth'},{label:'Sombras',key:'shadows'},{label:'Altas luces',key:'highlights'}]
-function startSample(){sampling.value=true;original.value=true}
-function cancelSample(){sampling.value=false;original.value=false}
+function startSample(){sampling.value=true;original.value=true;nextTick(render)}
+function cancelSample(){sampling.value=false;original.value=false;nextTick(render)}
 function resetFinish(){sampling.value=false;Object.assign(settings.value,cleanPhotoFinish());original.value=false}
 function photoPointerDown(event){
  if(!sampling.value){startStickerDrag(event);return}
@@ -91,8 +91,8 @@ const dimensions=computed(()=>sourceSize.value?photoOutputSize(sourceSize.value.
 const sliders=[{label:'Zoom',key:'zoom',min:1,max:3,step:.05},{label:'Horizontal',key:'panX',min:-1,max:1,step:.05},{label:'Vertical',key:'panY',min:-1,max:1,step:.05},{label:'Brillo',key:'brightness',min:.5,max:1.5,step:.05},{label:'Contraste',key:'contrast',min:.5,max:1.5,step:.05},{label:'Saturación',key:'saturation',min:0,max:2,step:.05},{label:'Tono',key:'hue',min:-180,max:180,step:5}]
 function render(){
  if(disposed||!image||!canvas.value)return
- const s=original.value?photoSettings():settings.value,d=photoOutputSize(image.width,image.height,s,960),c=canvas.value
- c.width=d.width;c.height=d.height;try{drawPhoto(c.getContext('2d'),image,s,original.value,stickers.value,stickerImages)}catch(e){error.value=e.message||'No se pudo mostrar la fotografía.'}
+ const s=sampling.value?{...settings.value,keyEnabled:false,warmth:0,shadows:0,highlights:0,visualEffects:[]}:original.value?photoSettings():settings.value,d=photoOutputSize(image.width,image.height,s,960),c=canvas.value
+ c.width=d.width;c.height=d.height;try{drawPhoto(c.getContext('2d'),image,s,original.value&&!sampling.value,sampling.value?[]:stickers.value,stickerImages)}catch(e){error.value=e.message||'No se pudo mostrar la fotografía.'}
 }
 function canvasPoint(e){const c=canvas.value;if(!c)return null;const r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height);if(!scale)return null;const left=r.left+(r.width-c.width*scale)/2,top=r.top+(r.height-c.height*scale)/2;return {x:(e.clientX-left)/(c.width*scale),y:(e.clientY-top)/(c.height*scale)}}
 function startStickerDrag(e){if(busy.value||original.value||!stickers.value.length)return;const p=canvasPoint(e);if(!p)return;const id=photoStickerHitTest(stickers.value,stickerImages,canvas.value.width,canvas.value.height,p.x,p.y);if(!id)return;const s=stickers.value.find(x=>x.id===id);selectedStickerId.value=id;dragStickerId=id;dragOffset={x:p.x-s.x,y:p.y-s.y};e.currentTarget.setPointerCapture?.(e.pointerId);e.preventDefault()}
@@ -193,7 +193,7 @@ async function restorePhotoProject(file){
 }
 function close(){if(!busy.value&&confirmLeave())emit('close')}
 function beforeLeave(e){if(image&&!downloaded){e.preventDefault();e.returnValue=''}}
-watch(settings,()=>{downloaded=false;original.value=false;status.value='';nextTick(render)},{deep:true})
+watch(settings,()=>{sampling.value=false;downloaded=false;original.value=false;status.value='';nextTick(render)},{deep:true})
 watch(stickers,()=>{downloaded=false;original.value=false;status.value='';nextTick(render)},{deep:true})
 watch(original,v=>{if(!v)sampling.value=false;nextTick(render)})
 onMounted(()=>window.addEventListener('beforeunload',beforeLeave))
