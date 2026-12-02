@@ -1,6 +1,6 @@
 <template>
  <q-card dark class="photo-studio nexora-comic mobile-first-photo">
-  <header><div><small>NEXORA / PHOTO STUDIO</small><h2 class="nx-display-small">Editor de fotografías</h2></div><div class="photo-actions"><q-btn outline color="deep-orange" icon="dashboard" label="Collages y comparador" no-caps :disable="busy" @click="multiPhotoOpen=true"/><q-btn outline color="deep-orange" icon="video_library" label="Multi Video" no-caps :disable="busy" @click="multiVideoOpen=true"/><q-btn flat round icon="close" aria-label="Cerrar editor de fotos" :disable="busy" @click="close"/></div></header>
+  <header><div><small>NEXORA / PHOTO STUDIO</small><h2 class="nx-display-small">Editor de fotografías</h2></div><div class="photo-actions"><q-btn outline color="deep-orange" icon="dashboard" aria-label="Collages y comparador" label="Collages y comparador" no-caps :disable="busy" @click="multiPhotoOpen=true"/><q-btn outline color="deep-orange" icon="video_library" aria-label="Multi Video" label="Multi Video" no-caps :disable="busy" @click="multiVideoOpen=true"/><q-btn flat round icon="close" aria-label="Cerrar editor de fotos" :disable="busy" @click="close"/></div></header>
   <q-dialog v-model="multiVideoOpen" persistent maximized><NexoraMultiVideoStudio v-if="multiVideoOpen" @close="multiVideoOpen=false"/></q-dialog>
   <q-dialog v-model="multiPhotoOpen" persistent maximized><NexoraMultiPhotoStudio v-if="multiPhotoOpen" @close="multiPhotoOpen=false"/></q-dialog>
   <q-banner v-if="error" dense class="bg-negative text-white">{{error}}</q-banner>
