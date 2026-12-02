@@ -58,6 +58,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("X-VITI-Empresa")!="301":
                 return self.send_json({"message":"Falta contexto explícito de empresa E2E."},422)
             return self.send_json(CLIENT_APPS)
+        if path in ("/nexora-logo.svg","/nexora-favicon.svg","/nexora-brand.svg"):
+            file=ROOT/path.lstrip("/")
+            if file.is_file(): return self.send_file(file,"image/svg+xml")
         if path.startswith("/assets/"):
             file=ROOT/path.lstrip("/")
             if file.is_file(): return self.send_file(file,"text/javascript" if file.suffix==".js" else "text/css")
