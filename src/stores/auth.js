@@ -10,6 +10,19 @@ function normalizeConnectionError(error) {
   return error
 }
 
+// A random browser-local identifier, not an authentication credential.
+function browserSecurityId() {
+  try {
+    const key = 'nexora-security-browser-v1'
+    let id = localStorage.getItem(key)
+    if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      id = globalThis.crypto.randomUUID()
+      localStorage.setItem(key, id)
+    }
+    return id
+  } catch { return undefined }
+}
+
 export const useAuthStore = defineStore('auth', {
   state: () => ({ user: null, initialized: false, loading: false, setupRequired: null, loginStage: '' }),
   getters: { isAuthenticated: s => Boolean(s.user) },
@@ -58,7 +71,7 @@ export const useAuthStore = defineStore('auth', {
         this.loginStage = 'Preparando sesión segura...'
         await initCsrf()
         this.loginStage = 'Validando acceso...'
-        const { data } = await api.post('/auth/login', payload, { timeout: 30000 })
+        const { data } = await api.post('/auth/login', { ...payload, browser_id: browserSecurityId() }, { timeout: 30000 })
         this.user = data.usuario
         this.initialized = true
         registerNativePushDevice(api).catch(() => {})
