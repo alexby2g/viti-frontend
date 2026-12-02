@@ -171,6 +171,11 @@
           <template #avatar><q-icon name="verified_user" size="26px"/></template>
           La revisión detecta 5 o más intentos fallidos desde una misma dirección IP en 15 minutos. Las alertas son preventivas: no se bloquean cuentas automáticamente para evitar interrumpir accesos legítimos.
         </q-banner>
+        <q-form class="security-export-filter no-print" @submit.prevent="exportSecurityCsv">
+          <q-input dark outlined dense v-model="securityFrom" type="date" label="Exportar desde"/>
+          <q-input dark outlined dense v-model="securityTo" type="date" label="Hasta"/>
+          <q-btn color="deep-orange" icon="download" label="Descargar CSV" type="submit" no-caps/>
+        </q-form>
         <q-spinner v-if="securityLoading" color="deep-orange" size="36px"/>
         <template v-else-if="securityOverview">
           <div class="security-stats">
@@ -726,6 +731,8 @@ onMounted(refresh)
 .security-empty{padding:18px;text-align:center;color:var(--studio-muted);font-size:12px}
 .security-sessions-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 12px}
 .security-session-filter{display:grid;grid-template-columns:minmax(200px,1fr) auto auto;gap:8px;margin-bottom:14px}
+.security-export-filter{display:grid;grid-template-columns:minmax(160px,1fr) minmax(160px,1fr) auto;gap:9px;max-width:720px;margin:0 0 18px}
+@media(max-width:650px){.security-export-filter{grid-template-columns:1fr 1fr}.security-export-filter .q-btn{grid-column:1/-1}}
 .security-session-list{display:grid;gap:9px}
 .security-session{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px;border:1px solid var(--studio-border);border-radius:9px;background:#17181e}
 .security-device{display:grid;place-items:center;width:40px;height:40px;border-radius:9px;background:#ff985c18;color:#ffb18c}
@@ -738,7 +745,7 @@ onMounted(refresh)
 @media(max-width:1100px){.security-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.security-columns{grid-template-columns:1fr}}
 @media(max-width:650px){.security-session{grid-template-columns:36px minmax(0,1fr);gap:9px;padding:11px}.security-device{width:34px;height:34px}.security-session-actions{grid-column:2}.security-session-filter{grid-template-columns:1fr auto}.security-session-filter .q-btn:last-child{grid-column:1/-1}.security-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.security-actions{width:100%}.security-actions .q-btn{flex:1}}
 @media print{
-  body *{visibility:hidden!important}
+  :global(body *){visibility:hidden!important}
   .security-panel,.security-panel *{visibility:visible!important;color:#111!important;background:transparent!important;border-color:#ccc!important;box-shadow:none!important}
   .security-panel{position:absolute!important;inset:0 auto auto 0!important;width:100%!important;margin:0!important;padding:0!important}
   .security-panel .no-print,.rail,.studio-header,.mobile-studio-nav,.q-dialog{display:none!important}
