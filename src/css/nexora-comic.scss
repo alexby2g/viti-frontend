@@ -55,3 +55,12 @@
 }
 @media(prefers-contrast:more){.nexora-comic .nx-display{text-shadow:none;-webkit-text-stroke:0}}
 @media(forced-colors:active){.nexora-comic .nx-display{text-shadow:none;-webkit-text-stroke:0;color:CanvasText}}
+
+.nexora-comic .nx-access-logo{width:clamp(138px,20vw,200px);height:auto;max-height:58px;object-fit:contain}
+.auth-page.nexora-comic{background:radial-gradient(ellipse at 12% 12%,#16d3d614,transparent 50%),#101014}
+.nexora-comic .access-intro .nx-display span{color:#f4c61d}
+.nexora-comic .studio-header .nx-display,.nexora-comic .welcome-copy .nx-display,.nexora-comic .portal-header .nx-display,.nexora-comic .gallery-welcome .nx-display{font-family:var(--nx-display);font-weight:950;letter-spacing:-.035em;line-height:1.15}
+.nexora-comic .studio-header .nx-kicker,.nexora-comic .welcome-copy .nx-kicker{color:#f4c61d}
+.nexora-comic .mobile-studio-nav .mobile-primary .q-icon{background:#16d3d6;color:#101014}
+.nexora-comic .rail .legacy-link{border-color:#ffffff25}
+@media(max-width:400px){.nexora-comic .access-header{padding-inline:12px}.nexora-comic .nx-access-logo{width:135px}}
