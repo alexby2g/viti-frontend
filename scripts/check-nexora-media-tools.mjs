@@ -101,5 +101,10 @@ assert.match(studioPage,/api\.delete\('\/sensaciones\/studio\/trash'/,'Vaciar la
 assert.match(studioPage,/current_password:emptyTrashPassword\.value/,'Vaciar la papelera debe exigir la contraseña actual')
 assert.match(studioPage,/durante 7 días/,'La interfaz debe explicar el plazo de recuperación')
 assert.match(studioPage,/item\.deleted_by_name/,'La papelera debe identificar quién eliminó cada contenido')
+assert.match(studioPage,/Historial de actividad/,'El estudio debe ofrecer el historial de actividad')
+assert.match(studioPage,/studio\/activity/,'El historial debe consultar el endpoint protegido')
+assert.match(studioPage,/activityItems/,'El historial debe mostrar las operaciones registradas')
+assert.match(studioPage,/activityAction/,'El historial debe permitir filtrar por tipo de actividad')
+assert.match(studioPage,/activityFrom/,'El historial debe permitir filtrar por fecha')
 
 console.log('Nexora media tools smoke: PASS')

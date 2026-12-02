@@ -6,6 +6,7 @@
       <button :class="{'nav-active':activeSection==='inicio'}" :aria-current="activeSection==='inicio'?'page':undefined" @click="goSection('inicio')"><q-icon name="dashboard"/> Panel creativo</button>
       <button :class="{'nav-active':activeSection==='biblioteca'}" :aria-current="activeSection==='biblioteca'?'page':undefined" @click="goSection('biblioteca')"><q-icon name="movie"/> Biblioteca multimedia</button>
       <button :class="{'nav-active':activeSection==='papelera'}" :aria-current="activeSection==='papelera'?'page':undefined" @click="goSection('papelera')"><q-icon name="delete_sweep"/> Papelera de reciclaje <span v-if="trashTotal" class="nav-count">{{trashTotal}}</span></button>
+      <button :class="{'nav-active':activeSection==='actividad'}" :aria-current="activeSection==='actividad'?'page':undefined" @click="goSection('actividad')"><q-icon name="history"/> Historial de actividad</button>
       <button :class="{'nav-active':activeSection==='publicar'}" :aria-current="activeSection==='publicar'?'page':undefined" @click="goSection('publicar')"><q-icon name="cloud_upload"/> Nueva publicación</button>
       <button :class="{'nav-active':activeSection==='creator-workspace'}" :aria-current="activeSection==='creator-workspace'?'page':undefined" @click="goSection('creator-workspace')"><q-icon name="dashboard_customize"/> Espacio de creación</button>
       <button :disabled="busy" @click="openVideoEditor()"><q-icon name="content_cut"/> Editor de video</button>
@@ -112,6 +113,49 @@
           </article>
         </div>
         <q-pagination v-if="trashLast>1" v-model="trashPage" :max="trashLast" color="deep-orange" @update:model-value="loadTrash"/>
+      </section>
+      <section v-show="activeSection==='actividad'" id="actividad" class="section activity-panel">
+        <div class="section-title">
+          <div><h2>Historial de actividad</h2><span>{{activityTotal}} operaciones registradas</span></div>
+          <q-btn flat color="deep-orange" icon="refresh" label="Actualizar historial" no-caps :disable="activityLoading||busy" @click="loadActivity"/>
+        </div>
+        <q-banner rounded class="activity-banner">
+          Registro de operaciones del estudio. Cada entrada identifica al usuario responsable y conserva la fecha, el tipo de cambio y el contenido afectado.
+        </q-banner>
+        <q-form class="activity-filters" @submit.prevent="applyActivityFilters">
+          <q-input dark outlined dense clearable v-model="activitySearch" label="Buscar usuario o contenido"/>
+          <q-select dark outlined dense clearable emit-value map-options v-model="activityAction" :options="activityActions" label="Tipo de actividad"/>
+          <q-input dark outlined dense v-model="activityFrom" type="date" label="Desde"/>
+          <q-input dark outlined dense v-model="activityTo" type="date" label="Hasta"/>
+          <div class="activity-filter-actions">
+            <q-btn color="deep-orange" type="submit" label="Filtrar" no-caps :disable="activityLoading"/>
+            <q-btn flat color="grey-4" label="Limpiar" no-caps :disable="activityLoading" @click="resetActivityFilters"/>
+          </div>
+        </q-form>
+        <q-spinner v-if="activityLoading" color="deep-orange" size="36px"/>
+        <div v-else-if="!activityItems.length" class="empty-state">
+          <q-icon name="history" size="48px"/>
+          <h3>No hay actividad para mostrar</h3>
+          <p>{{activitySearch||activityAction||activityFrom||activityTo?'Prueba con otros filtros.':'Las próximas operaciones del estudio aparecerán aquí.'}}</p>
+        </div>
+        <div v-else class="activity-list">
+          <article v-for="entry in activityItems" :key="entry.id" class="activity-card">
+            <div class="activity-icon"><q-icon :name="activityIcon(entry.action)" size="23px"/></div>
+            <div class="activity-copy">
+              <div class="activity-heading"><strong>{{entry.label}}</strong><time>{{formatTrashDate(entry.created_at)}}</time></div>
+              <p>{{entry.description||entry.label}}</p>
+              <div class="activity-meta">
+                <span><q-icon name="person" size="14px"/> {{entry.actor_name}}</span>
+                <span v-if="entry.details?.title||entry.details?.brand"><q-icon name="folder_open" size="14px"/> {{entry.details.title||entry.details.brand}}</span>
+                <span v-if="entry.details?.kind">{{entry.details.kind==='video'?'Video':entry.details.kind==='photo'?'Fotografía':entry.details.kind}}</span>
+                <span v-if="entry.details?.changed_fields?.length">Campos: {{entry.details.changed_fields.map(activityFieldLabel).join(', ')}}</span>
+                <span v-if="entry.details?.media_count!==undefined">{{entry.details.media_count}} elementos</span>
+                <span v-if="entry.details?.deleted_count!==undefined">{{entry.details.deleted_count}} eliminados · {{entry.details.failed_count||0}} pendientes</span>
+              </div>
+            </div>
+          </article>
+        </div>
+        <q-pagination v-if="activityLast>1" v-model="activityPage" :max="activityLast" color="deep-orange" @update:model-value="loadActivity"/>
       </section>
       <q-dialog v-model="photoEditor" persistent maximized><NexoraPhotoStudio v-if="photoEditor" @close="photoEditor=false"/></q-dialog>
       <q-dialog v-model="videoEditor" persistent maximized><SensacionesVideoEditor v-if="videoEditor" :item="editorItem" :initial-file="editorFile" :initial-tool="editorTool" :user-id="auth.user?.id" :max-bytes="overview?.max_video_bytes||3145728" @close="videoEditor=false" @result="acceptVideoEdit"/></q-dialog>
@@ -225,7 +269,25 @@ function reportUpload(e){
 const search=ref(''),kind=ref(''),status=ref(''),editing=ref(false),editId=ref(null),editTitle=ref(''),editDescription=ref(''),preview=ref(null)
 const deleteDialog=ref(false),deleteTarget=ref(null),deletePassword=ref(''),deleteError=ref(''),deleteBusy=ref(false)
 const trashItems=ref([]),trashTotal=ref(0),trashPage=ref(1),trashLast=ref(1),trashLoading=ref(false)
+const activityItems=ref([]),activityTotal=ref(0),activityPage=ref(1),activityLast=ref(1),activityLoading=ref(false)
+const activitySearch=ref(''),activityAction=ref(''),activityFrom=ref(''),activityTo=ref('')
 const emptyTrashDialog=ref(false),emptyTrashPassword=ref(''),emptyTrashError=ref(''),emptyTrashBusy=ref(false)
+const activityActions=[
+ {label:'Todas las actividades',value:''},
+ {label:'Contenido subido',value:'nexora_media_created'},
+ {label:'Contenido modificado',value:'nexora_media_updated'},
+ {label:'Contenido publicado',value:'nexora_media_published'},
+ {label:'Publicación retirada',value:'nexora_media_unpublished'},
+ {label:'Enviado a la papelera',value:'nexora_media_trashed'},
+ {label:'Contenido restaurado',value:'nexora_media_restored'},
+ {label:'Papelera vaciada',value:'nexora_media_trash_emptied'},
+ {label:'Eliminación rechazada',value:'nexora_media_delete_rejected'},
+ {label:'Vaciado rechazado',value:'nexora_media_trash_empty_rejected'},
+ {label:'Portada modificada',value:'nexora_media_poster_updated'},
+ {label:'Identidad visual modificada',value:'nexora_brand_settings_updated'},
+ {label:'Álbum o proyecto creado',value:'nexora_collection_created'},
+ {label:'Álbum o proyecto modificado',value:'nexora_collection_updated'},
+]
 const kinds=[{label:'Todos',value:''},{label:'Fotografías',value:'photo'},{label:'Videos',value:'video'}]
 const statuses=[{label:'Todos',value:''},{label:'Publicados',value:'published'},{label:'Borradores',value:'draft'}]
 const stats=[{key:'photos',label:'Fotografías',icon:'image'},{key:'videos',label:'Videos',icon:'movie'},{key:'published',label:'Publicados',icon:'public'},{key:'drafts',label:'Borradores',icon:'edit_note'},{key:'albums',label:'Álbumes',icon:'collections'},{key:'projects',label:'Proyectos',icon:'folder'},{key:'comparisons',label:'Comparaciones',icon:'compare'}]
@@ -239,18 +301,18 @@ const healthChecks=computed(()=>{const d=overview.value?.diagnostics;if(!d)retur
 ]})
 const fileLabel=computed(()=>overview.value?.direct_uploads?'Foto (15 MiB) o video (250 MiB)':'Foto o video (3 MiB)')
 const workspace=ref(null),activeSection=ref('inicio'),libraryView=ref('grid'),mobileNavOpen=ref(false),workspacePlanId=ref(null)
-const sectionCopy={'creator-workspace':{label:'CREATOR WORKSPACE',title:'Centro de creación',description:'Organiza tu próxima producción y accede directamente a las herramientas.'},inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},papelera:{label:'PAPELERA',title:'Papelera de reciclaje',description:'Restaura tus fotografías y videos durante los 7 días de recuperación.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
+const sectionCopy={'creator-workspace':{label:'CREATOR WORKSPACE',title:'Centro de creación',description:'Organiza tu próxima producción y accede directamente a las herramientas.'},inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},papelera:{label:'PAPELERA',title:'Papelera de reciclaje',description:'Restaura tus fotografías y videos durante los 7 días de recuperación.'},actividad:{label:'ACTIVIDAD',title:'Historial de actividad',description:'Consulta quién realizó cada operación y cuándo ocurrió.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
 const workspaceRequest=ref(null),workspaceThread=ref(null)
 function planCustomerRequest(request){if(busy.value||!workspaceRequestId(request?.id))return;goSection('creator-workspace');workspaceRequest.value={id:workspaceRequestId(request.id),customerId:workspaceRequestId(request.customerId)}}
 function openWorkspaceRequest(id){if(busy.value||!workspaceRequestId(id))return;goSection('customers');workspaceThread.value=workspaceRequestId(id)}
-function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;mobileNavOpen.value=false;workspacePlanId.value=null;workspaceRequest.value=null;workspaceThread.value=null;activeSection.value=id;if(id==='papelera')loadTrash();nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
+function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;mobileNavOpen.value=false;workspacePlanId.value=null;workspaceRequest.value=null;workspaceThread.value=null;activeSection.value=id;if(id==='papelera')loadTrash();if(id==='actividad')loadActivity();nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
 function resetFilters(){search.value='';kind.value='';status.value='';return applyFilters()}
 function openStat(key){if(['albums','projects','comparisons'].includes(key)){router.push('/sensaciones/studio/colecciones');return}search.value='';kind.value=key==='photos'?'photo':key==='videos'?'video':'';status.value=key==='published'?'published':key==='drafts'?'draft':'';goSection('biblioteca');applyFilters()}
 function setBatchBusy(value){batchBusy.value=value;busy.value=value}
 async function logout(){if(busy.value)return;await auth.logout();await router.replace('/')}
 function fail(e){error.value=e.response?.data?.message||'No se pudo completar la operación.'}
 async function loadOverview(){overview.value=(await api.get('/sensaciones/studio/overview')).data}
-let libraryRevision=0,trashRevision=0
+let libraryRevision=0,trashRevision=0,activityRevision=0
 async function load(){
   const revision=++libraryRevision
   if(!overview.value?.ready){items.value=[];last.value=1;loading.value=false;return}
@@ -277,7 +339,40 @@ async function loadTrash(){
 }
 function formatTrashDate(value){const date=new Date(value);return Number.isNaN(date.getTime())?'Fecha no disponible':date.toLocaleString('es-BO',{dateStyle:'medium',timeStyle:'short'})}
 function daysRemaining(item){const remaining=Date.parse(item?.expires_at)-Date.now();return Number.isFinite(remaining)?Math.max(0,Math.ceil(remaining/86400000)):0}
-async function refresh(){error.value='';try{await loadOverview();await load();if(activeSection.value==='papelera')await loadTrash()}catch(e){fail(e)}}
+async function loadActivity(){
+  const revision=++activityRevision
+  if(!overview.value?.ready){activityItems.value=[];activityTotal.value=0;activityLast.value=1;activityLoading.value=false;return}
+  activityLoading.value=true
+  try{
+    const {data}=await api.get('/sensaciones/studio/activity',{params:{
+      page:activityPage.value,
+      q:activitySearch.value.trim()||undefined,
+      action:activityAction.value||undefined,
+      from:activityFrom.value||undefined,
+      to:activityTo.value||undefined,
+      per_page:30,
+    }})
+    if(disposed||revision!==activityRevision)return
+    if(!Array.isArray(data?.data))throw new Error('Respuesta de actividad inválida')
+    activityItems.value=data.data;activityTotal.value=Math.max(0,Number(data.total)||0);activityLast.value=Math.max(1,Number(data.last_page)||1)
+    if(activityPage.value>activityLast.value){activityPage.value=activityLast.value;return await loadActivity()}
+  }catch(e){if(!disposed&&revision===activityRevision){activityItems.value=[];activityTotal.value=0;fail(e)}}finally{if(!disposed&&revision===activityRevision)activityLoading.value=false}
+}
+function applyActivityFilters(){activityPage.value=1;return loadActivity()}
+function resetActivityFilters(){activitySearch.value='';activityAction.value='';activityFrom.value='';activityTo.value='';activityPage.value=1;return loadActivity()}
+function activityIcon(action){
+  if(action.includes('published'))return 'public'
+  if(action.includes('trashed')||action.includes('trash'))return 'delete_sweep'
+  if(action.includes('restored'))return 'restore'
+  if(action.includes('created'))return 'cloud_upload'
+  if(action.includes('poster'))return 'image'
+  if(action.includes('collection'))return 'collections'
+  if(action.includes('brand'))return 'palette'
+  if(action.includes('updated'))return 'edit'
+  return 'history'
+}
+function activityFieldLabel(field){return ({title:'título',description:'descripción',brand:'marca',headline:'encabezado',tagline:'eslogan',primary:'color principal',secondary:'color secundario',background:'fondo',logo_id:'logotipo',intro_id:'video de presentación',services:'servicios',seo_title:'título SEO',seo_description:'descripción SEO',watermark:'marca de agua',whatsapp:'WhatsApp'})[field]||field}
+async function refresh(){error.value='';try{await loadOverview();await load();if(activeSection.value==='papelera')await loadTrash();if(activeSection.value==='actividad')await loadActivity()}catch(e){fail(e)}}
 async function applyFilters(){page.value=1;await load()}
 async function upload(){
   if(!file.value||busy.value||posterWorking.value||!overview.value?.uploads_available)return
@@ -435,4 +530,20 @@ onMounted(refresh)
 .trash-copy small{display:block;color:#b7b7c1;font-size:11px;line-height:1.55}
 .trash-card-actions{display:flex;align-items:center;gap:8px}
 @media(max-width:600px){.trash-card{grid-template-columns:40px minmax(0,1fr);gap:10px;padding:12px}.trash-icon{width:38px;height:38px}.trash-card-actions{grid-column:2;justify-content:flex-start}.trash-copy h3{font-size:14px}}
+
+.activity-banner{margin:12px 0 18px;background:#20232b;color:#d8d9e1;border:1px solid #ffffff18}
+.activity-filters{display:grid;grid-template-columns:minmax(180px,1.5fr) minmax(180px,1fr) minmax(130px,.8fr) minmax(130px,.8fr) auto;gap:10px;margin:12px 0 20px;align-items:center}
+.activity-filter-actions{display:flex;gap:6px;align-items:center}
+.activity-list{display:grid;gap:9px}
+.activity-card{display:grid;grid-template-columns:44px minmax(0,1fr);gap:13px;padding:15px;border:1px solid var(--studio-border);border-radius:10px;background:#17181e}
+.activity-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:9px;background:#ff985c18;color:#ffb18c}
+.activity-copy{min-width:0}
+.activity-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.activity-heading strong{font-size:14px;color:#f5f5f5}
+.activity-heading time{font-size:11px;color:#b7b7c1;white-space:nowrap}
+.activity-copy p{margin:5px 0 8px;color:#d0d0d6;font-size:13px}
+.activity-meta{display:flex;flex-wrap:wrap;gap:7px 14px;color:var(--studio-muted);font-size:11px}
+.activity-meta span{display:inline-flex;align-items:center;gap:4px}
+@media(max-width:1050px){.activity-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.activity-filter-actions{grid-column:1/-1}}
+@media(max-width:600px){.activity-card{grid-template-columns:36px minmax(0,1fr);gap:9px;padding:12px}.activity-icon{width:34px;height:34px}.activity-heading{display:grid;gap:3px}.activity-filters{grid-template-columns:1fr}.activity-filter-actions{grid-column:auto}}
 </style>
