@@ -102,6 +102,8 @@
               <h3>{{item.title}}</h3>
               <p>{{item.description||'Sin descripción'}}</p>
               <small>Eliminado: {{formatTrashDate(item.deleted_at)}}</small>
+              <small v-if="item.deleted_by_name">Eliminado por: {{item.deleted_by_name}}</small>
+              <small v-else-if="item.deleted_by">Eliminado por cuenta #{{item.deleted_by}}</small>
               <small>Vence: {{formatTrashDate(item.expires_at)}} · {{daysRemaining(item)}} días restantes</small>
             </div>
             <div class="trash-card-actions">
