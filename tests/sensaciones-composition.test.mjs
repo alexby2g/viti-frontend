@@ -1059,7 +1059,7 @@ test('Effects Pack stickers extend the procedural library without unsafe externa
  const {allGraphicAssets,graphicAssets,findGraphicAssets,graphicPreview,graphicExportCanvas}=await import('../src/services/nexoraGraphics.js')
  const {packStickerAssets,packStickerPreview,packStickerCanvas}=await import('../src/services/nexoraPackStickers.js')
  assert.equal(graphicAssets.length,24);assert.equal(packStickerAssets.length,59);assert.equal(allGraphicAssets.length,83)
- assert.equal(new Set(allGraphicAssets.map(a=>a.id)).size,55)
+ assert.equal(new Set(allGraphicAssets.map(a=>a.id)).size,83)
  assert.ok(findGraphicAssets('all','casete').some(a=>a.id==='pack-retro-cassette'))
  assert.ok(findGraphicAssets('frames','polaroid').some(a=>a.id==='pack-retro-polaroid-frame'))
  assert.equal(packStickerPreview('constructor'),'');await assert.rejects(()=>packStickerCanvas('missing'))
