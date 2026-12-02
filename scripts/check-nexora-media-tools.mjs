@@ -100,5 +100,6 @@ assert.match(studioPage,/api\.post\('\/sensaciones\/studio\/trash\/'\+item\.id\+
 assert.match(studioPage,/api\.delete\('\/sensaciones\/studio\/trash'/,'Vaciar la papelera debe usar el endpoint protegido')
 assert.match(studioPage,/current_password:emptyTrashPassword\.value/,'Vaciar la papelera debe exigir la contraseña actual')
 assert.match(studioPage,/durante 7 días/,'La interfaz debe explicar el plazo de recuperación')
+assert.match(studioPage,/item\.deleted_by_name/,'La papelera debe identificar quién eliminó cada contenido')
 
 console.log('Nexora media tools smoke: PASS')
