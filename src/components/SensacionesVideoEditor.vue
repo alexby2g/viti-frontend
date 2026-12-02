@@ -466,7 +466,7 @@ const layers=ref([]),selectedLayerId=ref(null),anchorMode=ref(null)
 const activeKeyTime=ref(null),outputClock=ref(0),snapEnabled=ref(true),guides=ref({x:null,y:null})
 const layerImages=new Map()
 const selectedLayer=computed(()=>layers.value.find(l=>l.id===selectedLayerId.value))
-const motionOptions=[{label:'Sin animación',value:'none'},{label:'Fundido',value:'fade'},{label:'Deslizar',value:'slide'},{label:'Zoom',value:'zoom'},{label:'Rebote',value:'pop'},{label:'Subir',value:'rise'},{label:'Giro',value:'swing'}]
+const motionOptions=[{label:'Sin animación',value:'none'},{label:'Fundido',value:'fade'},{label:'Deslizar',value:'slide'},{label:'Zoom',value:'zoom'},{label:'Rebote',value:'pop'},{label:'Subir',value:'rise'},{label:'Giro',value:'swing'},{label:'Rebote cómic',value:'comic-pop'},{label:'Deslizamiento tipográfico',value:'type-slide'}]
 const resourceColor=ref('#ff681e')
 const graphicCategory=ref('all'),graphicQuery=ref(''),graphicNotice=ref(''),graphicBusy=ref(false)
 const {favorites:stickerFavorites,storageWarning:stickerWarning,toggle:toggleStickerFavorite}=useStickerFavorites()
