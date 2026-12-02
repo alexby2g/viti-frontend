@@ -1,0 +1,36 @@
+{
+  "id": "/nexora-studio",
+  "name": "Nexora Studio",
+  "short_name": "Nexora",
+  "description": "Producción audiovisual, fotografía y diseño creativo",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101014",
+  "theme_color": "#101014",
+  "icons": [
+    {
+      "src": "/nexora-favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Estudio creativo",
+      "url": "/sensaciones/studio",
+      "icons": [
+        {
+          "src": "/nexora-favicon.svg",
+          "sizes": "any"
+        }
+      ]
+    },
+    {
+      "name": "Portal de clientes",
+      "url": "/nexora/mi-cuenta"
+    }
+  ]
+}
