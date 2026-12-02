@@ -1316,3 +1316,42 @@ test('photo finishing remains editable in JSON backups and original comparison b
  drawPhoto(ctx,{width:1,height:1},settings)
  assert.equal(reads,1);assert.equal(writes,1);assert.equal(frame.data[3],0)
 })
+
+
+test('photo brushes preserve bounded normalized geometry and restore original alpha',async()=>{
+ const {cleanPhotoMask,maskedAlpha,maskPointLimit}=await import('../src/services/nexoraPhotoMask.js')
+ const mask=cleanPhotoMask([{mode:'erase',size:1,points:[[-1,2],[.123456,.4]]},{mode:'restore',size:.04,points:[[.5,.5]]},{mode:'bad',size:.1,points:[[0,0]]}])
+ assert.deepEqual(mask,[{mode:'erase',size:.3,points:[[0,1],[.1235,.4]]},{mode:'restore',size:.04,points:[[.5,.5]]}])
+ assert.equal(maskedAlpha(200,100,0,255),0)
+ assert.equal(maskedAlpha(200,0,255,255),200)
+ assert.equal(maskedAlpha(200,100,0,0),100)
+ assert.equal(cleanPhotoMask([{mode:'erase',size:.1,points:Array.from({length:2000},()=>[.5,.5])}])[0].points.length,maskPointLimit)
+ const {finishPhotoPixels}=await import('../src/services/nexoraPhotoFinish.js')
+ const p=new Uint8ClampedArray([0,255,0,255,255,0,0,255])
+ finishPhotoPixels(p,{keyEnabled:true,keyColor:'#00ff00',keyTolerance:1,keyFeather:0},{width:2,height:1,data:new Uint8ClampedArray([255,255,255,255,0,0,0,255])},2,1)
+ assert.equal(p[3],255);assert.equal(p[7],0)
+})
+test('photo print sizes and color background settings are stable and original dimensions remain unchanged',async()=>{
+ const {photoOutputSize,photoSettings}=await import('../src/services/nexoraPhoto.js')
+ assert.deepEqual(photoOutputSize(4000,3000,{format:'id-3x3'}),{width:354,height:354})
+ assert.deepEqual(photoOutputSize(4000,3000,{format:'id-4x4'}),{width:472,height:472})
+ assert.deepEqual(photoOutputSize(4000,3000,{format:'id-35x45'}),{width:413,height:531})
+ assert.equal(photoSettings({backgroundColor:'#FFFFFF'}).backgroundColor,'#ffffff')
+ assert.equal(photoSettings({}).backgroundColor,'transparent')
+ assert.deepEqual(photoOutputSize(4000,3000),{width:4000,height:3000})
+})
+test('photo recovery is isolated by user and exact source hash, with brush and background preserved',async()=>{
+ const {photoRecoveryKey,encodePhotoRecovery,recoverPhotoProject}=await import('../src/services/nexoraPhotoRecovery.js')
+ assert.notEqual(photoRecoveryKey(1),photoRecoveryKey(2));assert.equal(photoRecoveryKey(null),null)
+ const source={name:'demo.png',size:10,type:'image/png',sha256:'a'.repeat(64)}
+ const text=encodePhotoRecovery({format:'nexora-photo-project-v1',source,settings:{backgroundColor:'#ffffff',mask:[{mode:'erase',size:.1,points:[[.5,.5]]}]},stickers:[]})
+ assert.equal(recoverPhotoProject(text,source).settings.mask.length,1)
+ assert.equal(recoverPhotoProject(text,source).settings.backgroundColor,'#ffffff')
+ assert.equal(recoverPhotoProject(text,{...source,sha256:'b'.repeat(64)}),null)
+})
+test('4K geometry preserves HD profiles and caps UHD source dimensions',()=>{
+ assert.deepEqual(outputSize(3840,2160,2160,'wide'),[3840,2160])
+ assert.deepEqual(outputSize(7680,4320,2160,'original'),[3840,2160])
+ assert.deepEqual(outputSize(1920,1080,1080,'original'),[1920,1080])
+ assert.deepEqual(outputSize(1280,720,720,'wide'),[1280,720])
+})
