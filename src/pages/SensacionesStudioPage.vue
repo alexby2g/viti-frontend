@@ -281,6 +281,8 @@ const activityActions=[
  {label:'Enviado a la papelera',value:'nexora_media_trashed'},
  {label:'Contenido restaurado',value:'nexora_media_restored'},
  {label:'Papelera vaciada',value:'nexora_media_trash_emptied'},
+ {label:'Eliminación rechazada',value:'nexora_media_delete_rejected'},
+ {label:'Vaciado rechazado',value:'nexora_media_trash_empty_rejected'},
  {label:'Portada modificada',value:'nexora_media_poster_updated'},
  {label:'Identidad visual modificada',value:'nexora_brand_settings_updated'},
  {label:'Álbum o proyecto creado',value:'nexora_collection_created'},
