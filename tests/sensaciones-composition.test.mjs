@@ -1285,3 +1285,34 @@ test('R2 diagnostic UI consumes only safe storage probe fields',async()=>{
  assert.equal(normalizeStorageProbe({data:{privado:{ok:true}}}),null)
  assert.equal(normalizeStorageProbe(null),null)
 })
+
+
+test('local photo finishing keys a uniform color with soft edges and keeps unrelated colors',async()=>{
+ const {finishPhotoPixels,cleanPhotoFinish}=await import('../src/services/nexoraPhotoFinish.js')
+ const pixels=new Uint8ClampedArray([0,255,0,255,0,220,0,255,255,0,0,255,0,255,0,0])
+ finishPhotoPixels(pixels,{keyEnabled:true,keyColor:'#00ff00',keyTolerance:0,keyFeather:20})
+ assert.equal(pixels[3],0)
+ assert.ok(pixels[7]>0&&pixels[7]<255)
+ assert.equal(pixels[11],255)
+ assert.equal(pixels[15],0)
+ assert.equal(cleanPhotoFinish({keyColor:'invalid',keyTolerance:200,warmth:-200}).keyColor,'#00ff00')
+ assert.equal(cleanPhotoFinish({keyTolerance:200,warmth:-200}).keyTolerance,100)
+ assert.equal(cleanPhotoFinish({warmth:-200}).warmth,-100)
+ const tone=new Uint8ClampedArray([128,128,128,200])
+ finishPhotoPixels(tone,{warmth:50})
+ assert.ok(tone[0]>128&&tone[2]<128);assert.equal(tone[3],200)
+})
+test('photo finishing remains editable in JSON backups and original comparison bypasses finishing',async()=>{
+ const {photoSettings,drawPhoto}=await import('../src/services/nexoraPhoto.js')
+ const {cleanPhotoBackup}=await import('../src/services/nexoraPhotoBackup.js')
+ const settings=photoSettings({keyEnabled:true,keyColor:'#ffffff',keyTolerance:15,keyFeather:8,warmth:20,shadows:30,highlights:-15})
+ const project=cleanPhotoBackup({format:'nexora-photo-project-v1',source:{name:'fixture.png',size:10,type:'image/png',sha256:'a'.repeat(64)},settings,stickers:[]})
+ assert.deepEqual(project.settings,settings)
+ let reads=0,writes=0
+ const frame={data:new Uint8ClampedArray([255,255,255,255])}
+ const ctx={canvas:{width:1,height:1},save(){},restore(){},clearRect(){},translate(){},rotate(){},scale(){},drawImage(){},getImageData(){reads++;return frame},putImageData(){writes++}}
+ drawPhoto(ctx,{width:1,height:1},settings,true)
+ assert.equal(reads,0)
+ drawPhoto(ctx,{width:1,height:1},settings)
+ assert.equal(reads,1);assert.equal(writes,1);assert.equal(frame.data[3],0)
+})
