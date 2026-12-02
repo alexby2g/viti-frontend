@@ -1,7 +1,7 @@
 <template>
  <section class="creative-home" aria-label="Inicio creativo">
   <div class="welcome">
-   <div class="welcome-copy"><small>NEXORA / CREATIVE HOME</small><h2>Tu próxima historia<br/>empieza aquí.</h2><p>Crea, transforma y conserva tus producciones. Trabaja con tus archivos locales sin modificar los originales.</p></div>
+   <div class="welcome-copy"><small class="nx-kicker">NEXORA / CREATIVE HOME</small><h2 class="nx-display">Tu próxima historia<br/>empieza aquí.</h2><p>Crea, transforma y conserva tus producciones. Trabaja con tus archivos locales sin modificar los originales.</p></div>
    <div class="welcome-actions"><button v-for="action in featured" :key="action.id" type="button" :class="['featured',action.id]" :disabled="disabled" @click="emit('open',action.id)"><q-icon :name="action.icon" size="30px"/><strong>{{action.label}}</strong><span>{{action.description}}</span><q-icon name="arrow_forward" class="featured-arrow"/></button></div>
   </div>
   <div class="home-heading"><div><h3>Herramientas creativas</h3><p>Encuentra lo que necesitas para empezar.</p></div><q-input dense dark outlined clearable v-model="query" placeholder="Buscar herramientas" aria-label="Buscar herramientas"><template #prepend><q-icon name="search"/></template></q-input></div>
