@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/nexora-premium-responsive, feat/nexora-comic-identity]
+    branches: [main, feat/nexora-premium-responsive, feat/nexora-comic-identity, feat/nexora-effects-v11]
 
 jobs:
   browser-smoke:

@@ -2,7 +2,7 @@
 export const localVideoLimit=2*1024*1024*1024
 export const localExportLimit=512*1024*1024
 export const speedValues=[.5,.75,1,1.25,1.5,2]
-// Effects Pack 1.0.0: audited static Canvas color recipes only. Namespaced IDs preserve legacy projects.
+// Effects Pack 1.1: audited static Canvas color recipes only. Namespaced IDs preserve legacy projects.
 export const packColorFilters=Object.freeze([
  {"value":"pack-vintage-76","label":"Vintage 76","categories":["vintage"],"filter":" sepia(0.28) contrast(0.92) brightness(1.06) saturate(1.12) hue-rotate(-6deg)"},
  {"value":"pack-polaroid","label":"Polaroid","categories":["vintage"],"filter":" sepia(0.16) contrast(0.84) brightness(1.13) saturate(0.86) hue-rotate(-10deg)"},
@@ -50,7 +50,24 @@ export const packColorFilters=Object.freeze([
  {"value":"pack-clarendon","label":"Clarendon","categories":["social"],"filter":" contrast(1.15) saturate(1.2) brightness(1.02)"},
  {"value":"pack-gingham","label":"Gingham","categories":["social"],"filter":" brightness(1.1) contrast(0.9) sepia(0.06) saturate(0.9)"},
  {"value":"pack-moon","label":"Moon","categories":["social","bn"],"filter":" grayscale(1) contrast(1.1) brightness(1.06)"},
- {"value":"pack-lark","label":"Lark","categories":["social"],"filter":" contrast(1.05) brightness(1.06) saturate(1.08) hue-rotate(2deg)"}
+ {"value":"pack-lark","label":"Lark","categories":["social"],"filter":" contrast(1.05) brightness(1.06) saturate(1.08) hue-rotate(2deg)"},
+ {"value":"pack-portra-400","label":"Portra 400","categories":["pelicula","moderno"],"filter":" sepia(0.12) saturate(0.92) contrast(0.98) brightness(1.05) hue-rotate(-4deg)"},
+ {"value":"pack-fuji-400h","label":"Fuji 400H","categories":["pelicula"],"filter":" saturate(0.95) contrast(0.96) brightness(1.06) hue-rotate(6deg) sepia(0.06)"},
+ {"value":"pack-ilford-hp5","label":"Ilford HP5","categories":["pelicula","bn"],"filter":" grayscale(1) contrast(1.25) brightness(1.03)"},
+ {"value":"pack-cinestill-800t","label":"Cinestill 800T","categories":["pelicula","cine"],"filter":" saturate(1.1) contrast(1.08) brightness(1.02) hue-rotate(8deg)"},
+ {"value":"pack-agfa-vista","label":"Agfa Vista","categories":["pelicula"],"filter":" saturate(1.35) contrast(1.1) sepia(0.1) hue-rotate(-6deg)"},
+ {"value":"pack-pelicula-quemada","label":"Película Quemada","categories":["pelicula","vintage"],"filter":" brightness(1.18) contrast(0.88) saturate(0.9) sepia(0.15)"},
+ {"value":"pack-soft-girl","label":"Soft Girl","categories":["tendencias","moderno"],"filter":" brightness(1.1) saturate(0.9) contrast(0.92) sepia(0.08) hue-rotate(5deg)"},
+ {"value":"pack-dark-academia","label":"Dark Academia","categories":["tendencias","vintage"],"filter":" brightness(0.92) contrast(1.12) saturate(0.75) sepia(0.25) hue-rotate(-6deg)"},
+ {"value":"pack-coastal-grandma","label":"Coastal Grandma","categories":["tendencias"],"filter":" brightness(1.08) saturate(0.85) sepia(0.2) hue-rotate(8deg) contrast(0.95)"},
+ {"value":"pack-old-money","label":"Old Money","categories":["tendencias"],"filter":" saturate(0.8) contrast(1.05) sepia(0.15) brightness(1.02) hue-rotate(3deg)"},
+ {"value":"pack-indie-film","label":"Indie Film","categories":["tendencias","cine"],"filter":" contrast(1.05) saturate(0.9) sepia(0.18) brightness(1.0) hue-rotate(-10deg)"},
+ {"value":"pack-bimbo-core","label":"Bimbo Core","categories":["tendencias","neon"],"filter":" saturate(1.4) brightness(1.1) contrast(0.95) hue-rotate(-8deg)"},
+ {"value":"pack-halloween","label":"Halloween","categories":["tematicos"],"filter":" contrast(1.2) saturate(0.9) sepia(0.35) hue-rotate(-20deg) brightness(0.95)"},
+ {"value":"pack-navidad","label":"Navidad","categories":["tematicos"],"filter":" saturate(1.25) contrast(1.08) brightness(1.04) sepia(0.05)"},
+ {"value":"pack-verano-playa","label":"Verano Playa","categories":["tematicos","moderno"],"filter":" saturate(1.3) brightness(1.08) contrast(1.02) sepia(0.06)"},
+ {"value":"pack-terror","label":"Terror","categories":["tematicos","cine"],"filter":" grayscale(0.7) contrast(1.5) brightness(0.85) sepia(0.1)"},
+ {"value":"pack-sueno-pastel","label":"Sueño Pastel","categories":["tematicos","cine"],"filter":" brightness(1.12) saturate(0.75) contrast(0.9) sepia(0.1) hue-rotate(10deg)"}
 ].map(p=>Object.freeze({...p,categories:Object.freeze(p.categories)})))
 const packColorById=new Map(packColorFilters.map(p=>[p.value,p]))
 export const packColorFilter=id=>packColorById.get(id)?.filter||''
@@ -1028,7 +1045,8 @@ export const visualEffectCatalog=Object.freeze([
  ['dust','Polvo',.3,true,true],['scanlines','Líneas de escaneo',.3,true,true],['vignette','Viñeta',.45,true,true],
  ['film-bars','Barras de cine',.65,false,true],['zoom-pulse','Zoom pulsante',.5,false,true],['shake','Movimiento suave',.35,false,true],
  ['glitch-slices','Desplazamiento de franjas',.4,false,true],['blur-edges','Bordes desenfocados',.5,false,true],
- ['paper','Papel',.3,true,false],['haze','Bruma',.35,true,false],['halftone','Trama de puntos',.35,true,false],['leak-top','Fuga superior',.5,true,false]
+ ['paper','Papel',.3,true,false],['haze','Bruma',.35,true,false],['halftone','Trama de puntos',.35,true,false],['leak-top','Fuga superior',.5,true,false],
+ ['paper-reveal','Papel rasgado animado',.85,false,true],['strip-reveal','Revelación por franjas',.85,false,true]
 ].map(([id,label,amount,texture,animated])=>Object.freeze({id,label,amount,texture,animated})))
 const visualEffectIds=new Set(visualEffectCatalog.map(e=>e.id))
 export const visualEffectLimit=3
@@ -1089,7 +1107,29 @@ export function drawVisualEffects(ctx,raw,time=0,still=false){
     ctx.fillStyle='#000';ctx.globalAlpha=a*(.025+.025*Math.sin(t*2*Math.PI*.55));ctx.fillRect(0,0,w,h)
    }else{
     const c=snapshotEffectCanvas(ctx,w,h);if(!c)throw Error('El navegador no permite este efecto Canvas.')
-    if(e.id==='zoom-pulse'||e.id==='shake'){
+    if(e.id==='paper-reveal'||e.id==='strip-reveal'){
+     // A slow, deterministic reveal from the start of the rendered timeline.
+     // Intensity blends the masked result with the untouched frame.
+     const p=still?1:Math.min(1,t/1.1),q=p*p*(3-2*p)
+     ctx.globalAlpha=a;ctx.fillStyle='#08080a';ctx.fillRect(0,0,w,h)
+     ctx.globalAlpha=a
+     if(e.id==='paper-reveal'){
+      const edge=(i)=>Math.sin(i*2.37)*.009+Math.sin(i*5.1)*.005
+      const half=h*(.008+.145*q),center=x=>h*(.60-.20*x),count=48
+      ctx.beginPath()
+      for(let i=0;i<=count;i++){const x=i/count,y=center(x)-half+edge(i)*h;i===0?ctx.moveTo(x*w,y):ctx.lineTo(x*w,y)}
+      for(let i=count;i>=0;i--){const x=i/count;ctx.lineTo(x*w,center(x)+half+edge(i+17)*h)}
+      ctx.closePath();ctx.save();ctx.clip()
+      const z=1+.045*q
+      ctx.drawImage(c,(w-w*z)/2,(h-h*z)/2,w*z,h*z)
+      ctx.restore();ctx.strokeStyle='#f5f3ed';ctx.lineWidth=Math.max(2,b*.012);ctx.lineJoin='round';ctx.stroke()
+     }else{
+      for(let i=0;i<3;i++){
+       const u=Math.max(0,Math.min(1,(p-i*.12)/.76)),ease=u*u*(3-2*u),bh=h*.17,y=h*(.22+i*.19),shift=(i%2?-1:1)*(1-ease)*w*.25
+       ctx.save();ctx.beginPath();ctx.rect(0,y,w*ease,bh);ctx.clip();ctx.drawImage(c,shift,0,w,h);ctx.restore()
+      }
+     }
+    }else if(e.id==='zoom-pulse'||e.id==='shake'){
      const z=e.id==='zoom-pulse'?1+a*.075*(1+Math.sin(t*2.2))/2:1+a*.055
      const dx=e.id==='shake'?Math.sin(t*3.2)*b*.016*a:0,dy=e.id==='shake'?Math.cos(t*2.7)*b*.014*a:0
      ctx.drawImage(c,(w-w*z)/2+dx,(h-h*z)/2+dy,w*z,h*z)

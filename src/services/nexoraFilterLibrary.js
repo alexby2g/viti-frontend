@@ -8,7 +8,7 @@ export const filterCategories=[
  {label:'Natural',value:'natural'},{label:'Vintage',value:'vintage'},{label:'Analógico',value:'analog'},
  {label:'Cine',value:'cine'},{label:'Neón',value:'neon'},{label:'Blanco y negro',value:'bn'},
  {label:'Retratos',value:'portrait'},{label:'Moderno',value:'moderno'},{label:'Gaming',value:'gaming'},
- {label:'Redes sociales',value:'social'},{label:'Glitch',value:'glitch'}
+ {label:'Redes sociales',value:'social'},{label:'Glitch',value:'glitch'}, {label:'Película',value:'pelicula'},{label:'Tendencias',value:'tendencias'},{label:'Temáticos',value:'tematicos'}
 ]
 const extraCategories={
  normal:['natural'],natural:['natural'],cinema:['cine'],warm:['portrait'],mono:['bn'],vivid:['moderno'],
