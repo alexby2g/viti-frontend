@@ -41,6 +41,9 @@ jobs:
       - name: Lint
         run: npm run lint -- --max-warnings=50
 
+      - name: Nexora textures, favorites and photo backup smoke
+        run: npm run test:nexora-media-tools
+
       - name: VITI stability smoke
         run: npm run test:viti-stability
 

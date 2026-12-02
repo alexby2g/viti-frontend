@@ -11,7 +11,15 @@ let chrome,server,socket
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const chromeBin=process.env.CHROME_BIN||execFileSync('bash',['-c','command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser'],{encoding:'utf8'}).trim()
 async function browserCheck(){
- const moduleAt=path=>import(new URL(path,document.baseURI).href)
+ // Chrome may publish the DevTools target before the document finishes navigating.
+ // Wait for a real HTTP base URL so module imports never resolve against about:blank.
+ let baseUrl=''
+ for(let i=0;i<100;i++){
+  if(document.baseURI.startsWith('http://')||document.baseURI.startsWith('https://')){baseUrl=document.baseURI;break}
+  await new Promise(resolve=>setTimeout(resolve,25))
+ }
+ if(!baseUrl)throw Error('Chrome test page did not finish navigation before media checks.')
+ const moduleAt=path=>import(new URL(path,baseUrl).href)
  const {drawMultiPhoto}=await moduleAt('/src/services/nexoraMultiPhoto.js')
  const {recordMultiVideo}=await moduleAt('/src/services/nexoraMultiVideo.js')
  const {tryGpuVignette,releaseGpuVignette}=await moduleAt('/src/services/nexoraGpuVignette.js')
