@@ -526,7 +526,7 @@ test('narration previews only explicitly local voices and keeps playback separat
 
 test('thumbnail layouts preserve format dimensions, bound settings and cover original image',async()=>{const {thumbnailPresets,thumbnailSizes,thumbnailSettings,thumbnailCrop,thumbnailLines}=await import('../src/services/nexoraThumbnail.js');assert.equal(thumbnailPresets.length,8);assert.equal(thumbnailSizes.length,4);const p=thumbnailSettings({preset:'history',size:999,zoom:0,bg:'invalid',format:'bad'});assert.equal(p.size,150);assert.equal(p.zoom,1);assert.equal(p.bg,'#352719');assert.equal(p.format,'youtube');assert.deepEqual(thumbnailCrop(100,100,200,100),[0,-50,200,200]);assert.deepEqual(thumbnailCrop(100,100,200,100,1,0,1),[0,-100,200,200]);assert.deepEqual(thumbnailLines('uno dos tres',t=>t.length,7),['uno dos','tres']);assert.throws(()=>thumbnailCrop(0,100,200,100))})
 
-test('FX Pro persists creative filters and new transitions in clips, templates and montage projects',()=>{assert.equal(creativeFilterModes.length,63);assert.deepEqual(creativeFilterModes.slice(0,16),['normal','cinema','warm','mono','vivid','vhs','glitch','vignette','lightleak','dream','super8','disposable','camcorder','filmmono','filmwarm','instant']);assert.equal(transitionModes.length,7);for(const filter of ['vhs','glitch','vignette','lightleak','dream']){assert.equal(cleanClipLook({filter}).filter,filter);assert.equal(cleanPersonalProduction({id:'fx',name:'FX',baseId:'cinema',copy:{},visual:{filter,transition:'warmdip'}}).visual.filter,filter)}for(const mode of ['curtain','wipe','warmdip']){assert.equal(transitionAt(mode,0,4),1);assert.equal(transitionAt(mode,2,4),0);assert.equal(transitionAt(mode,4,4),1)}assert.equal(cleanClipLook({filter:'invalid'}).filter,'normal')})
+test('FX Pro persists creative filters and new transitions in clips, templates and montage projects',()=>{assert.equal(creativeFilterModes.length,80);assert.deepEqual(creativeFilterModes.slice(0,16),['normal','cinema','warm','mono','vivid','vhs','glitch','vignette','lightleak','dream','super8','disposable','camcorder','filmmono','filmwarm','instant']);assert.equal(transitionModes.length,7);for(const filter of ['vhs','glitch','vignette','lightleak','dream']){assert.equal(cleanClipLook({filter}).filter,filter);assert.equal(cleanPersonalProduction({id:'fx',name:'FX',baseId:'cinema',copy:{},visual:{filter,transition:'warmdip'}}).visual.filter,filter)}for(const mode of ['curtain','wipe','warmdip']){assert.equal(transitionAt(mode,0,4),1);assert.equal(transitionAt(mode,2,4),0);assert.equal(transitionAt(mode,4,4),1)}assert.equal(cleanClipLook({filter:'invalid'}).filter,'normal')})
 test('FX Pro overlays are deterministic and preserve canvas state',()=>{const run=(mode,time)=>{const calls=[];const g={addColorStop:(...x)=>calls.push(x)};const ctx={canvas:{width:1280,height:720},save:()=>calls.push('save'),restore:()=>calls.push('restore'),fillRect:(...x)=>calls.push(x),createLinearGradient:()=>g,createRadialGradient:()=>g};drawCreativeOverlay(ctx,mode,time);return calls};for(const mode of ['vhs','glitch','vignette','lightleak','dream']){const a=run(mode,2);assert.deepEqual(a,run(mode,2));assert.equal(a[0],'save');assert.equal(a.at(-1),'restore');assert.ok(a.length>2)}assert.deepEqual(run('normal',0),[])})
 
 test('procedural sound assets generate bounded deterministic PCM WAV files',async()=>{const {soundAssets,soundAssetWav}=await import('../src/services/nexoraAssets.js');assert.equal(soundAssets.length,20);assert.equal(new Set(soundAssets.map(s=>s.id)).size,20);assert.equal(soundAssets.filter(s=>s.kind==='music').length,4);for(const s of soundAssets){const a=soundAssetWav(s.id),b=soundAssetWav(s.id),v=new DataView(a);assert.deepEqual(new Uint8Array(a),new Uint8Array(b));assert.equal(String.fromCharCode(...new Uint8Array(a,0,4)),'RIFF');assert.equal(v.getUint32(24,true),24000);assert.equal(v.getUint16(34,true),16);assert.equal(v.getUint32(40,true),Math.round(24000*s.duration)*2);assert.equal(v.getInt16(44,true),0);let peak=0;for(let i=44;i<a.byteLength;i+=2)peak=Math.max(peak,Math.abs(v.getInt16(i,true)));assert.ok(peak>0&&peak<=17040)}assert.throws(()=>soundAssetWav('unknown'))})
@@ -991,8 +991,8 @@ test('long montage supports 30 minutes, preserves project and soundtrack offsets
 test('Effects Pack color catalog is shared by photo, video and montage with safe stable IDs',async()=>{
  const {packColorFilters,packColorFilter,findCreativeFilters,creativeFilters}=await import(projectUrl)
  const {photoLooks,photoSettings,drawPhoto}=await import('../src/services/nexoraPhoto.js')
- assert.equal(packColorFilters.length,47);assert.equal(new Set(packColorFilters.map(p=>p.value)).size,47);assert.equal(new Set(packColorFilters.map(p=>p.filter)).size,47)
- assert.equal(photoLooks.length,53);assert.equal(creativeFilters.length,63)
+ assert.equal(packColorFilters.length,64);assert.equal(new Set(packColorFilters.map(p=>p.value)).size,64);assert.equal(new Set(packColorFilters.map(p=>p.filter)).size,64)
+ assert.equal(photoLooks.length,70);assert.equal(creativeFilters.length,80)
  assert.equal(packColorFilter('constructor'),'');assert.equal(packColorFilter('url(https://invalid.example)'),'')
  assert.ok(findCreativeFilters(creativeFilters,'NEÓN').some(p=>p.value==='pack-cyberpunk'))
  assert.ok(findCreativeFilters(creativeFilters,'blanco negro').some(p=>p.value==='pack-noir'))
@@ -1151,13 +1151,13 @@ test('visual effects provide bounded Canvas equivalents and preserve editable se
  const {visualEffectCatalog,cleanVisualEffects,drawVisualEffects}=await import(projectUrl)
  const {photoSettings}=await import('../src/services/nexoraPhoto.js')
  assert.equal(visualEffectCatalog.filter(x=>x.texture).length,11)
- assert.equal(visualEffectCatalog.filter(x=>x.animated).length,14)
+ assert.equal(visualEffectCatalog.filter(x=>x.animated).length,16)
  const raw=[{id:'grain',amount:2},{id:'grain',amount:.3},{id:'vignette',amount:-1},{id:'dust'}]
  assert.deepEqual(cleanVisualEffects(raw),[{id:'grain',amount:1},{id:'vignette',amount:0}])
  assert.deepEqual(photoSettings({visualEffects:raw}).visualEffects,cleanVisualEffects(raw))
  assert.deepEqual(cleanClipLook({visualEffects:raw}).visualEffects,cleanVisualEffects(raw))
  const calls=[],g={addColorStop(){}},ctx={canvas:{width:640,height:360},save(){calls.push('save')},restore(){calls.push('restore')},fillRect(){calls.push('fill')},createLinearGradient(){return g},createRadialGradient(){return g},beginPath(){},arc(){},fill(){calls.push('fill')}}
- for(const effect of visualEffectCatalog.filter(e=>!['zoom-pulse','shake','glitch-slices','blur-edges'].includes(e.id))){calls.length=0;drawVisualEffects(ctx,[{id:effect.id,amount:.5}],2);assert.equal(calls[0],'save');assert.equal(calls.at(-1),'restore');assert.ok(calls.includes('fill'),effect.id)}
+ for(const effect of visualEffectCatalog.filter(e=>!['zoom-pulse','shake','glitch-slices','blur-edges','paper-reveal','strip-reveal'].includes(e.id))){calls.length=0;drawVisualEffects(ctx,[{id:effect.id,amount:.5}],2);assert.equal(calls[0],'save');assert.equal(calls.at(-1),'restore');assert.ok(calls.includes('fill'),effect.id)}
  calls.length=0;drawVisualEffects(ctx,[{id:'grain',amount:0}]);assert.equal(calls.length,0)
 })
 
@@ -1354,4 +1354,21 @@ test('4K geometry preserves HD profiles and caps UHD source dimensions',()=>{
  assert.deepEqual(outputSize(7680,4320,2160,'original'),[3840,2160])
  assert.deepEqual(outputSize(1920,1080,1080,'original'),[1920,1080])
  assert.deepEqual(outputSize(1280,720,720,'wide'),[1280,720])
+})
+
+test('pack 1.1 includes the 17 new film, trend and seasonal looks and preserves IDs',async()=>{
+ const {packColorFilters,scaleFilterRecipe}=await import(projectUrl)
+ for(const id of ['portra-400','fuji-400h','ilford-hp5','cinestill-800t','agfa-vista','pelicula-quemada','soft-girl','dark-academia','coastal-grandma','old-money','indie-film','bimbo-core','halloween','navidad','verano-playa','terror','sueno-pastel']){
+  const p=packColorFilters.find(x=>x.value==='pack-'+id);assert.ok(p,id);assert.equal(scaleFilterRecipe(p.filter,100),p.filter)
+ }
+})
+test('paper and strip reveals persist as bounded animated effects and render through shared canvas',async()=>{
+ const {cleanVisualEffects,drawVisualEffects}=await import(projectUrl)
+ const stack=cleanVisualEffects([{id:'paper-reveal',amount:2},{id:'strip-reveal',amount:.8}])
+ assert.deepEqual(stack,[{id:'paper-reveal',amount:1},{id:'strip-reveal',amount:.8}])
+ const calls=[],scratch={width:320,height:180,getContext:()=>({clearRect(){},drawImage(){}})}
+ const ctx={canvas:{width:320,height:180,ownerDocument:{createElement:()=>scratch}},save(){calls.push('save')},restore(){calls.push('restore')},fillRect(){calls.push('fill')},beginPath(){},moveTo(){},lineTo(){},closePath(){},clip(){calls.push('clip')},drawImage(){calls.push('image')},stroke(){calls.push('stroke')},rect(){}}
+ drawVisualEffects(ctx,stack,.65)
+ assert.ok(calls.includes('stroke'));assert.ok(calls.includes('clip'));assert.ok(calls.includes('image'))
+ assert.equal(calls.filter(x=>x==='save').length,calls.filter(x=>x==='restore').length)
 })
