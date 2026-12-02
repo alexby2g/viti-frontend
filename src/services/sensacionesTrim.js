@@ -4,7 +4,7 @@ import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSe
 import {mixSoundCues} from './nexoraAssets'
 import {longSingleRange,longExportLimit,createLongChunkSink,validateLongCreative} from './nexoraLongExport'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
-export function trimMime(){return typeof MediaRecorder!=='undefined'?choices.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
+export function trimMime(quality=720){const candidates=quality===2160?['video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:choices;return typeof MediaRecorder!=='undefined'?candidates.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
 }
@@ -63,6 +63,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     const clips=assembly||(diskSink?[longSingleRange(start,end,video.duration,speed)]:normalizeSegments(segments||[{start,end}],video.duration)),total=clips.reduce((sum,c)=>sum+clipOutputDuration(c,speed),0)
     const seek=async time=>{if(Math.abs(video.currentTime-time)>.005)await waitEvent(video,'seeked',()=>{video.currentTime=time},signal)}
     const outputDuration=total
+    if(maxHeight===2160&&(diskSink||assembly||outputDuration>30))throw Error('4K experimental: exporta un clip de hasta 30 segundos, sin montaje ni exportación directa a disco.')
     if(outputDuration>(diskSink?longExportLimit:300)||outputDuration<.5)throw new Error(diskSink?'La duración final debe estar entre 0,5 segundos y 30 minutos.':'La duración final debe estar entre 0,5 segundos y 5 minutos.')
     if(diskSink&&longCreative)validateLongCreative({segments,montage,secondaryFile,soundCues,options,voiceFile,voiceOffset,total:outputDuration})
     if(options.cues?.some(c=>c.end>outputDuration+.02))throw new Error('Hay subtítulos fuera de la duración final.')
@@ -105,8 +106,8 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(stream)visual.getAudioTracks().forEach(t=>t.stop())
     const combined=new MediaStream([...visual.getVideoTracks(),...(stream?.getAudioTracks()||[])])
     stream=combined
-    const mime=trimMime()
-    recorder=new MediaRecorder(combined,{mimeType:mime,videoBitsPerSecond:maxHeight===1080?4000000:2500000,audioBitsPerSecond:128000})
+    const mime=trimMime(maxHeight)
+    recorder=new MediaRecorder(combined,{mimeType:mime,videoBitsPerSecond:maxHeight===2160?16000000:maxHeight===1080?4000000:2500000,audioBitsPerSecond:128000})
     const chunks=[];let bytes=0
     return await new Promise((resolve,reject)=>{
       let failure=null,finished=false,index=0,elapsed=0,seeking=false,lastTime=clips[0].start,lastAdvance=performance.now(),holdStarted=0
