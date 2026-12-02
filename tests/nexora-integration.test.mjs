@@ -29,7 +29,7 @@ test('new logo assets are present and no default slogan is rendered',()=>{
 })
 
 test('client portal includes private project material and professional navigation',()=>{
-  const portal=read('src/pages/NexoraCustomerPage.vue');const admin=read('src/components/NexoraCustomerAdmin.vue');const header=read('src/components/SensacionesPublicHeader.vue');assert.match(portal,/<h1>Portal de clientes<\/h1>/);assert.ok(portal.includes('<NexoraCustomerAttachments'));assert.ok(admin.includes('<NexoraCustomerAttachments'));assert.match(header,/label="Portal de clientes"/);assert.ok(existsSync(new URL('../src/components/NexoraCustomerAttachments.vue',import.meta.url)))
+  const portal=read('src/pages/NexoraCustomerPage.vue');const admin=read('src/components/NexoraCustomerAdmin.vue');const header=read('src/components/SensacionesPublicHeader.vue');assert.match(portal,/<h1(?:\s[^>]*)?>Portal de clientes<\/h1>/);assert.ok(portal.includes('<NexoraCustomerAttachments'));assert.ok(admin.includes('<NexoraCustomerAttachments'));assert.match(header,/label="Portal de clientes"/);assert.ok(existsSync(new URL('../src/components/NexoraCustomerAttachments.vue',import.meta.url)))
 })
 
 test('first client dashboard opens the request form only once and guides material submission',()=>{const portal=read('src/pages/NexoraCustomerPage.vue');assert.match(portal,/if\(initialDashboard\)\{initialDashboard=false;if\(page\.value===1&&!threads\.value\.length&&canRequest\.value\)newThread\.value=true\}/);assert.ok(portal.includes('PASO 1 DE 2'));assert.ok(portal.includes('Material del proyecto'));assert.ok(portal.includes('await open(data.id)'))})
@@ -67,4 +67,27 @@ test('Nexora service worker excludes API, private media and signed requests from
 test('timeline offers touch scrubbing and accessible keyboard positioning without bypassing export guard',()=>{
   const editor=read('src/components/SensacionesVideoEditor.vue')
   for(const token of ['startTimelineScrub','moveTimelineScrub','endTimelineScrub','stepTimeline','role="slider"','touch-action:pan-y','working.value||voiceActive.value'])assert.ok(editor.includes(token),token)
+})
+
+test('Nexora comic identity uses vector lettering and isolates the creative palette',async()=>{
+ const {NEXORA_PALETTE,publicBrandSettings,nexoraDraft}=await import('../src/services/nexoraBrand.js')
+ assert.equal(NEXORA_PALETTE.primary,'#16D3D6')
+ assert.equal(NEXORA_PALETTE.secondary,'#F4C61D')
+ const old={brand:'Nexora Studio',primary:'#FF7800',secondary:'#FFB800',logo_url:'/custom-logo.png',intro_id:8}
+ assert.equal(publicBrandSettings(old).primary,NEXORA_PALETTE.primary)
+ assert.equal(publicBrandSettings(old).logo_url,old.logo_url)
+ assert.equal(publicBrandSettings(old).intro_id,8)
+ assert.equal(old.primary,'#FF7800')
+ assert.equal(publicBrandSettings({...old,primary:'#123456'}).primary,'#123456')
+ assert.equal(nexoraDraft({}).primary,NEXORA_PALETTE.primary)
+ for(const file of ['nexora-logo.svg','nexora-brand.svg','nexora-favicon.svg','nexora-icon-192.svg','nexora-icon-512.svg']){
+  const svg=read('public/'+file);for(const color of ['#16D3D6','#F4C61D','#FF2B6A','#101014'])assert.ok(svg.includes(color),file+' '+color)
+  assert.doesNotMatch(svg,/<script|<foreignObject|https?:\/\/(?!www\.w3\.org\/2000\/svg)/i)
+ }
+ const css=read('src/css/nexora-comic.scss')
+ assert.match(css,/\.nexora-comic/)
+ assert.doesNotMatch(css,/:root|\.viti-page|\.viti-drawer/)
+ assert.match(css,/-webkit-text-stroke/)
+ assert.ok(read('src/pages/SensacionesLandingPage.vue').includes('nx-wordmark'))
+ assert.ok(read('src/pages/SensacionesStudioPage.vue').includes('nexora-comic'))
 })
