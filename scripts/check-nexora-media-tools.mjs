@@ -115,4 +115,12 @@ assert.match(studioPage,/printSecurityReport/,'El centro de seguridad debe permi
 assert.match(studioPage,/securityOverview\.summary/,'El panel debe mostrar indicadores de seguridad')
 assert.match(studioPage,/securityOverview.admin_alerts/,'El panel debe destacar cambios administrativos importantes')
 
+const securityNotifications=await readFile(new URL('../src/components/NexoraSecurityNotifications.vue',import.meta.url),'utf8')
+assert.ok(studioPage.includes('NexoraSecurityNotifications'),'La bandeja debe estar integrada en Nexora')
+assert.ok(studioPage.includes('securityUnread'),'El menú debe mostrar avisos pendientes')
+assert.ok(securityNotifications.includes('/sensaciones/studio/security/notifications'),'La bandeja debe leer eventos privados')
+assert.ok(securityNotifications.includes('/sensaciones/studio/security/web-sessions'),'La bandeja debe consultar sesiones web')
+assert.ok(securityNotifications.includes('current_password:password.value,codigo_secreto:secret.value'),'La revocación web debe requerir ambas confirmaciones')
+assert.ok(securityNotifications.includes("password.value='';secret.value='';working.value=false"),'Las credenciales deben limpiarse después de cada intento')
+
 console.log('Nexora media tools smoke: PASS')

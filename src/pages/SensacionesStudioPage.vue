@@ -18,7 +18,7 @@
       <button :class="{'nav-active':activeSection==='creators'}" :aria-current="activeSection==='creators'?'page':undefined" :disabled="busy" @click="goSection('creators')"><q-icon name="badge"/> Perfiles de creadores</button>
       <button :class="{'nav-active':activeSection==='estado'}" :aria-current="activeSection==='estado'?'page':undefined" @click="goSection('estado')"><q-icon name="monitor_heart"/> Estado del estudio</button>
       <button :class="{'nav-active':activeSection==='control'}" :aria-current="activeSection==='control'?'page':undefined" :disabled="busy" @click="goSection('control')"><q-icon name="storage"/> Almacenamiento y control</button>
-       <button v-if="auth.user?.rol==='superadmin'" :class="{'nav-active':activeSection==='security'}" :aria-current="activeSection==='security'?'page':undefined" :disabled="busy" @click="goSection('security')"><q-icon name="shield"/> Centro de seguridad</button>
+       <button v-if="auth.user?.rol==='superadmin'" :class="{'nav-active':activeSection==='security'}" :aria-current="activeSection==='security'?'page':undefined" :disabled="busy" @click="goSection('security')"><q-icon name="shield"/> Centro de seguridad <span v-if="securityUnread" class="nav-count">{{securityUnread}}</span></button>
       <div class="nav-label">OTROS ESPACIOS</div>
       <router-link to="/panel" class="legacy-link"><q-icon name="inventory_2"/> <span>Gestión anterior · Viti<small>Clientes, sistemas y pagos</small></span><q-icon name="chevron_right"/></router-link>
       <div class="rail-bottom"><router-link to="/"><q-icon name="public"/> Ver sitio público</router-link><button :disabled="busy" @click="logout"><q-icon name="logout"/> Cerrar sesión</button></div>
@@ -176,6 +176,7 @@
           <q-input dark outlined dense v-model="securityTo" type="date" label="Hasta"/>
           <q-btn color="deep-orange" icon="download" label="Descargar CSV" type="submit" no-caps/>
         </q-form>
+        <NexoraSecurityNotifications v-if="auth.user?.rol==='superadmin' && auth.user?.id" :key="auth.user.id" :user-id="auth.user.id" :active="activeSection==='security'" @unread="securityUnread=$event"/>
         <q-spinner v-if="securityLoading" color="deep-orange" size="36px"/>
         <template v-else-if="securityOverview">
           <div class="security-stats">
@@ -333,6 +334,7 @@ import NexoraBatchUpload from '../components/NexoraBatchUpload.vue'
 import NexoraCommunityModeration from '../components/NexoraCommunityModeration.vue'
 import NexoraCreatorAdmin from '../components/NexoraCreatorAdmin.vue'
 import NexoraControlCenter from '../components/NexoraControlCenter.vue'
+import NexoraSecurityNotifications from '../components/NexoraSecurityNotifications.vue'
 import NexoraCustomerAdmin from '../components/NexoraCustomerAdmin.vue'
 const router=useRouter(),auth=useAuthStore()
 const overview=ref(null),title=ref(''),description=ref(''),file=ref(null),items=ref([]),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false),page=ref(1),last=ref(1),progress=ref(0)
@@ -381,6 +383,7 @@ const deleteDialog=ref(false),deleteTarget=ref(null),deletePassword=ref(''),dele
 const trashItems=ref([]),trashTotal=ref(0),trashPage=ref(1),trashLast=ref(1),trashLoading=ref(false)
 const activityItems=ref([]),activityTotal=ref(0),activityPage=ref(1),activityLast=ref(1),activityLoading=ref(false)
 const activitySearch=ref(''),activityAction=ref(''),activityFrom=ref(''),activityTo=ref('')
+const securityUnread=ref(0)
 const securityOverview=ref(null),securitySessions=ref([]),securitySessionsTotal=ref(0),securitySessionsPage=ref(1),securitySessionsLast=ref(1)
 const securityLoading=ref(false),securitySessionsLoading=ref(false),securitySessionSearch=ref('')
 const securityRevokeDialog=ref(false),securityRevokeMode=ref('session'),securityRevokeTarget=ref(null),securityRevokePassword=ref(''),securityRevokeError=ref(''),securityRevokeBusy=ref(false)
