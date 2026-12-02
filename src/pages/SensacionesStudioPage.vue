@@ -18,6 +18,7 @@
       <button :class="{'nav-active':activeSection==='creators'}" :aria-current="activeSection==='creators'?'page':undefined" :disabled="busy" @click="goSection('creators')"><q-icon name="badge"/> Perfiles de creadores</button>
       <button :class="{'nav-active':activeSection==='estado'}" :aria-current="activeSection==='estado'?'page':undefined" @click="goSection('estado')"><q-icon name="monitor_heart"/> Estado del estudio</button>
       <button :class="{'nav-active':activeSection==='control'}" :aria-current="activeSection==='control'?'page':undefined" :disabled="busy" @click="goSection('control')"><q-icon name="storage"/> Almacenamiento y control</button>
+       <button v-if="auth.user?.rol==='superadmin'" :class="{'nav-active':activeSection==='security'}" :aria-current="activeSection==='security'?'page':undefined" :disabled="busy" @click="goSection('security')"><q-icon name="shield"/> Centro de seguridad</button>
       <div class="nav-label">OTROS ESPACIOS</div>
       <router-link to="/panel" class="legacy-link"><q-icon name="inventory_2"/> <span>Gestión anterior · Viti<small>Clientes, sistemas y pagos</small></span><q-icon name="chevron_right"/></router-link>
       <div class="rail-bottom"><router-link to="/"><q-icon name="public"/> Ver sitio público</router-link><button :disabled="busy" @click="logout"><q-icon name="logout"/> Cerrar sesión</button></div>
@@ -157,6 +158,115 @@
         </div>
         <q-pagination v-if="activityLast>1" v-model="activityPage" :max="activityLast" color="deep-orange" @update:model-value="loadActivity"/>
       </section>
+      <section v-show="activeSection==='security'" id="security" class="section security-panel">
+        <div class="section-title">
+          <div><h2>Centro de seguridad</h2><span>Control de accesos, sesiones y cambios de permisos</span></div>
+          <div class="security-actions no-print">
+            <q-btn outline color="grey-4" icon="refresh" label="Actualizar" no-caps :loading="securityLoading||securitySessionsLoading" @click="loadSecurity"/>
+            <q-btn outline color="deep-orange" icon="table_view" label="Exportar para Excel" no-caps @click="exportSecurityCsv"/>
+            <q-btn flat color="grey-4" icon="picture_as_pdf" label="Imprimir / PDF" no-caps @click="printSecurityReport"/>
+          </div>
+        </div>
+        <q-banner rounded class="security-banner">
+          <template #avatar><q-icon name="verified_user" size="26px"/></template>
+          La revisión detecta 5 o más intentos fallidos desde una misma dirección IP en 15 minutos. Las alertas son preventivas: no se bloquean cuentas automáticamente para evitar interrumpir accesos legítimos.
+        </q-banner>
+        <q-form class="security-export-filter no-print" @submit.prevent="exportSecurityCsv">
+          <q-input dark outlined dense v-model="securityFrom" type="date" label="Exportar desde"/>
+          <q-input dark outlined dense v-model="securityTo" type="date" label="Hasta"/>
+          <q-btn color="deep-orange" icon="download" label="Descargar CSV" type="submit" no-caps/>
+        </q-form>
+        <q-spinner v-if="securityLoading" color="deep-orange" size="36px"/>
+        <template v-else-if="securityOverview">
+          <div class="security-stats">
+            <article class="security-stat"><span>Accesos rechazados · 24 h</span><strong>{{securityOverview.summary?.failed_logins_24h??0}}</strong><small>Intentos de autenticación fallidos</small></article>
+            <article class="security-stat"><span>Accesos correctos · 24 h</span><strong>{{securityOverview.summary?.successful_logins_24h??0}}</strong><small>Sesiones web y de escritorio</small></article>
+            <article class="security-stat"><span>Sesiones de dispositivos</span><strong>{{securityOverview.summary?.active_native_sessions??0}}</strong><small>Tokens nativos vigentes</small></article>
+            <article class="security-stat" :class="{'security-stat-alert':securityOverview.summary?.suspicious_ips_15m>0}"><span>IP con actividad repetida · 15 min</span><strong>{{securityOverview.summary?.suspicious_ips_15m??0}}</strong><small>Umbral de 5 intentos por IP</small></article>
+          </div>
+          <div v-if="securityOverview.alerts?.length" class="security-alerts">
+            <div class="security-subtitle"><h3>Alertas de acceso</h3><q-badge color="negative">{{securityOverview.alerts.length}} IP con actividad repetida</q-badge></div>
+            <article v-for="alert in securityOverview.alerts" :key="alert.ip" class="security-alert">
+              <q-icon name="gpp_maybe" color="negative" size="24px"/>
+              <div><strong>{{alert.ip}}</strong><small>{{alert.attempts}} intentos fallidos · último: {{formatTrashDate(alert.last_attempt)}}</small></div>
+            </article>
+          </div>
+          <div v-else class="security-clear"><q-icon name="shield_check" size="20px"/> No se detectan IP que superen el umbral de intentos fallidos en los últimos 15 minutos.</div>
+          <div v-if="securityOverview.admin_alerts?.length" class="security-admin-alerts">
+            <div class="security-subtitle"><h3>Operaciones administrativas importantes</h3><q-badge color="warning">{{securityOverview.admin_alerts.length}} cambios · 24 h</q-badge></div>
+            <article v-for="event in securityOverview.admin_alerts" :key="event.id" class="security-alert">
+              <q-icon :name="event.action.includes('permisos')?'admin_panel_settings':'manage_accounts'" color="warning" size="22px"/>
+              <div><strong>{{event.label}}</strong><small>{{event.description||event.label}}</small><small>{{event.actor}} · {{formatTrashDate(event.created_at)}}<template v-if="event.ip"> · IP {{event.ip}}</template></small></div>
+            </article>
+          </div>
+          <div class="security-columns">
+            <section class="security-subpanel">
+              <div class="security-subtitle"><h3>Intentos rechazados recientes</h3><span>Últimos 7 días</span></div>
+              <div v-if="!securityOverview.recent_failures?.length" class="security-empty">No hay intentos fallidos recientes registrados.</div>
+              <article v-for="event in securityOverview.recent_failures||[]" :key="event.id" class="security-event">
+                <q-icon name="lock" color="negative"/>
+                <div><strong>{{event.label}}</strong><small>{{event.actor}} · {{event.reason||'Intento rechazado'}}</small><small>IP {{event.ip||'no disponible'}} · {{formatTrashDate(event.created_at)}}</small></div>
+              </article>
+            </section>
+            <section class="security-subpanel">
+              <div class="security-subtitle"><h3>Actividad administrativa</h3><span>Últimos 30 días</span></div>
+              <div v-if="!securityOverview.recent_activity?.length" class="security-empty">Todavía no hay eventos administrativos recientes.</div>
+              <article v-for="event in securityOverview.recent_activity||[]" :key="event.id" class="security-event">
+                <q-icon :name="event.action.includes('permisos')?'admin_panel_settings':event.action.includes('sesion')?'devices':'manage_accounts'" color="deep-orange"/>
+                <div><strong>{{event.label}}</strong><small>{{event.description||event.label}}</small><small>{{event.actor}} · {{formatTrashDate(event.created_at)}}<template v-if="event.ip"> · IP {{event.ip}}</template></small></div>
+              </article>
+            </section>
+          </div>
+          <div class="security-sessions-heading">
+            <div><h3>Sesiones de dispositivos</h3><span>{{securitySessionsTotal}} sesiones registradas</span></div>
+            <q-btn flat color="deep-orange" icon="refresh" label="Actualizar sesiones" no-caps :loading="securitySessionsLoading" @click="loadSecuritySessions"/>
+          </div>
+          <q-form class="security-session-filter no-print" @submit.prevent="applySecuritySessionSearch">
+            <q-input dark outlined dense clearable v-model="securitySessionSearch" label="Buscar usuario o rol"/>
+            <q-btn color="deep-orange" type="submit" label="Buscar" no-caps :disable="securitySessionsLoading"/>
+            <q-btn flat color="grey-4" label="Limpiar" no-caps :disable="securitySessionsLoading" @click="resetSecuritySessionSearch"/>
+          </q-form>
+          <q-spinner v-if="securitySessionsLoading" color="deep-orange" size="30px"/>
+          <div v-else-if="!securitySessions.length" class="security-empty">No hay sesiones nativas activas para mostrar.</div>
+          <div v-else class="security-session-list">
+            <article v-for="session in securitySessions" :key="session.id" class="security-session">
+              <div class="security-device"><q-icon :name="session.platform==='android'?'phone_android':session.platform==='ios'?'phone_iphone':session.platform==='windows'?'desktop_windows':session.platform==='macos'?'laptop_mac':'devices'" size="25px"/></div>
+              <div class="security-session-copy">
+                <div class="security-session-title"><strong>{{session.user_name||session.username}}</strong><q-badge :color="session.user_status==='activo'?'positive':'warning'">{{session.user_status}}</q-badge><q-badge v-if="session.current_user" color="info">Sesión actual</q-badge></div>
+                <small>@{{session.username}} · {{session.role}} · {{session.platform}}</small>
+                <small>{{session.device_label}} · Creada {{formatTrashDate(session.created_at)}}</small>
+                <small>Último uso: {{formatTrashDate(session.last_used_at)}} · Expira: {{formatTrashDate(session.expires_at)}}</small>
+              </div>
+              <div class="security-session-actions no-print">
+                <q-btn flat dense color="negative" icon="logout" label="Revocar" no-caps :disable="session.current_user" @click="requestSecurityRevoke(session)"/>
+                <q-btn flat dense color="deep-orange" icon="phonelink_erase" label="Cerrar todas" no-caps @click="requestSecurityRevokeUser(session)"/>
+              </div>
+            </article>
+          </div>
+          <q-pagination v-if="securitySessionsLast>1" v-model="securitySessionsPage" :max="securitySessionsLast" color="deep-orange" @update:model-value="loadSecuritySessions"/>
+          <p class="security-footnote">Por seguridad, el panel no muestra tokens, contraseñas ni identificadores completos de dispositivos. Para revocar una sesión se vuelve a solicitar la contraseña actual del superadministrador.</p>
+        </template>
+        <div v-else class="empty-state"><q-icon name="shield" size="44px"/><h3>Centro de seguridad no disponible</h3><p>Actualiza el panel para consultar los accesos y sesiones.</p></div>
+      </section>
+      <q-dialog v-model="securityRevokeDialog" persistent>
+        <q-card dark class="dialog delete-dialog">
+          <q-card-section>
+            <div class="delete-heading"><q-icon name="security" color="negative" size="25px"/><h2>{{securityRevokeMode==='user'?'Cerrar sesiones del usuario':'Revocar sesión del dispositivo'}}</h2></div>
+            <p v-if="securityRevokeTarget">Se {{securityRevokeMode==='user'?'cerrarán las sesiones nativas de':'revocará el acceso de'}} <strong>{{securityRevokeTarget.user_name||securityRevokeTarget.username}}</strong>. {{securityRevokeMode==='user'?'La sesión web del panel no se modifica.':'El dispositivo tendrá que volver a iniciar sesión.'}}</p>
+            <p class="delete-hint">Confirma tu contraseña actual. No se almacena ni se añade al historial.</p>
+          </q-card-section>
+          <q-form @submit="confirmSecurityRevoke">
+            <q-card-section class="form">
+              <q-input dark outlined v-model="securityRevokePassword" type="password" autocomplete="current-password" label="Contraseña actual del superadministrador" :disable="securityRevokeBusy" :rules="[v=>!!v||'Ingresa tu contraseña']"/>
+              <p v-if="securityRevokeError" class="delete-error" role="alert">{{securityRevokeError}}</p>
+            </q-card-section>
+            <q-card-actions align="right">
+              <q-btn flat label="Cancelar" :disable="securityRevokeBusy" @click="closeSecurityRevoke"/>
+              <q-btn color="negative" icon="logout" :label="securityRevokeMode==='user'?'Cerrar sesiones':'Revocar sesión'" type="submit" :loading="securityRevokeBusy" :disable="securityRevokeBusy||!securityRevokePassword"/>
+            </q-card-actions>
+          </q-form>
+        </q-card>
+      </q-dialog>
       <q-dialog v-model="photoEditor" persistent maximized><NexoraPhotoStudio v-if="photoEditor" @close="photoEditor=false"/></q-dialog>
       <q-dialog v-model="videoEditor" persistent maximized><SensacionesVideoEditor v-if="videoEditor" :item="editorItem" :initial-file="editorFile" :initial-tool="editorTool" :user-id="auth.user?.id" :max-bytes="overview?.max_video_bytes||3145728" @close="videoEditor=false" @result="acceptVideoEdit"/></q-dialog>
       <q-dialog v-model="editing"><q-card dark class="dialog"><q-card-section><h2>Editar publicación</h2></q-card-section><q-form @submit="saveEdit"><q-card-section class="form"><q-input dark outlined v-model="editTitle" label="Título" maxlength="150" :rules="[v=>!!v?.trim()||'Escribe un título']"/><q-input dark outlined v-model="editDescription" label="Descripción" type="textarea" maxlength="2000"/></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" v-close-popup/><q-btn color="deep-orange" label="Guardar" type="submit" :loading="busy"/></q-card-actions></q-form></q-card></q-dialog>
@@ -271,6 +381,10 @@ const deleteDialog=ref(false),deleteTarget=ref(null),deletePassword=ref(''),dele
 const trashItems=ref([]),trashTotal=ref(0),trashPage=ref(1),trashLast=ref(1),trashLoading=ref(false)
 const activityItems=ref([]),activityTotal=ref(0),activityPage=ref(1),activityLast=ref(1),activityLoading=ref(false)
 const activitySearch=ref(''),activityAction=ref(''),activityFrom=ref(''),activityTo=ref('')
+const securityOverview=ref(null),securitySessions=ref([]),securitySessionsTotal=ref(0),securitySessionsPage=ref(1),securitySessionsLast=ref(1)
+const securityLoading=ref(false),securitySessionsLoading=ref(false),securitySessionSearch=ref('')
+const securityRevokeDialog=ref(false),securityRevokeMode=ref('session'),securityRevokeTarget=ref(null),securityRevokePassword=ref(''),securityRevokeError=ref(''),securityRevokeBusy=ref(false)
+const securityFrom=ref(''),securityTo=ref('')
 const emptyTrashDialog=ref(false),emptyTrashPassword=ref(''),emptyTrashError=ref(''),emptyTrashBusy=ref(false)
 const activityActions=[
  {label:'Todas las actividades',value:''},
@@ -301,11 +415,11 @@ const healthChecks=computed(()=>{const d=overview.value?.diagnostics;if(!d)retur
 ]})
 const fileLabel=computed(()=>overview.value?.direct_uploads?'Foto (15 MiB) o video (250 MiB)':'Foto o video (3 MiB)')
 const workspace=ref(null),activeSection=ref('inicio'),libraryView=ref('grid'),mobileNavOpen=ref(false),workspacePlanId=ref(null)
-const sectionCopy={'creator-workspace':{label:'CREATOR WORKSPACE',title:'Centro de creación',description:'Organiza tu próxima producción y accede directamente a las herramientas.'},inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},papelera:{label:'PAPELERA',title:'Papelera de reciclaje',description:'Restaura tus fotografías y videos durante los 7 días de recuperación.'},actividad:{label:'ACTIVIDAD',title:'Historial de actividad',description:'Consulta quién realizó cada operación y cuándo ocurrió.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
+const sectionCopy={'creator-workspace':{label:'CREATOR WORKSPACE',title:'Centro de creación',description:'Organiza tu próxima producción y accede directamente a las herramientas.'},inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},papelera:{label:'PAPELERA',title:'Papelera de reciclaje',description:'Restaura tus fotografías y videos durante los 7 días de recuperación.'},actividad:{label:'ACTIVIDAD',title:'Historial de actividad',description:'Consulta quién realizó cada operación y cuándo ocurrió.'},security:{label:'SEGURIDAD',title:'Centro de seguridad',description:'Supervisa accesos, sesiones de dispositivos y cambios de permisos.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
 const workspaceRequest=ref(null),workspaceThread=ref(null)
 function planCustomerRequest(request){if(busy.value||!workspaceRequestId(request?.id))return;goSection('creator-workspace');workspaceRequest.value={id:workspaceRequestId(request.id),customerId:workspaceRequestId(request.customerId)}}
 function openWorkspaceRequest(id){if(busy.value||!workspaceRequestId(id))return;goSection('customers');workspaceThread.value=workspaceRequestId(id)}
-function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;mobileNavOpen.value=false;workspacePlanId.value=null;workspaceRequest.value=null;workspaceThread.value=null;activeSection.value=id;if(id==='papelera')loadTrash();if(id==='actividad')loadActivity();nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
+function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;mobileNavOpen.value=false;workspacePlanId.value=null;workspaceRequest.value=null;workspaceThread.value=null;activeSection.value=id;if(id==='papelera')loadTrash();if(id==='actividad')loadActivity();if(id==='security')loadSecurity();nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
 function resetFilters(){search.value='';kind.value='';status.value='';return applyFilters()}
 function openStat(key){if(['albums','projects','comparisons'].includes(key)){router.push('/sensaciones/studio/colecciones');return}search.value='';kind.value=key==='photos'?'photo':key==='videos'?'video':'';status.value=key==='published'?'published':key==='drafts'?'draft':'';goSection('biblioteca');applyFilters()}
 function setBatchBusy(value){batchBusy.value=value;busy.value=value}
@@ -337,7 +451,7 @@ async function loadTrash(){
     if(trashPage.value>trashLast.value){trashPage.value=trashLast.value;return await loadTrash()}
   }catch(e){if(!disposed&&revision===trashRevision){trashItems.value=[];trashTotal.value=0;fail(e)}}finally{if(!disposed&&revision===trashRevision)trashLoading.value=false}
 }
-function formatTrashDate(value){const date=new Date(value);return Number.isNaN(date.getTime())?'Fecha no disponible':date.toLocaleString('es-BO',{dateStyle:'medium',timeStyle:'short'})}
+function formatTrashDate(value){if(!value)return 'No disponible';const date=new Date(value);return Number.isNaN(date.getTime())?'Fecha no disponible':date.toLocaleString('es-BO',{dateStyle:'medium',timeStyle:'short'})}
 function daysRemaining(item){const remaining=Date.parse(item?.expires_at)-Date.now();return Number.isFinite(remaining)?Math.max(0,Math.ceil(remaining/86400000)):0}
 async function loadActivity(){
   const revision=++activityRevision
@@ -372,7 +486,61 @@ function activityIcon(action){
   return 'history'
 }
 function activityFieldLabel(field){return ({title:'título',description:'descripción',brand:'marca',headline:'encabezado',tagline:'eslogan',primary:'color principal',secondary:'color secundario',background:'fondo',logo_id:'logotipo',intro_id:'video de presentación',services:'servicios',seo_title:'título SEO',seo_description:'descripción SEO',watermark:'marca de agua',whatsapp:'WhatsApp'})[field]||field}
-async function refresh(){error.value='';try{await loadOverview();await load();if(activeSection.value==='papelera')await loadTrash();if(activeSection.value==='actividad')await loadActivity()}catch(e){fail(e)}}
+let securityRevision=0,securitySessionsRevision=0
+async function loadSecurity(){
+  const revision=++securityRevision
+  securityLoading.value=true
+  try{
+    const {data}=await api.get('/sensaciones/studio/security')
+    if(disposed||revision!==securityRevision)return
+    securityOverview.value=data
+  }catch(e){if(!disposed&&revision===securityRevision){securityOverview.value=null;fail(e)}}
+  finally{if(!disposed&&revision===securityRevision)securityLoading.value=false}
+  await loadSecuritySessions()
+}
+async function loadSecuritySessions(){
+  const revision=++securitySessionsRevision
+  securitySessionsLoading.value=true
+  try{
+    const {data}=await api.get('/sensaciones/studio/security/sessions',{params:{page:securitySessionsPage.value,q:securitySessionSearch.value.trim()||undefined,per_page:30}})
+    if(disposed||revision!==securitySessionsRevision)return
+    if(!Array.isArray(data?.data))throw new Error('Respuesta de sesiones inválida')
+    securitySessions.value=data.data;securitySessionsTotal.value=Math.max(0,Number(data.total)||0);securitySessionsLast.value=Math.max(1,Number(data.last_page)||1)
+    if(securitySessionsPage.value>securitySessionsLast.value){securitySessionsPage.value=securitySessionsLast.value;return await loadSecuritySessions()}
+  }catch(e){if(!disposed&&revision===securitySessionsRevision){securitySessions.value=[];securitySessionsTotal.value=0;fail(e)}}
+  finally{if(!disposed&&revision===securitySessionsRevision)securitySessionsLoading.value=false}
+}
+function applySecuritySessionSearch(){securitySessionsPage.value=1;return loadSecuritySessions()}
+function resetSecuritySessionSearch(){securitySessionSearch.value='';securitySessionsPage.value=1;return loadSecuritySessions()}
+function requestSecurityRevoke(session){if(!session||session.current_user)return;securityRevokeMode.value='session';securityRevokeTarget.value=session;securityRevokePassword.value='';securityRevokeError.value='';securityRevokeDialog.value=true}
+function requestSecurityRevokeUser(session){if(!session)return;securityRevokeMode.value='user';securityRevokeTarget.value=session;securityRevokePassword.value='';securityRevokeError.value='';securityRevokeDialog.value=true}
+function closeSecurityRevoke(){if(securityRevokeBusy.value)return;securityRevokeDialog.value=false;securityRevokeTarget.value=null;securityRevokePassword.value='';securityRevokeError.value=''}
+async function confirmSecurityRevoke(){
+  const target=securityRevokeTarget.value
+  if(!target||securityRevokeBusy.value||!securityRevokePassword.value)return
+  securityRevokeBusy.value=true;securityRevokeError.value=''
+  try{
+    await initCsrf()
+    if(securityRevokeMode.value==='user'){
+      await api.post('/sensaciones/studio/security/users/'+target.user_id+'/sessions/revoke',{current_password:securityRevokePassword.value})
+    }else{
+      await api.delete('/sensaciones/studio/security/sessions/'+target.id,{data:{current_password:securityRevokePassword.value}})
+    }
+    securityRevokeDialog.value=false;securityRevokeTarget.value=null;securityRevokePassword.value=''
+    notice.value=securityRevokeMode.value==='user'?'Se cerraron las sesiones nativas del usuario.':'La sesión del dispositivo fue revocada.'
+    await loadSecurity()
+  }catch(e){securityRevokeError.value=e.response?.data?.errors?.current_password?.[0]||e.response?.data?.message||'No se pudo completar la revocación.'}
+  finally{securityRevokeBusy.value=false}
+}
+async function exportSecurityCsv(){
+  try{
+    const {data}=await api.get('/sensaciones/studio/security/export',{params:{from:securityFrom.value||undefined,to:securityTo.value||undefined},responseType:'blob'})
+    const url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}))
+    const link=document.createElement('a');link.href=url;link.download='nexora-seguridad.csv';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url)
+  }catch(e){fail(e)}
+}
+function printSecurityReport(){window.print()}
+async function refresh(){error.value='';try{await loadOverview();await load();if(activeSection.value==='papelera')await loadTrash();if(activeSection.value==='actividad')await loadActivity();if(activeSection.value==='security')await loadSecurity()}catch(e){fail(e)}}
 async function applyFilters(){page.value=1;await load()}
 async function upload(){
   if(!file.value||busy.value||posterWorking.value||!overview.value?.uploads_available)return
@@ -544,6 +712,52 @@ onMounted(refresh)
 .activity-copy p{margin:5px 0 8px;color:#d0d0d6;font-size:13px}
 .activity-meta{display:flex;flex-wrap:wrap;gap:7px 14px;color:var(--studio-muted);font-size:11px}
 .activity-meta span{display:inline-flex;align-items:center;gap:4px}
-@media(max-width:1050px){.activity-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.activity-filter-actions{grid-column:1/-1}}
-@media(max-width:600px){.activity-card{grid-template-columns:36px minmax(0,1fr);gap:9px;padding:12px}.activity-icon{width:34px;height:34px}.activity-heading{display:grid;gap:3px}.activity-filters{grid-template-columns:1fr}.activity-filter-actions{grid-column:auto}}
+.security-banner{margin:12px 0 18px;background:#202b2a;color:#d6e7e2;border:1px solid #3c7161}
+.security-actions{display:flex;gap:8px;flex-wrap:wrap}
+.security-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.security-stat{display:grid;gap:8px;padding:16px;border:1px solid var(--studio-border);border-radius:10px;background:#17181e}
+.security-stat>span{font-size:11px;color:#b7b7c1;line-height:1.4}
+.security-stat strong{font-size:32px;line-height:1;color:#f4f4f6}
+.security-stat small{font-size:10px;color:var(--studio-muted)}
+.security-stat-alert{border-color:#b54c4c;background:#291d20}
+.security-alerts{display:grid;gap:9px;margin:18px 0;padding:15px;border:1px solid #8d4141;border-radius:10px;background:#281c20}
+.security-admin-alerts{display:grid;gap:9px;margin:18px 0;padding:15px;border:1px solid #8d7444;border-radius:10px;background:#28251c}
+.security-alert{display:flex;align-items:center;gap:12px;padding:10px;background:#17181e;border-radius:8px}
+.security-alert strong,.security-alert small{display:block}
+.security-alert small{font-size:11px;color:#b7b7c1;margin-top:4px}
+.security-clear{display:flex;align-items:center;gap:9px;padding:13px;border:1px solid #326b55;border-radius:9px;background:#192820;color:#c7e8d6;font-size:12px}
+.security-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+.security-subpanel{min-width:0;padding:15px;border:1px solid var(--studio-border);border-radius:10px;background:#17181e}
+.security-subtitle{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.security-subtitle h3,.security-sessions-heading h3{margin:0;font-size:15px}
+.security-subtitle>span,.security-sessions-heading span{font-size:11px;color:var(--studio-muted)}
+.security-event{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-top:1px solid var(--studio-border)}
+.security-event>div{min-width:0}
+.security-event strong,.security-event small{display:block;overflow-wrap:anywhere}
+.security-event strong{font-size:12px;color:#eee}
+.security-event small{font-size:10px;color:#b7b7c1;margin-top:3px}
+.security-empty{padding:18px;text-align:center;color:var(--studio-muted);font-size:12px}
+.security-sessions-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 12px}
+.security-session-filter{display:grid;grid-template-columns:minmax(200px,1fr) auto auto;gap:8px;margin-bottom:14px}
+.security-export-filter{display:grid;grid-template-columns:minmax(160px,1fr) minmax(160px,1fr) auto;gap:9px;max-width:720px;margin:0 0 18px}
+@media(max-width:650px){.security-export-filter{grid-template-columns:1fr 1fr}.security-export-filter .q-btn{grid-column:1/-1}}
+.security-session-list{display:grid;gap:9px}
+.security-session{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px;border:1px solid var(--studio-border);border-radius:9px;background:#17181e}
+.security-device{display:grid;place-items:center;width:40px;height:40px;border-radius:9px;background:#ff985c18;color:#ffb18c}
+.security-session-copy{min-width:0;display:grid;gap:4px}
+.security-session-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.security-session-title strong{font-size:13px;color:#f4f4f6}
+.security-session-copy small{font-size:10px;color:#b7b7c1;overflow-wrap:anywhere}
+.security-session-actions{display:flex;gap:4px;flex-wrap:wrap}
+.security-footnote{font-size:11px;color:var(--studio-muted);margin-top:15px}
+@media(max-width:1100px){.security-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.security-columns{grid-template-columns:1fr}}
+@media(max-width:650px){.security-session{grid-template-columns:36px minmax(0,1fr);gap:9px;padding:11px}.security-device{width:34px;height:34px}.security-session-actions{grid-column:2}.security-session-filter{grid-template-columns:1fr auto}.security-session-filter .q-btn:last-child{grid-column:1/-1}.security-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.security-actions{width:100%}.security-actions .q-btn{flex:1}}
+@media print{
+  :global(body *){visibility:hidden!important}
+  .security-panel,.security-panel *{visibility:visible!important;color:#111!important;background:transparent!important;border-color:#ccc!important;box-shadow:none!important}
+  .security-panel{position:absolute!important;inset:0 auto auto 0!important;width:100%!important;margin:0!important;padding:0!important}
+  .security-panel .no-print,.rail,.studio-header,.mobile-studio-nav,.q-dialog{display:none!important}
+  .security-panel .security-stat strong{color:#111!important}
+  .security-panel .security-alert,.security-panel .security-event,.security-panel .security-session{break-inside:avoid}
+}
 </style>

@@ -106,5 +106,13 @@ assert.match(studioPage,/studio\/activity/,'El historial debe consultar el endpo
 assert.match(studioPage,/activityItems/,'El historial debe mostrar las operaciones registradas')
 assert.match(studioPage,/activityAction/,'El historial debe permitir filtrar por tipo de actividad')
 assert.match(studioPage,/activityFrom/,'El historial debe permitir filtrar por fecha')
+assert.match(studioPage,/Centro de seguridad/,'Nexora debe mostrar el centro de seguridad')
+assert.match(studioPage,/api\.get/,'El centro de seguridad debe consultar el resumen privado')
+assert.match(studioPage,/studio\/security\/sessions/,'El centro de seguridad debe consultar las sesiones de dispositivos')
+assert.match(studioPage,/current_password:securityRevokePassword/,'La revocación debe volver a confirmar la contraseña')
+assert.match(studioPage,/Exportar para Excel/,'El centro de seguridad debe ofrecer exportación compatible con Excel')
+assert.match(studioPage,/printSecurityReport/,'El centro de seguridad debe permitir imprimir o guardar como PDF')
+assert.match(studioPage,/securityOverview\.summary/,'El panel debe mostrar indicadores de seguridad')
+assert.match(studioPage,/securityOverview.admin_alerts/,'El panel debe destacar cambios administrativos importantes')
 
 console.log('Nexora media tools smoke: PASS')
