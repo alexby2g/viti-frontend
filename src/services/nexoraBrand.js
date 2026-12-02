@@ -1,3 +1,4 @@
+export const NEXORA_PALETTE=Object.freeze({primary:'#16D3D6',secondary:'#F4C61D',pink:'#FF2B6A',background:'#101014'})
 export const NEXORA_NAME='Nexora Studio'
 export const NEXORA_HEADLINE=NEXORA_NAME
 export const NEXORA_TAGLINE='Video, fotografía y diseño con una mirada propia.'
@@ -15,9 +16,14 @@ export function nexoraHeadline(value){
 }
 export function publicBrandSettings(data={}){
   const current=isNexora(data.brand)
-  if(current)return {...data,brand:NEXORA_NAME,headline:nexoraHeadline(data.headline),seo_title:NEXORA_SEO}
-  return {...data,brand:NEXORA_NAME,headline:NEXORA_HEADLINE,tagline:NEXORA_TAGLINE,primary:'#FF7800',secondary:'#FFB800',background:'#101014',logo_url:null,seo_title:NEXORA_SEO,seo_description:NEXORA_DESCRIPTION}
+  if(current){
+    const oldPrimary=['#ff7800','#ff681e'].includes(String(data.primary||'').toLowerCase())
+    const oldSecondary=['#ffb800','#980b20'].includes(String(data.secondary||'').toLowerCase())
+    const defaults=(!data.primary||oldPrimary)&&(!data.secondary||oldSecondary)
+    return {...data,...(defaults?{primary:NEXORA_PALETTE.primary,secondary:NEXORA_PALETTE.secondary}:{}),brand:NEXORA_NAME,headline:nexoraHeadline(data.headline),seo_title:NEXORA_SEO}
+  }
+  return {...data,brand:NEXORA_NAME,headline:NEXORA_HEADLINE,tagline:NEXORA_TAGLINE,primary:NEXORA_PALETTE.primary,secondary:NEXORA_PALETTE.secondary,background:NEXORA_PALETTE.background,logo_url:null,seo_title:NEXORA_SEO,seo_description:NEXORA_DESCRIPTION}
 }
 export function nexoraDraft(data={}){
-  return {...data,brand:NEXORA_NAME,headline:NEXORA_HEADLINE,tagline:NEXORA_TAGLINE,primary:'#FF7800',secondary:'#FFB800',background:'#101014',seo_title:NEXORA_SEO,seo_description:NEXORA_DESCRIPTION,logo_id:null,watermark:false}
+  return {...data,brand:NEXORA_NAME,headline:NEXORA_HEADLINE,tagline:NEXORA_TAGLINE,primary:NEXORA_PALETTE.primary,secondary:NEXORA_PALETTE.secondary,background:NEXORA_PALETTE.background,seo_title:NEXORA_SEO,seo_description:NEXORA_DESCRIPTION,logo_id:null,watermark:false}
 }
