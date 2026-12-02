@@ -113,5 +113,6 @@ assert.match(studioPage,/current_password:securityRevokePassword/,'La revocació
 assert.match(studioPage,/Exportar para Excel/,'El centro de seguridad debe ofrecer exportación compatible con Excel')
 assert.match(studioPage,/printSecurityReport/,'El centro de seguridad debe permitir imprimir o guardar como PDF')
 assert.match(studioPage,/securityOverview\.summary/,'El panel debe mostrar indicadores de seguridad')
+assert.match(studioPage,/securityOverview.admin_alerts/,'El panel debe destacar cambios administrativos importantes')
 
 console.log('Nexora media tools smoke: PASS')
