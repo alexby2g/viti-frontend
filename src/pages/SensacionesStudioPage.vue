@@ -206,7 +206,7 @@
               <div v-if="!securityOverview.recent_activity?.length" class="security-empty">Todavía no hay eventos administrativos recientes.</div>
               <article v-for="event in securityOverview.recent_activity||[]" :key="event.id" class="security-event">
                 <q-icon :name="event.action.includes('permisos')?'admin_panel_settings':event.action.includes('sesion')?'devices':'manage_accounts'" color="deep-orange"/>
-                <div><strong>{{event.label}}</strong><small>{{event.description||event.label}}</small><small>{{event.actor}} · {{formatTrashDate(event.created_at)}}</small></div>
+                <div><strong>{{event.label}}</strong><small>{{event.description||event.label}}</small><small>{{event.actor}} · {{formatTrashDate(event.created_at)}}<template v-if="event.ip"> · IP {{event.ip}}</template></small></div>
               </article>
             </section>
           </div>
@@ -444,7 +444,7 @@ async function loadTrash(){
     if(trashPage.value>trashLast.value){trashPage.value=trashLast.value;return await loadTrash()}
   }catch(e){if(!disposed&&revision===trashRevision){trashItems.value=[];trashTotal.value=0;fail(e)}}finally{if(!disposed&&revision===trashRevision)trashLoading.value=false}
 }
-function formatTrashDate(value){const date=new Date(value);return Number.isNaN(date.getTime())?'Fecha no disponible':date.toLocaleString('es-BO',{dateStyle:'medium',timeStyle:'short'})}
+function formatTrashDate(value){if(!value)return 'No disponible';const date=new Date(value);return Number.isNaN(date.getTime())?'Fecha no disponible':date.toLocaleString('es-BO',{dateStyle:'medium',timeStyle:'short'})}
 function daysRemaining(item){const remaining=Date.parse(item?.expires_at)-Date.now();return Number.isFinite(remaining)?Math.max(0,Math.ceil(remaining/86400000)):0}
 async function loadActivity(){
   const revision=++activityRevision
