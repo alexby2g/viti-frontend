@@ -2,13 +2,14 @@
 <header class="sd-header">
   <router-link to="/" class="sd-logo" aria-label="Nexora Studio, inicio"><img :src="logo||'/nexora-logo.svg'" alt="Nexora Studio" @error="logo=''"/></router-link>
   <nav class="sd-desktop-nav" aria-label="Navegación del portafolio"><router-link v-for="n in nav.slice(1,5)" :key="n.to" :to="n.to" exact>{{n.label}}</router-link></nav>
-  <div class="sd-actions"><q-btn v-if="!offline" flat no-caps icon="work_outline" label="Portal de clientes" aria-label="Portal de clientes" to="/nexora/mi-cuenta" class="account-link"/>
+  <div class="sd-actions"><NexoraInstallButton v-if="!offline" compact/><q-btn v-if="!offline" flat no-caps icon="work_outline" label="Portal de clientes" aria-label="Portal de clientes" to="/nexora/mi-cuenta" class="account-link"/>
     <q-btn flat no-caps :icon="menuOpen?'close':'menu'" label="Menú" aria-label="Abrir navegación" :aria-expanded="menuOpen"><q-menu v-model="menuOpen" anchor="bottom right" self="top right" :offset="[0,12]" class="sd-menu" dark><q-list dark style="min-width:245px;padding:8px"><q-item-label header>EXPLORAR NEXORA</q-item-label><q-item v-for="n in nav" :key="n.to" clickable :to="n.to" exact v-close-popup><q-item-section avatar><q-icon :name="n.icon" color="deep-orange-4"/></q-item-section><q-item-section>{{n.label}}</q-item-section></q-item><template v-if="!offline"><q-separator dark spaced/><q-item-label header>ACCESO PRIVADO</q-item-label><q-item clickable to="/nexora/mi-cuenta" v-close-popup><q-item-section avatar><q-icon name="work_outline" color="deep-orange-4"/></q-item-section><q-item-section>Portal de clientes<q-item-label caption>Solicitudes, archivos y mensajes</q-item-label></q-item-section></q-item><q-item clickable to="/sensaciones/studio" v-close-popup><q-item-section avatar><q-icon name="lock" color="deep-orange-4"/></q-item-section><q-item-section>Nexora Creative Studio<q-item-label caption>Administración y editor</q-item-label></q-item-section></q-item><q-item clickable to="/login" v-close-popup><q-item-section avatar><q-icon name="account_circle"/></q-item-section><q-item-section>Acceso interno Viti</q-item-section></q-item></template></q-list></q-menu></q-btn>
   </div>
 </header>
 </template>
 <script setup>
 import {ref,onMounted} from 'vue'
+import NexoraInstallButton from './NexoraInstallButton.vue'
 import {api} from '../boot/axios'
 import {mediaUrl} from '../services/sensacionesMedia'
 import {isNexora} from '../services/nexoraBrand'
