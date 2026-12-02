@@ -39,7 +39,7 @@
       <section v-if="activeSection==='customers'" class="section"><NexoraCustomerAdmin :initial-thread="workspaceThread" @plan="planCustomerRequest"/></section>
       <section v-if="activeSection==='community'" class="section"><NexoraCommunityModeration :active="true"/></section>
       <section v-if="activeSection==='creators'" class="section"><NexoraCreatorAdmin/></section>
-      <section v-if="activeSection==='control'" class="section"><NexoraControlCenter/></section>
+      <section v-if="activeSection==='control'" class="section"><NexoraControlCenter/><NexoraBackupCenter v-if="auth.user?.rol==='superadmin'"/></section>
       <section v-show="activeSection==='estado'" id="estado" class="section health">
         <template v-if="overview?.diagnostics">
         <div class="section-title"><h2>Estado del estudio</h2><q-btn flat color="deep-orange" icon="refresh" label="Comprobar" no-caps @click="refresh"/></div>
@@ -177,6 +177,7 @@
           <q-btn color="deep-orange" icon="download" label="Descargar CSV" type="submit" no-caps/>
         </q-form>
         <NexoraTwoFactor v-if="auth.user?.rol==='superadmin'" :key="'2fa-'+auth.user.id" :active="activeSection==='security'"/>
+        <NexoraProtectionPreferences v-if="auth.user?.rol==='superadmin'" :key="'preferences-'+auth.user.id" :active="activeSection==='security'"/>
         <NexoraSecurityNotifications v-if="auth.user?.rol==='superadmin' && auth.user?.id" :key="auth.user.id" :user-id="auth.user.id" :active="activeSection==='security'" @unread="securityUnread=$event"/>
         <q-spinner v-if="securityLoading" color="deep-orange" size="36px"/>
         <template v-else-if="securityOverview">
@@ -337,6 +338,8 @@ import NexoraCreatorAdmin from '../components/NexoraCreatorAdmin.vue'
 import NexoraControlCenter from '../components/NexoraControlCenter.vue'
 import NexoraSecurityNotifications from '../components/NexoraSecurityNotifications.vue'
 import NexoraTwoFactor from '../components/NexoraTwoFactor.vue'
+import NexoraProtectionPreferences from '../components/NexoraProtectionPreferences.vue'
+import NexoraBackupCenter from '../components/NexoraBackupCenter.vue'
 import NexoraCustomerAdmin from '../components/NexoraCustomerAdmin.vue'
 const router=useRouter(),auth=useAuthStore()
 const overview=ref(null),title=ref(''),description=ref(''),file=ref(null),items=ref([]),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false),page=ref(1),last=ref(1),progress=ref(0)
@@ -465,7 +468,7 @@ async function loadActivity(){
   try{
     const {data}=await api.get('/sensaciones/studio/activity',{params:{
       page:activityPage.value,
-      q:activitySearch.value.trim()||undefined,
+      q:String(activitySearch.value??'').trim()||undefined,
       action:activityAction.value||undefined,
       from:activityFrom.value||undefined,
       to:activityTo.value||undefined,
@@ -507,7 +510,7 @@ async function loadSecuritySessions(){
   const revision=++securitySessionsRevision
   securitySessionsLoading.value=true
   try{
-    const {data}=await api.get('/sensaciones/studio/security/sessions',{params:{page:securitySessionsPage.value,q:securitySessionSearch.value.trim()||undefined,per_page:30}})
+    const {data}=await api.get('/sensaciones/studio/security/sessions',{params:{page:securitySessionsPage.value,q:String(securitySessionSearch.value??'').trim()||undefined,per_page:30}})
     if(disposed||revision!==securitySessionsRevision)return
     if(!Array.isArray(data?.data))throw new Error('Respuesta de sesiones inválida')
     securitySessions.value=data.data;securitySessionsTotal.value=Math.max(0,Number(data.total)||0);securitySessionsLast.value=Math.max(1,Number(data.last_page)||1)
