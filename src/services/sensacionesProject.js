@@ -95,7 +95,7 @@ export function findCreativeFilters(options,query=''){
 export const creativeFilters=[{label:'Natural',value:'normal'},{label:'Cinematográfico',value:'cinema'},{label:'Cálido',value:'warm'},{label:'Blanco y negro',value:'mono'},{label:'Vívido',value:'vivid'},{label:'VHS retro',value:'vhs'},{label:'Glitch digital',value:'glitch'},{label:'Viñeta cinematográfica',value:'vignette'},{label:'Luz cálida',value:'lightleak'},{label:'Sueño suave',value:'dream'},{label:'Super 8 · película',value:'super8'},{label:'Cámara desechable',value:'disposable'},{label:'Camcorder 90s',value:'camcorder'},{label:'Película B/N',value:'filmmono'},{label:'Negativo cálido',value:'filmwarm'},{label:'Retro instantánea',value:'instant'},...packColorFilters]
 export const creativeFilterModes=creativeFilters.map(p=>p.value)
 export const textDesigns=[{label:'Clásico',value:'classic'},{label:'Neón',value:'neon'},{label:'Editorial',value:'editorial'},{label:'Retro 3D',value:'retro'},{label:'Etiqueta',value:'pill'},{label:'Impacto',value:'impact'}]
-export const layerMotionModes=['none','fade','slide','zoom','pop','rise','swing']
+export const layerMotionModes=['none','fade','slide','zoom','pop','rise','swing','comic-pop','type-slide']
 const clamp=(value,min,max,fallback)=>typeof value==='number'&&Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback
 const choice=(value,values,fallback)=>values.includes(value)?value:fallback
 const cleanText=(value,max=180)=>typeof value==='string'?value.slice(0,max):''
@@ -234,6 +234,8 @@ export function animatedLayer(layer,time){
     if(mode==='zoom'){pose.size*=.15+.85*e;pose.opacity*=e}
     if(mode==='pop'){pose.size*=Math.max(.15,.2+.8*e+.28*Math.sin(Math.PI*t));pose.opacity*=Math.min(1,t*3)}
     if(mode==='rise'){pose.y+=(1-e)*.30;pose.opacity*=e}
+    if(mode==='comic-pop'){pose.size*=Math.max(.18,.18+.82*e+.35*Math.sin(Math.PI*t));pose.rotation-=12*(1-e);pose.opacity*=Math.min(1,t*4)}
+    if(mode==='type-slide'){pose.x+=(1-e)*.3;pose.size*=.85+.15*e;pose.opacity*=e}
     if(mode==='swing'){pose.rotation+=(1-e)*-35;pose.x+=(1-e)*.18;pose.opacity*=e}
   }
   apply(layer.enter,(time-layer.start)/edge);apply(layer.exit,(layer.end-time)/edge)
@@ -1046,7 +1048,8 @@ export const visualEffectCatalog=Object.freeze([
  ['film-bars','Barras de cine',.65,false,true],['zoom-pulse','Zoom pulsante',.5,false,true],['shake','Movimiento suave',.35,false,true],
  ['glitch-slices','Desplazamiento de franjas',.4,false,true],['blur-edges','Bordes desenfocados',.5,false,true],
  ['paper','Papel',.3,true,false],['haze','Bruma',.35,true,false],['halftone','Trama de puntos',.35,true,false],['leak-top','Fuga superior',.5,true,false],
- ['paper-reveal','Papel rasgado animado',.85,false,true],['strip-reveal','Revelación por franjas',.85,false,true]
+ ['paper-reveal','Papel rasgado animado',.85,false,true],['strip-reveal','Revelación por franjas',.85,false,true],
+ ['comic-panels','Viñetas de cómic',.9,false,true],['neon-frame','Marco neón animado',.7,false,true],['glass-split','Cristal fragmentado',.8,false,true],['depth-zoom','Profundidad cinematográfica (2D)',.7,false,true],['ink-reveal','Revelación de tinta',.9,false,true]
 ].map(([id,label,amount,texture,animated])=>Object.freeze({id,label,amount,texture,animated})))
 const visualEffectIds=new Set(visualEffectCatalog.map(e=>e.id))
 export const visualEffectLimit=3
@@ -1055,7 +1058,12 @@ export function cleanVisualEffects(raw){
  const seen=new Set(),out=[]
  for(const e of raw.slice(0,visualEffectLimit)){
   if(!e||!visualEffectIds.has(e.id)||seen.has(e.id))continue
-  seen.add(e.id);out.push({id:e.id,amount:typeof e.amount==='number'&&Number.isFinite(e.amount)?Math.max(0,Math.min(1,e.amount)):visualEffectCatalog.find(x=>x.id===e.id).amount})
+  seen.add(e.id)
+  const clean={id:e.id,amount:typeof e.amount==='number'&&Number.isFinite(e.amount)?Math.max(0,Math.min(1,e.amount)):visualEffectCatalog.find(x=>x.id===e.id).amount}
+  if(Number.isFinite(e.start))clean.start=Math.max(0,Math.min(300,e.start))
+  if(Number.isFinite(e.duration))clean.duration=Math.max(.1,Math.min(300,e.duration))
+  if(Number.isFinite(e.speed))clean.speed=Math.max(.25,Math.min(3,e.speed))
+  out.push(clean)
  }
  return out
 }
@@ -1069,9 +1077,13 @@ function snapshotEffectCanvas(ctx,w,h){
 }
 export function drawVisualEffects(ctx,raw,time=0,still=false){
  const stack=cleanVisualEffects(raw);if(!stack.length)return
- const w=ctx.canvas.width,h=ctx.canvas.height,b=Math.min(w,h),t=still?0:(Number.isFinite(time)?Math.max(0,time):0)
+ const w=ctx.canvas.width,h=ctx.canvas.height,b=Math.min(w,h),clock=still?0:(Number.isFinite(time)?Math.max(0,time):0)
  for(const e of stack){
   const a=e.amount;if(!a)continue
+  if(still&&!visualEffectCatalog.find(x=>x.id===e.id)?.texture)continue
+  const elapsed=clock-(e.start??0)
+  if(!still&&(elapsed<0||(e.duration!==undefined&&elapsed>=e.duration)))continue
+  const t=still?0:elapsed*(e.speed??1)
   ctx.save()
   try{
    ctx.filter='none';ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
@@ -1127,6 +1139,41 @@ export function drawVisualEffects(ctx,raw,time=0,still=false){
       for(let i=0;i<3;i++){
        const u=Math.max(0,Math.min(1,(p-i*.12)/.76)),ease=u*u*(3-2*u),bh=h*.17,y=h*(.22+i*.19),shift=(i%2?-1:1)*(1-ease)*w*.25
        ctx.save();ctx.beginPath();ctx.rect(0,y,w*ease,bh);ctx.clip();ctx.drawImage(c,shift,0,w,h);ctx.restore()
+      }
+     }
+    }else if(['comic-panels','glass-split','depth-zoom','ink-reveal','neon-frame'].includes(e.id)){
+     const p=Math.max(0,Math.min(1,t/1.2)),q=p*p*(3-2*p)
+     ctx.globalAlpha=a
+     if(e.id==='depth-zoom'){
+      const z=1+.12*q;ctx.drawImage(c,(w-w*z)/2,(h-h*z)/2,w*z,h*z)
+     }else if(e.id==='neon-frame'){
+      const inset=b*.035,glow=b*(.012+.006*Math.sin(t*2))
+      ctx.strokeStyle='#16d3d6';ctx.lineWidth=Math.max(2,b*.005);ctx.shadowColor='#ff2b6a';ctx.shadowBlur=glow
+      ctx.strokeRect(inset,inset,w-2*inset,h-2*inset)
+      ctx.shadowBlur=0;ctx.strokeStyle='#f4c61d';ctx.lineWidth=Math.max(1,b*.002);ctx.strokeRect(inset*1.6,inset*1.6,w-3.2*inset,h-3.2*inset)
+     }else{
+      ctx.fillStyle='#101014';ctx.fillRect(0,0,w,h)
+      if(e.id==='comic-panels'){
+       const gutter=b*.018,panels=[[0,0,.48,1],[.48,0,.52,.48],[.48,.48,.52,.52]]
+       panels.forEach(([x,y,pw,ph],i)=>{
+        const u=Math.max(0,Math.min(1,(p-i*.16)/.65)),ease=u*u*(3-2*u)
+        if(!ease)return
+        const left=x*w+gutter,top=y*h+gutter,ww=Math.max(0,pw*w-2*gutter),hh=Math.max(0,ph*h-2*gutter)
+        ctx.save();ctx.beginPath();ctx.rect(left,top,ww*ease,hh);ctx.clip()
+        const z=1.08;ctx.drawImage(c,(w-w*z)/2+(1-ease)*w*.08,(h-h*z)/2,w*z,h*z);ctx.restore()
+        ctx.strokeStyle='#f4c61d';ctx.lineWidth=Math.max(1,b*.006);ctx.strokeRect(left,top,ww*ease,hh)
+       })
+      }else if(e.id==='glass-split'){
+       const triangles=[[[0,0],[.52,0],[.43,.51]],[[.52,0],[1,0],[.43,.51]],[[1,0],[1,1],[.43,.51]],[[1,1],[.5,1],[.43,.51]],[[.5,1],[0,1],[.43,.51]],[[0,1],[0,0],[.43,.51]]]
+       triangles.forEach((points,i)=>{
+        const angle=i*Math.PI/3,dx=Math.cos(angle)*(1-q)*w*.14,dy=Math.sin(angle)*(1-q)*h*.14
+        ctx.save();ctx.beginPath();points.forEach(([x,y],j)=>j?ctx.lineTo(x*w+dx,y*h+dy):ctx.moveTo(x*w+dx,y*h+dy));ctx.closePath();ctx.clip();ctx.drawImage(c,dx,dy,w,h);ctx.restore()
+        ctx.strokeStyle='rgba(220,245,255,'+((1-q)*.7)+')';ctx.lineWidth=Math.max(1,b*.004);ctx.stroke()
+       })
+      }else if(e.id==='ink-reveal'){
+       ctx.save();ctx.beginPath();const count=48,r=Math.hypot(w,h)*.65*q
+       for(let i=0;i<=count;i++){const ang=i/count*Math.PI*2,rr=r*(1+.13*Math.sin(i*2.5)+.08*Math.sin(i*4.1));const x=w*.5+Math.cos(ang)*rr,y=h*.5+Math.sin(ang)*rr;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+       ctx.closePath();ctx.clip();ctx.drawImage(c,0,0,w,h);ctx.restore()
       }
      }
     }else if(e.id==='zoom-pulse'||e.id==='shake'){
