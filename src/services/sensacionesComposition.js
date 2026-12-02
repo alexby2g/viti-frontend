@@ -102,6 +102,16 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
     if(options.transition==='shutter'){ctx.fillStyle='#000';ctx.fillRect(0,0,w,h*amount/2);ctx.fillRect(0,h-h*amount/2,w,h*amount/2)}
     else if(options.transition==='curtain'){ctx.fillStyle='#000';ctx.fillRect(0,0,w*amount/2,h);ctx.fillRect(w-w*amount/2,0,w*amount/2,h)}
     else if(options.transition==='wipe'){ctx.fillStyle='#000';ctx.fillRect(0,0,w*amount,h)}
+    else if(options.transition==='diagonal'){
+      ctx.fillStyle='#101014';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(w*amount*2,0);ctx.lineTo(w*amount*2-w,h);ctx.lineTo(0,h);ctx.closePath();ctx.fill()
+    }else if(options.transition==='iris'){
+      ctx.fillStyle='#101014';ctx.beginPath();ctx.rect(0,0,w,h);ctx.moveTo(w/2+Math.hypot(w,h)/2*(1-amount),h/2);ctx.arc(w/2,h/2,Math.hypot(w,h)/2*(1-amount),0,Math.PI*2);ctx.fill('evenodd')
+    }else if(options.transition==='blind'||options.transition==='comic'){
+      const n=options.transition==='blind'?8:4,bh=h/n
+      ctx.fillStyle='#101014';for(let i=0;i<n;i++)ctx.fillRect(0,i*bh,w*(options.transition==='comic'?Math.max(0,Math.min(1,amount*(1+i*.15))):amount),bh+.5)
+    }else if(options.transition==='ink-dip'){
+      ctx.fillStyle='rgba(16,16,20,'+amount+')';ctx.fillRect(0,0,w,h)
+    }
     else {ctx.fillStyle=(options.transition==='flash'?'rgba(255,255,255,':options.transition==='warmdip'?'rgba(80,35,12,':'rgba(0,0,0,')+amount+')';ctx.fillRect(0,0,w,h)}
   }
   ctx.restore()
