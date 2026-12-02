@@ -1,7 +1,7 @@
 name: Nexora frontend integration
 on:
   push:
-    branches: [sensaciones-video-lab-67-dev, main, feat/nexora-premium-responsive, feat/nexora-comic-identity, feat/nexora-effects-v11]
+    branches: [sensaciones-video-lab-67-dev, main, feat/nexora-premium-responsive, feat/nexora-comic-identity, feat/nexora-effects-v11, feat/nexora-motion-lab]
   pull_request:
     branches: [main]
   workflow_dispatch:
