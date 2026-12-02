@@ -30,6 +30,43 @@ try{
   if(expected.every(t=>last.includes(t)))break
   await sleep(200)
  }
+ if(process.env.NEXORA_RESPONSIVE_CHECK==='1'){
+  const evaluate=async expression=>{
+   const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})
+   if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||'Responsive check failed')
+   return r.result.value
+  }
+  const assert=(ok,message)=>{if(!ok)throw Error(message)}
+  const layout=()=>evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth,nav:getComputedStyle(document.querySelector('.mobile-studio-nav')).display,rail:getComputedStyle(document.querySelector('.rail')).display,columns:getComputedStyle(document.querySelector('.premium-studio')).gridTemplateColumns})")
+  for(const width of [1440,1024,768,390,320]){
+   await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false})
+   await sleep(250)
+   const state=await layout()
+   assert(state.scroll<=width+2,'Horizontal overflow at '+width+': '+state.scroll)
+   if(width>850){assert(state.nav==='none'&&state.rail!=='none','Desktop navigation at '+width)}
+   else{assert(state.nav!=='none'&&state.rail==='none','Mobile navigation at '+width)}
+  }
+  await evaluate("document.querySelector('.mobile-studio-nav button:last-child').click()")
+  await sleep(200)
+  assert((await layout()).rail!=='none','Mobile drawer did not open')
+  assert(await evaluate("document.querySelector('.rail a[href=\"/panel\"]')!==null"),'Viti link lost')
+  await evaluate("document.querySelector('.rail-scrim').click()")
+  await sleep(150)
+  assert((await layout()).rail==='none','Mobile drawer did not close')
+  await evaluate("document.querySelector('.mobile-studio-nav button:nth-child(4)').click()")
+  await sleep(250)
+  assert(await evaluate("document.querySelector('.mobile-studio-nav button:nth-child(4)').getAttribute('aria-current')==='page'"),'Library navigation failed')
+  assert((await layout()).scroll<=322,'Mobile library overflow')
+  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false})
+  await sleep(150)
+  await evaluate("document.querySelector('.rail-collapse').click()")
+  await sleep(150)
+  assert(await evaluate("document.querySelector('.premium-studio').classList.contains('rail-compact')"),'Desktop rail did not collapse')
+  await evaluate("document.querySelector('.rail-collapse').click()")
+  await sleep(100)
+  assert(!(await evaluate("document.querySelector('.premium-studio').classList.contains('rail-compact')")),'Desktop rail did not expand')
+  console.error('Nexora responsive UI OK: 1440, 1024, 768, 390, 320; drawer, library, Viti, compact rail')
+ }
  process.stdout.write(last)
  const missing=expected.filter(t=>!last.includes(t))
  if(missing.length){console.error('Real-time page readiness timeout; missing:',missing.join(' | '));if(errors.length)console.error('Browser exceptions:',errors.slice(-5).join('\n'));process.exitCode=1}

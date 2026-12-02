@@ -44,6 +44,9 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/api/v1/branding": return self.send_json(BRANDING)
         if path=="/api/v1/sensaciones/settings":
             return self.send_json({"brand":"Sensaciones Audiovisuales Digital","headline":"No solo capturamos momentos. Creamos sensaciones.","tagline":"Videos, fotografías y diseños con una mirada propia.","primary":"#FF681E","secondary":"#980B20","background":"#101014","services":[{"title":"Producción audiovisual","description":"Producciones de prueba E2E."}],"seo_title":"Sensaciones E2E","seo_description":"Portafolio de prueba","intro_url":None,"whatsapp":None})
+        if path=="/api/v1/sensaciones/studio/overview": return self.send_json({"ready":True,"uploads_available":True,"counts":{"photos":0,"videos":0,"drafts":0},"max_video_bytes":104857600})
+        if path=="/api/v1/sensaciones/studio/media": return self.send_json({"data":[],"last_page":1,"total":0})
+        if path=="/api/v1/sensaciones/studio/security/notifications": return self.send_json({"data":[]})
         if path=="/api/v1/sensaciones/media": return self.send_json({"data":[],"last_page":1})
 
         if path=="/api/v1/notificaciones/centro": return self.send_json({"data":{"no_leidos":0,"items":[]}})

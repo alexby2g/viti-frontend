@@ -1,84 +1,48 @@
-const CACHE = 'viti-shell-v22'
-const APP_SHELL = ['/', '/index.html']
-
-async function offlineResponse(request) {
-  const exact = await caches.match(request)
-  if (exact) return exact
-
-  const shell = await caches.match('/index.html') || await caches.match('/')
-  if (shell) return shell
-
-  return new Response(
-    '<!doctype html><html><body style="font-family:system-ui;padding:32px"><h1>VITI sin conexión</h1><p>No pudimos cargar esta pantalla. Revisa tu conexión e inténtalo nuevamente.</p></body></html>',
-    { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-  )
-}
+const CACHE = 'viti-shell-v23'
+const APP_SHELL = ['/', '/index.html', '/nexora-offline.html', '/nexora-favicon.svg']
+const isNexora = path => path === '/' || path === '/sensaciones' || path.startsWith('/sensaciones/') || path.startsWith('/nexora/')
+const isPublicAsset = path => /^\/assets\/[A-Za-z0-9_.-]+\.(?:js|css|woff2?|ttf|svg|png|webp|jpg|jpeg)$/i.test(path) || ['/nexora-favicon.svg','/nexora-logo.svg','/nexora-brand.svg','/viti-mark.svg'].includes(path)
+const offlinePage = () => new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sin conexión</title><body><h1>No hay conexión</h1><p>Vuelve a conectarte para acceder a la plataforma.</p><a href="/">Reintentar</a></body></html>', {status:503,headers:{'Content-Type':'text/html; charset=utf-8'}})
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(APP_SHELL)).catch(() => undefined))
-  self.skipWaiting()
+  // Do not interrupt an editor already open; the new worker activates when old tabs close.
 })
-
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
-  )
-  self.clients.claim()
+  event.waitUntil((async()=>{
+    const keys=await caches.keys()
+    await Promise.all(keys.filter(key=>key.startsWith('viti-shell-')&&key!==CACHE).map(key=>caches.delete(key)))
+    await self.clients.claim()
+  })())
 })
-
 self.addEventListener('fetch', event => {
-  const request = event.request
-  if (request.method !== 'GET') return
-
-  const url = new URL(request.url)
-  if (url.origin !== self.location.origin) return
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/sanctum/') || url.pathname.startsWith('/storage/')) return
-
-  if (request.mode === 'navigate') {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request)
-        if (response && response.ok) {
-          const clone = response.clone()
-          caches.open(CACHE).then(cache => cache.put('/index.html', clone)).catch(() => undefined)
-        }
-        return response
-      } catch {
-        return offlineResponse(request)
+  const request=event.request
+  if(request.method!=='GET')return
+  const url=new URL(request.url)
+  if(url.origin!==self.location.origin)return
+  if(request.mode==='navigate'){
+    if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/sanctum/')||url.pathname.startsWith('/storage/'))return
+    event.respondWith((async()=>{
+      try{return await fetch(request)}
+      catch{
+        const cache=await caches.open(CACHE)
+        // Never store authenticated navigation responses or return them offline.
+        if(isNexora(url.pathname))return await cache.match('/nexora-offline.html')||offlinePage()
+        return await cache.match('/index.html')||await cache.match('/')||offlinePage()
       }
     })())
     return
   }
-
-  const networkFirstAsset = /\.(?:js|css)$/.test(url.pathname)
-  if (networkFirstAsset) {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request)
-        if (response && response.ok) {
-          const clone = response.clone()
-          caches.open(CACHE).then(cache => cache.put(request, clone)).catch(() => undefined)
-        }
-        return response
-      } catch {
-        return (await caches.match(request)) || new Response('', { status: 503, statusText: 'Offline' })
-      }
-    })())
-    return
-  }
-
-  event.respondWith((async () => {
-    const cached = await caches.match(request)
-    if (cached) return cached
-    try {
-      const response = await fetch(request)
-      if (response && response.ok) {
-        const clone = response.clone()
-        caches.open(CACHE).then(cache => cache.put(request, clone)).catch(() => undefined)
+  // Only build assets are eligible. API, media, signed URLs and other requests bypass caches.
+  if(url.search||!isPublicAsset(url.pathname)||request.headers.has('Authorization'))return
+  event.respondWith((async()=>{
+    const cache=await caches.open(CACHE)
+    try{
+      const response=await fetch(request)
+      if(response.ok&&!response.redirected&&response.type==='basic'&&!/\b(?:private|no-store)\b/i.test(response.headers.get('Cache-Control')||'')){
+        await cache.put(request,response.clone()).catch(()=>undefined)
       }
       return response
-    } catch {
-      return new Response('', { status: 503, statusText: 'Offline' })
-    }
+    }catch{return await cache.match(request)||new Response('',{status:503,statusText:'Offline'})}
   })())
 })

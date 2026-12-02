@@ -85,6 +85,8 @@ check_page sensaciones-landing "$BASE/viti" \
   "Servicios profesionales" \
   "Conecta con nosotros"
 
+NEXORA_RESPONSIVE_CHECK=1 check_page nexora-responsive "$BASE/sensaciones/studio" "Tu estudio en cifras" "Biblioteca multimedia" "Gestión anterior" "Espacio creativo"
+
 check_page public-request "$BASE/solicitud" \
   "Crea tu cuenta en pocos pasos." \
   "Celular *" \
