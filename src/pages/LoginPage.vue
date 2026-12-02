@@ -5,7 +5,6 @@ import { useQuasar } from 'quasar'
 import { useAuthStore } from '../stores/auth'
 import { warmBackend } from '../boot/axios'
 import { useFormErrors } from '../composables/useFormErrors'
-import AppBrand from '../components/AppBrand.vue'
 
 const auth=useAuthStore(),router=useRouter(),route=useRoute(),$q=useQuasar()
 const show=ref(false),showSecret=ref(false),formRef=ref(null),needsAdminSecret=ref(false),needsTwoFactor=ref(false)
@@ -66,9 +65,9 @@ onMounted(async()=>{
 </script>
 
 <template>
-  <q-page class="auth-page">
+  <q-page class="auth-page nexora-comic">
     <header class="access-header">
-      <router-link to="/" class="brand-link"><AppBrand/></router-link>
+      <router-link to="/" class="brand-link"><img class="nx-access-logo" src="/nexora-logo.svg" width="200" height="54" alt="Nexora Studio"/></router-link>
       <div class="header-actions">
         <span class="secure-note"><q-icon name="verified_user"/> Acceso seguro</span>
         <q-btn flat no-caps color="primary" label="Volver al portafolio" to="/"/>
@@ -78,7 +77,7 @@ onMounted(async()=>{
     <main class="access-main">
       <section class="access-intro">
         <div class="eyebrow">NEXORA · ACCESO</div>
-        <h1>Un solo acceso.<br><span>Tu creatividad, en un solo espacio.</span></h1>
+        <h1 class="nx-display">Un solo acceso.<br><span>Tu creatividad, en un solo espacio.</span></h1>
         <p>No necesitas elegir si eres cliente o parte del equipo. Inicia sesión y la plataforma reconocerá automáticamente los permisos de tu cuenta.</p>
         <div class="intro-line"><span></span><b>Simple</b><span></span><b>Seguro</b><span></span><b>Sin elegir rol</b></div>
       </section>
@@ -116,7 +115,7 @@ onMounted(async()=>{
             <q-input v-model="form.two_factor_code" outlined label="Código de verificación" autocomplete="one-time-code" maxlength="32" :rules="[v=>!!v||'Ingresa tu código']" @update:model-value="clearField('two_factor_code')"/>
           </div>
 
-          <q-btn type="submit" color="primary" unelevated no-caps class="full-width submit-button q-mt-lg" size="lg" :loading="auth.loading" :label="needsAdminSecret?'Confirmar y entrar':'Entrar a Nexora Studio'">
+          <q-btn type="submit" color="deep-orange" unelevated no-caps class="full-width submit-button q-mt-lg" size="lg" :loading="auth.loading" :label="needsAdminSecret?'Confirmar y entrar':'Entrar a Nexora Studio'">
             <template #loading><q-spinner size="22px" class="q-mr-sm"/><span>{{ auth.loginStage || 'Conectando...' }}</span></template>
           </q-btn>
         </q-form>
