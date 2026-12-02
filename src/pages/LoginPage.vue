@@ -8,12 +8,12 @@ import { useFormErrors } from '../composables/useFormErrors'
 import AppBrand from '../components/AppBrand.vue'
 
 const auth=useAuthStore(),router=useRouter(),route=useRoute(),$q=useQuasar()
-const show=ref(false),showSecret=ref(false),formRef=ref(null),needsAdminSecret=ref(false)
-const form=reactive({acceso:'',password:'',codigo_secreto:''})
+const show=ref(false),showSecret=ref(false),formRef=ref(null),needsAdminSecret=ref(false),needsTwoFactor=ref(false)
+const form=reactive({acceso:'',password:'',codigo_secreto:'',two_factor_code:''})
 const fieldErrors=useFormErrors()
 
 function clearField(field){fieldErrors.clear(field)}
-function credentialsChanged(field){clearField(field);needsAdminSecret.value=false;form.codigo_secreto=''}
+function credentialsChanged(field){clearField(field);needsAdminSecret.value=false;needsTwoFactor.value=false;form.codigo_secreto='';form.two_factor_code=''}
 function errorMessage(e){return fieldErrors.fromResponse(e,'No se pudo iniciar sesión. Revisa los datos marcados.')}
 
 function targetAfterLogin(){
@@ -36,6 +36,14 @@ async function submit(){
     await auth.login({...form,codigo_secreto:needsAdminSecret.value&&form.codigo_secreto?form.codigo_secreto:null})
     await router.replace(targetAfterLogin())
   }catch(e){
+    if(e?.response?.data?.requires_two_factor){
+      needsTwoFactor.value=true
+      form.two_factor_code=''
+      if(e?.response?.status===428){
+        $q.notify({type:'info',message:'Confirma el código de tu autenticador o un código de recuperación.'})
+        return
+      }
+    }
     if(e?.response?.data?.requires_admin_secret){
       needsAdminSecret.value=true
       if(e?.response?.status===428){
@@ -102,6 +110,11 @@ onMounted(async()=>{
               </q-input>
             </div>
           </transition>
+
+          <div v-if="needsTwoFactor" class="security-step field-block" data-error-field="two_factor_code">
+            <div class="security-copy"><q-icon name="phonelink_lock" color="primary"/><div><b>Autenticación de dos factores</b><span>Introduce el código de seis dígitos de tu aplicación o un código de recuperación.</span></div></div>
+            <q-input v-model="form.two_factor_code" outlined label="Código de verificación" autocomplete="one-time-code" maxlength="32" :rules="[v=>!!v||'Ingresa tu código']" @update:model-value="clearField('two_factor_code')"/>
+          </div>
 
           <q-btn type="submit" color="primary" unelevated no-caps class="full-width submit-button q-mt-lg" size="lg" :loading="auth.loading" :label="needsAdminSecret?'Confirmar y entrar':'Entrar a Nexora Studio'">
             <template #loading><q-spinner size="22px" class="q-mr-sm"/><span>{{ auth.loginStage || 'Conectando...' }}</span></template>

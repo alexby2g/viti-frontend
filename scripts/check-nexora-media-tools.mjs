@@ -123,4 +123,11 @@ assert.ok(securityNotifications.includes('/sensaciones/studio/security/web-sessi
 assert.ok(securityNotifications.includes('current_password:password.value,codigo_secreto:secret.value'),'La revocación web debe requerir ambas confirmaciones')
 assert.ok(securityNotifications.includes("password.value='';secret.value='';working.value=false"),'Las credenciales deben limpiarse después de cada intento')
 
+const twoFactor=await readFile(new URL('../src/components/NexoraTwoFactor.vue',import.meta.url),'utf8')
+const loginPage=await readFile(new URL('../src/pages/LoginPage.vue',import.meta.url),'utf8')
+assert.ok(studioPage.includes('NexoraTwoFactor'),'El estudio debe integrar 2FA')
+assert.ok(twoFactor.includes('enrollment_available'),'La activación debe respetar la disponibilidad del servidor')
+assert.ok(twoFactor.includes('recovery_codes'),'El usuario debe recibir los códigos de recuperación')
+assert.ok(loginPage.includes('requires_two_factor')&&loginPage.includes('form.two_factor_code'),'El login debe resolver el desafío 2FA')
+
 console.log('Nexora media tools smoke: PASS')
