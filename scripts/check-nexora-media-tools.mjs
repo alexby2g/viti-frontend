@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 import {browseVisualEffects,cleanVisualEffectFavorites} from '../src/services/nexoraEffectFavorites.js'
 import {photoBackupFileName,cleanPhotoBackup,photoSourceIdentity,matchesPhotoSource,savePhotoBackupFolder,readPhotoBackupFolder} from '../src/services/nexoraPhotoBackup.js'
 import {photoSettings} from '../src/services/nexoraPhoto.js'
@@ -84,5 +85,14 @@ assert.equal(multiSaved.photos,2)
 assert.deepEqual(multiRestored.files.map(file=>file.name),['foto-antes.png','foto-despues.png'])
 assert.equal(multiRestored.project.settings.split,.55)
 assert.equal(multiRestored.editedFile.size,4)
+
+
+const studioPage=await readFile(new URL('../src/pages/SensacionesStudioPage.vue',import.meta.url),'utf8')
+assert.match(studioPage,/label="Eliminar"/,'La biblioteca debe ofrecer eliminación por elemento')
+assert.match(studioPage,/type="password"/,'La confirmación debe pedir contraseña')
+assert.match(studioPage,/autocomplete="current-password"/,'El campo debe usar la contraseña actual')
+assert.match(studioPage,/current_password:deletePassword\.value/,'La contraseña debe enviarse al endpoint protegido')
+assert.match(studioPage,/api\.delete\('\/sensaciones\/studio\/media\//,'La biblioteca debe llamar al endpoint DELETE')
+assert.match(studioPage,/deletePassword\.value='';deleteBusy\.value=false/,'La contraseña debe limpiarse al terminar')
 
 console.log('Nexora media tools smoke: PASS')
