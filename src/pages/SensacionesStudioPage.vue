@@ -5,6 +5,7 @@
       <div class="nav-label">CREACIÓN</div>
       <button :class="{'nav-active':activeSection==='inicio'}" :aria-current="activeSection==='inicio'?'page':undefined" @click="goSection('inicio')"><q-icon name="dashboard"/> Panel creativo</button>
       <button :class="{'nav-active':activeSection==='biblioteca'}" :aria-current="activeSection==='biblioteca'?'page':undefined" @click="goSection('biblioteca')"><q-icon name="movie"/> Biblioteca multimedia</button>
+      <button :class="{'nav-active':activeSection==='papelera'}" :aria-current="activeSection==='papelera'?'page':undefined" @click="goSection('papelera')"><q-icon name="delete_sweep"/> Papelera de reciclaje <span v-if="trashTotal" class="nav-count">{{trashTotal}}</span></button>
       <button :class="{'nav-active':activeSection==='publicar'}" :aria-current="activeSection==='publicar'?'page':undefined" @click="goSection('publicar')"><q-icon name="cloud_upload"/> Nueva publicación</button>
       <button :class="{'nav-active':activeSection==='creator-workspace'}" :aria-current="activeSection==='creator-workspace'?'page':undefined" @click="goSection('creator-workspace')"><q-icon name="dashboard_customize"/> Espacio de creación</button>
       <button :disabled="busy" @click="openVideoEditor()"><q-icon name="content_cut"/> Editor de video</button>
@@ -78,15 +79,49 @@
         </div>
         <q-pagination v-if="last>1" v-model="page" :max="last" color="deep-orange" @update:model-value="load"/>
       </section>
+      <section v-show="activeSection==='papelera'" id="papelera" class="section trash-panel">
+        <div class="section-title">
+          <div><h2>Papelera de reciclaje</h2><span>{{trashTotal}} elementos conservados durante 7 días</span></div>
+          <q-btn outline color="negative" icon="delete_sweep" label="Vaciar papelera" no-caps :disable="busy||trashLoading||!trashTotal" @click="requestEmptyTrash"/>
+        </div>
+        <q-banner rounded class="trash-banner">
+          Los videos y fotografías permanecen en R2 durante 7 días. Puedes restaurarlos antes del vencimiento. Al vaciar la papelera se eliminarán definitivamente los archivos originales y sus portadas.
+        </q-banner>
+        <q-spinner v-if="trashLoading" color="deep-orange" size="36px"/>
+        <div v-else-if="!trashItems.length" class="empty-state">
+          <q-icon name="delete_outline" size="48px"/>
+          <h3>La papelera está vacía</h3>
+          <p>El contenido que envíes aquí estará disponible para restaurarlo durante 7 días.</p>
+          <q-btn outline color="deep-orange" label="Volver a la biblioteca" no-caps @click="goSection('biblioteca')"/>
+        </div>
+        <div v-else class="trash-grid">
+          <article v-for="item in trashItems" :key="item.id" class="trash-card">
+            <div class="trash-icon"><q-icon :name="item.kind==='video'?'movie':'image'" size="28px"/></div>
+            <div class="trash-copy">
+              <span class="trash-kind">{{item.kind==='video'?'VIDEO':'FOTOGRAFÍA'}} · {{item.published?'PUBLICADO':'BORRADOR'}}</span>
+              <h3>{{item.title}}</h3>
+              <p>{{item.description||'Sin descripción'}}</p>
+              <small>Eliminado: {{formatTrashDate(item.deleted_at)}}</small>
+              <small v-if="item.deleted_by_name">Eliminado por: {{item.deleted_by_name}}</small>
+              <small v-else-if="item.deleted_by">Eliminado por cuenta #{{item.deleted_by}}</small>
+              <small>Vence: {{formatTrashDate(item.expires_at)}} · {{daysRemaining(item)}} días restantes</small>
+            </div>
+            <div class="trash-card-actions">
+              <q-btn unelevated color="deep-orange" icon="restore" label="Restaurar" no-caps :disable="busy" @click="restoreMedia(item)"/>
+            </div>
+          </article>
+        </div>
+        <q-pagination v-if="trashLast>1" v-model="trashPage" :max="trashLast" color="deep-orange" @update:model-value="loadTrash"/>
+      </section>
       <q-dialog v-model="photoEditor" persistent maximized><NexoraPhotoStudio v-if="photoEditor" @close="photoEditor=false"/></q-dialog>
       <q-dialog v-model="videoEditor" persistent maximized><SensacionesVideoEditor v-if="videoEditor" :item="editorItem" :initial-file="editorFile" :initial-tool="editorTool" :user-id="auth.user?.id" :max-bytes="overview?.max_video_bytes||3145728" @close="videoEditor=false" @result="acceptVideoEdit"/></q-dialog>
       <q-dialog v-model="editing"><q-card dark class="dialog"><q-card-section><h2>Editar publicación</h2></q-card-section><q-form @submit="saveEdit"><q-card-section class="form"><q-input dark outlined v-model="editTitle" label="Título" maxlength="150" :rules="[v=>!!v?.trim()||'Escribe un título']"/><q-input dark outlined v-model="editDescription" label="Descripción" type="textarea" maxlength="2000"/></q-card-section><q-card-actions align="right"><q-btn flat label="Cancelar" v-close-popup/><q-btn color="deep-orange" label="Guardar" type="submit" :loading="busy"/></q-card-actions></q-form></q-card></q-dialog>
       <q-dialog v-model="deleteDialog" persistent>
         <q-card dark class="dialog delete-dialog">
           <q-card-section>
-            <div class="delete-heading"><q-icon name="warning_amber" color="negative" size="25px"/> <h2>Confirmar eliminación</h2></div>
-            <p>Vas a eliminar <strong>{{deleteTarget?.title}}</strong> ({{deleteTarget?.kind==='video'?'video':'fotografía'}} · {{deleteTarget?.published?'publicado':'borrador'}}).</p>
-            <q-banner rounded class="bg-negative text-white">Se eliminarán el archivo original y su portada del almacenamiento privado. Esta acción no se puede deshacer.</q-banner>
+            <div class="delete-heading"><q-icon name="delete_sweep" color="deep-orange" size="25px"/> <h2>Mover a la papelera</h2></div>
+            <p>Vas a mover <strong>{{deleteTarget?.title}}</strong> ({{deleteTarget?.kind==='video'?'video':'fotografía'}} · {{deleteTarget?.published?'publicado':'borrador'}}).</p>
+            <q-banner rounded class="bg-orange-10 text-white">El original y su portada se conservarán durante 7 días. Podrás restaurarlos desde la Papelera de reciclaje.</q-banner>
             <p class="delete-hint">Por seguridad, confirma con la contraseña actual de tu cuenta. No se guarda en el navegador.</p>
           </q-card-section>
           <q-form @submit="deleteMedia">
@@ -96,7 +131,27 @@
             </q-card-section>
             <q-card-actions align="right">
               <q-btn flat label="Cancelar" :disable="deleteBusy" @click="closeDeleteDialog"/>
-              <q-btn color="negative" icon="delete_forever" label="Eliminar definitivamente" type="submit" :loading="deleteBusy" :disable="deleteBusy||!deletePassword"/>
+              <q-btn color="deep-orange" icon="delete_sweep" label="Mover a la papelera" type="submit" :loading="deleteBusy" :disable="deleteBusy||!deletePassword"/>
+            </q-card-actions>
+          </q-form>
+        </q-card>
+      </q-dialog>
+      <q-dialog v-model="emptyTrashDialog" persistent>
+        <q-card dark class="dialog delete-dialog">
+          <q-card-section>
+            <div class="delete-heading"><q-icon name="warning_amber" color="negative" size="25px"/> <h2>Vaciar papelera definitivamente</h2></div>
+            <p>Esta acción eliminará permanentemente <strong>{{trashTotal}} elementos</strong>, incluidos los archivos originales y las portadas que todavía permanezcan aquí.</p>
+            <q-banner rounded class="bg-negative text-white">No podrás recuperar estos contenidos después de confirmar.</q-banner>
+            <p class="delete-hint">Confirma con la contraseña actual de tu cuenta. La contraseña no se guarda en el navegador.</p>
+          </q-card-section>
+          <q-form @submit="emptyTrash">
+            <q-card-section class="form">
+              <q-input dark outlined v-model="emptyTrashPassword" type="password" autocomplete="current-password" label="Contraseña actual de tu cuenta" :disable="emptyTrashBusy" :rules="[v=>!!v||'Ingresa tu contraseña']"/>
+              <p v-if="emptyTrashError" class="delete-error" role="alert">{{emptyTrashError}}</p>
+            </q-card-section>
+            <q-card-actions align="right">
+              <q-btn flat label="Cancelar" :disable="emptyTrashBusy" @click="closeEmptyTrashDialog"/>
+              <q-btn color="negative" icon="delete_forever" label="Vaciar definitivamente" type="submit" :loading="emptyTrashBusy" :disable="emptyTrashBusy||!emptyTrashPassword"/>
             </q-card-actions>
           </q-form>
         </q-card>
@@ -169,6 +224,8 @@ function reportUpload(e){
 }
 const search=ref(''),kind=ref(''),status=ref(''),editing=ref(false),editId=ref(null),editTitle=ref(''),editDescription=ref(''),preview=ref(null)
 const deleteDialog=ref(false),deleteTarget=ref(null),deletePassword=ref(''),deleteError=ref(''),deleteBusy=ref(false)
+const trashItems=ref([]),trashTotal=ref(0),trashPage=ref(1),trashLast=ref(1),trashLoading=ref(false)
+const emptyTrashDialog=ref(false),emptyTrashPassword=ref(''),emptyTrashError=ref(''),emptyTrashBusy=ref(false)
 const kinds=[{label:'Todos',value:''},{label:'Fotografías',value:'photo'},{label:'Videos',value:'video'}]
 const statuses=[{label:'Todos',value:''},{label:'Publicados',value:'published'},{label:'Borradores',value:'draft'}]
 const stats=[{key:'photos',label:'Fotografías',icon:'image'},{key:'videos',label:'Videos',icon:'movie'},{key:'published',label:'Publicados',icon:'public'},{key:'drafts',label:'Borradores',icon:'edit_note'},{key:'albums',label:'Álbumes',icon:'collections'},{key:'projects',label:'Proyectos',icon:'folder'},{key:'comparisons',label:'Comparaciones',icon:'compare'}]
@@ -182,18 +239,18 @@ const healthChecks=computed(()=>{const d=overview.value?.diagnostics;if(!d)retur
 ]})
 const fileLabel=computed(()=>overview.value?.direct_uploads?'Foto (15 MiB) o video (250 MiB)':'Foto o video (3 MiB)')
 const workspace=ref(null),activeSection=ref('inicio'),libraryView=ref('grid'),mobileNavOpen=ref(false),workspacePlanId=ref(null)
-const sectionCopy={'creator-workspace':{label:'CREATOR WORKSPACE',title:'Centro de creación',description:'Organiza tu próxima producción y accede directamente a las herramientas.'},inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
+const sectionCopy={'creator-workspace':{label:'CREATOR WORKSPACE',title:'Centro de creación',description:'Organiza tu próxima producción y accede directamente a las herramientas.'},inicio:{label:'PANEL CREATIVO',title:'Tu espacio de creación.',description:'Organiza, edita y publica tus producciones audiovisuales.'},biblioteca:{label:'BIBLIOTECA',title:'Biblioteca multimedia',description:'Revisa tus producciones, edita metadatos y administra publicaciones.'},papelera:{label:'PAPELERA',title:'Papelera de reciclaje',description:'Restaura tus fotografías y videos durante los 7 días de recuperación.'},publicar:{label:'PUBLICAR',title:'Nueva producción',description:'Prepara tus fotografías y videos para el portafolio.'},customers:{label:'CLIENTES',title:'Clientes y mensajes',description:'Aprueba accesos y responde solicitudes de fotografía, video y diseño.'},community:{label:'COMUNIDAD',title:'Comunidad creativa',description:'Revisa las propuestas de los colaboradores.'},creators:{label:'CREADORES',title:'Creator Profiles',description:'Administra perfiles y portafolios autorizados.'},control:{label:'CONTROL CENTER',title:'Control Center',description:'Consulta cuotas, reservas y estado técnico del almacenamiento.'},estado:{label:'DIAGNÓSTICO',title:'Estado del estudio',description:'Comprueba la disponibilidad del módulo sin modificar datos.'}}
 const workspaceRequest=ref(null),workspaceThread=ref(null)
 function planCustomerRequest(request){if(busy.value||!workspaceRequestId(request?.id))return;goSection('creator-workspace');workspaceRequest.value={id:workspaceRequestId(request.id),customerId:workspaceRequestId(request.customerId)}}
 function openWorkspaceRequest(id){if(busy.value||!workspaceRequestId(id))return;goSection('customers');workspaceThread.value=workspaceRequestId(id)}
-function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;mobileNavOpen.value=false;workspacePlanId.value=null;workspaceRequest.value=null;workspaceThread.value=null;activeSection.value=id;nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
+function goSection(id){if(!Object.hasOwn(sectionCopy,id))return;mobileNavOpen.value=false;workspacePlanId.value=null;workspaceRequest.value=null;workspaceThread.value=null;activeSection.value=id;if(id==='papelera')loadTrash();nextTick(()=>workspace.value?.scrollIntoView({behavior:'smooth',block:'start'}))}
 function resetFilters(){search.value='';kind.value='';status.value='';return applyFilters()}
 function openStat(key){if(['albums','projects','comparisons'].includes(key)){router.push('/sensaciones/studio/colecciones');return}search.value='';kind.value=key==='photos'?'photo':key==='videos'?'video':'';status.value=key==='published'?'published':key==='drafts'?'draft':'';goSection('biblioteca');applyFilters()}
 function setBatchBusy(value){batchBusy.value=value;busy.value=value}
 async function logout(){if(busy.value)return;await auth.logout();await router.replace('/')}
 function fail(e){error.value=e.response?.data?.message||'No se pudo completar la operación.'}
 async function loadOverview(){overview.value=(await api.get('/sensaciones/studio/overview')).data}
-let libraryRevision=0
+let libraryRevision=0,trashRevision=0
 async function load(){
   const revision=++libraryRevision
   if(!overview.value?.ready){items.value=[];last.value=1;loading.value=false;return}
@@ -206,7 +263,21 @@ async function load(){
     if(page.value>last.value){page.value=last.value;return await load()}
   }catch(e){if(!disposed&&revision===libraryRevision){items.value=[];fail(e)}}finally{if(!disposed&&revision===libraryRevision)loading.value=false}
 }
-async function refresh(){error.value='';try{await loadOverview();await load()}catch(e){fail(e)}}
+async function loadTrash(){
+  const revision=++trashRevision
+  if(!overview.value?.ready){trashItems.value=[];trashTotal.value=0;trashLast.value=1;trashLoading.value=false;return}
+  trashLoading.value=true
+  try{
+    const {data}=await api.get('/sensaciones/studio/trash',{params:{page:trashPage.value}})
+    if(disposed||revision!==trashRevision)return
+    if(!Array.isArray(data?.data))throw new Error('Respuesta de papelera inválida')
+    trashItems.value=data.data;trashTotal.value=Math.max(0,Number(data.total)||0);trashLast.value=Math.max(1,Number(data.last_page)||1)
+    if(trashPage.value>trashLast.value){trashPage.value=trashLast.value;return await loadTrash()}
+  }catch(e){if(!disposed&&revision===trashRevision){trashItems.value=[];trashTotal.value=0;fail(e)}}finally{if(!disposed&&revision===trashRevision)trashLoading.value=false}
+}
+function formatTrashDate(value){const date=new Date(value);return Number.isNaN(date.getTime())?'Fecha no disponible':date.toLocaleString('es-BO',{dateStyle:'medium',timeStyle:'short'})}
+function daysRemaining(item){const remaining=Date.parse(item?.expires_at)-Date.now();return Number.isFinite(remaining)?Math.max(0,Math.ceil(remaining/86400000)):0}
+async function refresh(){error.value='';try{await loadOverview();await load();if(activeSection.value==='papelera')await loadTrash()}catch(e){fail(e)}}
 async function applyFilters(){page.value=1;await load()}
 async function upload(){
   if(!file.value||busy.value||posterWorking.value||!overview.value?.uploads_available)return
@@ -257,13 +328,40 @@ async function deleteMedia(){
     if(preview.value?.id===target.id)preview.value=null
     if(editId.value===target.id)editing.value=false
     deleteDialog.value=false;deleteTarget.value=null
-    notice.value=target.kind==='video'?'Video eliminado definitivamente.':'Fotografía eliminada definitivamente.'
-    await refresh()
+    notice.value=target.kind==='video'?'Video movido a la papelera. Puedes restaurarlo durante 7 días.':'Fotografía movida a la papelera. Puedes restaurarla durante 7 días.'
+    await refresh();await loadTrash()
   }catch(e){
     deleteError.value=e.response?.data?.errors?.current_password?.[0]||e.response?.data?.message||'No se pudo eliminar el contenido.'
   }finally{
     deletePassword.value='';deleteBusy.value=false;busy.value=false
   }
+}
+async function restoreMedia(item){
+  if(!item||busy.value)return
+  busy.value=true;error.value='';notice.value=''
+  try{
+    await initCsrf()
+    await api.post('/sensaciones/studio/trash/'+item.id+'/restore')
+    notice.value='Contenido restaurado correctamente.'
+    await refresh();await loadTrash()
+  }catch(e){fail(e)}finally{busy.value=false}
+}
+function requestEmptyTrash(){if(busy.value||trashLoading.value||!trashTotal.value)return;emptyTrashPassword.value='';emptyTrashError.value='';emptyTrashDialog.value=true}
+function closeEmptyTrashDialog(){if(emptyTrashBusy.value)return;emptyTrashDialog.value=false;emptyTrashPassword.value='';emptyTrashError.value=''}
+async function emptyTrash(){
+  if(busy.value||emptyTrashBusy.value||!emptyTrashPassword.value)return
+  busy.value=true;emptyTrashBusy.value=true;emptyTrashError.value='';error.value='';notice.value=''
+  try{
+    await initCsrf()
+    const {data}=await api.delete('/sensaciones/studio/trash',{data:{current_password:emptyTrashPassword.value}})
+    emptyTrashDialog.value=false
+    notice.value=data.failed_count>0
+      ? 'Papelera vaciada parcialmente: '+data.deleted_count+' eliminados y '+data.failed_count+' pendientes de reintento.'
+      : 'Papelera vacía. Se eliminaron definitivamente '+data.deleted_count+' contenidos.'
+    trashPage.value=1
+    await refresh();await loadTrash()
+  }catch(e){emptyTrashError.value=e.response?.data?.errors?.current_password?.[0]||e.response?.data?.message||'No se pudo vaciar la papelera.'}
+  finally{emptyTrashPassword.value='';emptyTrashBusy.value=false;busy.value=false}
 }
 function openEdit(item){editId.value=item.id;editTitle.value=item.title;editDescription.value=item.description||'';editing.value=true}
 async function saveEdit(){if(busy.value)return;busy.value=true;error.value='';try{await initCsrf();await api.patch('/sensaciones/studio/media/'+editId.value+'/metadata',{title:editTitle.value,description:editDescription.value});editing.value=false;notice.value='Cambios guardados.';await refresh()}catch(e){fail(e)}finally{busy.value=false}}
@@ -325,4 +423,16 @@ onMounted(refresh)
 @media(prefers-reduced-motion:reduce){.quick-card,.dashboard .stat{transition:none}}
 
 .mobile-studio-nav{display:none}@media(max-width:680px){.studio{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}.rail{display:none}.rail.mobile-expanded{display:flex;position:fixed;inset:0 0 calc(67px + env(safe-area-inset-bottom,0px));z-index:100;overflow-y:auto;align-content:flex-start;align-items:stretch;flex-direction:column;flex-wrap:nowrap;padding:16px}.rail.mobile-expanded .nav-label{display:block}.rail.mobile-expanded .rail-bottom{margin-top:auto;flex-wrap:wrap}.mobile-studio-nav{position:fixed;bottom:0;left:0;right:0;z-index:101;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:7px 4px calc(7px + env(safe-area-inset-bottom,0px));background:#18191f;border-top:1px solid #ffffff25}.mobile-studio-nav button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:45px;background:transparent;color:#eee;border:0;font:inherit;font-size:10px;cursor:pointer}.mobile-studio-nav button:focus-visible{outline:2px solid #ff985c}.workspace{padding:14px}.studio-header{margin-bottom:16px}.studio-header h1{font-size:26px}}
+
+.nav-count{margin-left:auto;min-width:21px;padding:2px 6px;border-radius:999px;background:#ff985c20;color:#ffc19e;text-align:center;font-size:10px;font-weight:700}
+.trash-banner{margin:12px 0 18px;background:#2a211c;color:#f2d4c2;border:1px solid #ff985c35}
+.trash-grid{display:grid;gap:10px}
+.trash-card{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:16px;padding:16px;border:1px solid var(--studio-border);border-radius:10px;background:#17181e}
+.trash-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:10px;background:#ff985c18;color:#ffb18c}
+.trash-kind{font-size:10px;letter-spacing:.09em;color:#ffb18c;font-weight:700}
+.trash-copy h3{margin:4px 0;font-size:16px;color:#f5f5f5}
+.trash-copy p{margin:0 0 6px;color:var(--studio-muted);font-size:12px}
+.trash-copy small{display:block;color:#b7b7c1;font-size:11px;line-height:1.55}
+.trash-card-actions{display:flex;align-items:center;gap:8px}
+@media(max-width:600px){.trash-card{grid-template-columns:40px minmax(0,1fr);gap:10px;padding:12px}.trash-icon{width:38px;height:38px}.trash-card-actions{grid-column:2;justify-content:flex-start}.trash-copy h3{font-size:14px}}
 </style>
