@@ -176,6 +176,7 @@
           <q-input dark outlined dense v-model="securityTo" type="date" label="Hasta"/>
           <q-btn color="deep-orange" icon="download" label="Descargar CSV" type="submit" no-caps/>
         </q-form>
+        <NexoraTwoFactor v-if="auth.user?.rol==='superadmin'" :key="'2fa-'+auth.user.id" :active="activeSection==='security'"/>
         <NexoraSecurityNotifications v-if="auth.user?.rol==='superadmin' && auth.user?.id" :key="auth.user.id" :user-id="auth.user.id" :active="activeSection==='security'" @unread="securityUnread=$event"/>
         <q-spinner v-if="securityLoading" color="deep-orange" size="36px"/>
         <template v-else-if="securityOverview">
@@ -335,6 +336,7 @@ import NexoraCommunityModeration from '../components/NexoraCommunityModeration.v
 import NexoraCreatorAdmin from '../components/NexoraCreatorAdmin.vue'
 import NexoraControlCenter from '../components/NexoraControlCenter.vue'
 import NexoraSecurityNotifications from '../components/NexoraSecurityNotifications.vue'
+import NexoraTwoFactor from '../components/NexoraTwoFactor.vue'
 import NexoraCustomerAdmin from '../components/NexoraCustomerAdmin.vue'
 const router=useRouter(),auth=useAuthStore()
 const overview=ref(null),title=ref(''),description=ref(''),file=ref(null),items=ref([]),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false),page=ref(1),last=ref(1),progress=ref(0)
