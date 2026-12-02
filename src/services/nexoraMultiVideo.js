@@ -55,6 +55,9 @@ export async function recordMultiVideo({canvas,videos,settings,duration,audioGai
   // Install a rejection handler before starting any asynchronous playback.
   result.catch(()=>{})
   recorder.start(250)
+  // Paint after capture starts: the first recorded frame must contain every source.
+  drawMultiPhoto(ctx,videos,settings,false,{time:0,animated:true});drawVisualEffects(ctx,visualEffects,0,false);drawPhotoStickers(ctx,stickers,stickerImages)
+  stream.getVideoTracks()[0]?.requestFrame?.()
   signal?.addEventListener('abort',abort,{once:true});document.addEventListener('visibilitychange',hidden)
   timeout=setTimeout(()=>stop(Error('La grabación superó el tiempo permitido.')),Math.ceil(d*1000)+15000)
   try{await Promise.race([Promise.all(videos.map(v=>v.play())),new Promise((_,reject)=>playTimer=setTimeout(()=>reject(Error('No se pudo iniciar la reproducción.')),8000))])}catch(e){stop(e);return await result}
