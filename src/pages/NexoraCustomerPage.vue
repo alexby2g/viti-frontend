@@ -1,6 +1,6 @@
 <template>
-<main class="customer-page">
-  <header class="portal-header"><div><span class="eyebrow">NEXORA STUDIO · CLIENT PORTAL</span><h1>Portal de clientes</h1><p>Tu espacio para coordinar producciones, compartir material y conversar con el estudio.</p></div><q-icon name="work_outline" size="38px" color="deep-orange-4"/></header>
+<main class="customer-page nexora-comic">
+  <header class="portal-header"><div><span class="eyebrow">NEXORA STUDIO · CLIENT PORTAL</span><h1 class="nx-display">Portal de clientes</h1><p>Tu espacio para coordinar producciones, compartir material y conversar con el estudio.</p></div><q-icon name="work_outline" size="38px" color="deep-orange-4"/></header>
   <q-banner v-if="notice" class="bg-grey-9" role="status">{{notice}}</q-banner>
   <q-spinner v-if="checking" color="deep-orange" size="32px"/>
   <q-banner v-else-if="!available" class="bg-grey-9">El acceso de clientes todavía no está disponible. Puedes consultar los servicios del estudio. <router-link to="/sensaciones/servicios">Ver servicios</router-link><q-btn flat label="Reintentar" no-caps @click="check"/></q-banner>
