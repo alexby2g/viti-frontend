@@ -2,6 +2,7 @@
  <section class="visual-effects">
   <h4>Texturas y efectos</h4>
   <p class="ve-note">Hasta tres capas de efectos independientes. {{photo?'Texturas estáticas sobre la foto.':'Efectos Canvas adaptados del pack, con movimiento suave.'}}</p>
+  <p v-if="!photo" class="ve-note">Nuevas máscaras: papel rasgado y revelación por franjas. Reproduce desde el inicio del recorte para ver el movimiento; ajusta la intensidad. El resultado se incluye al exportar.</p>
   <q-btn-toggle v-model="category" dense unelevated no-caps toggle-color="deep-orange" color="grey-9" text-color="grey-4" :options="[{label:'Todos',value:'all'},{label:'Favoritos',value:'favorites'}]" :disable="disabled" aria-label="Filtrar texturas y efectos"/>
   <p v-if="storageWarning" class="ve-note">No se pudieron guardar los favoritos en este navegador; siguen disponibles durante esta sesión.</p>
   <q-select dark dense outlined :model-value="null" :options="available" emit-value map-options label="Añadir textura o efecto" :disable="disabled||modelValue.length>=3||!available.length" @update:model-value="add">
