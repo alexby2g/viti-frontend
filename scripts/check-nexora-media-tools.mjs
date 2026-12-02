@@ -130,4 +130,14 @@ assert.ok(twoFactor.includes('enrollment_available'),'La activación debe respet
 assert.ok(twoFactor.includes('recovery_codes'),'El usuario debe recibir los códigos de recuperación')
 assert.ok(loginPage.includes('requires_two_factor')&&loginPage.includes('form.two_factor_code'),'El login debe resolver el desafío 2FA')
 
+const protectionPrefs=await readFile(new URL('../src/components/NexoraProtectionPreferences.vue',import.meta.url),'utf8')
+const backupCenter=await readFile(new URL('../src/components/NexoraBackupCenter.vue',import.meta.url),'utf8')
+const videoWorkspace=await readFile(new URL('../src/components/SensacionesVideoEditor.vue',import.meta.url),'utf8')
+assert.ok(studioPage.includes('NexoraProtectionPreferences')&&studioPage.includes('NexoraBackupCenter'),'Integración de preferencias y respaldos')
+assert.ok(protectionPrefs.includes('two_factor_code:factorCode.value')&&protectionPrefs.includes('codigo_secreto:adminCode.value'),'Confirmación de cambios de seguridad')
+assert.ok(backupCenter.includes('/sensaciones/studio/backups')&&backupCenter.includes('No se permite restaurar'),'Consulta de respaldos sin restauración directa')
+assert.ok(securityNotifications.includes('props.active?60000:180000')&&securityNotifications.includes('visibilitychange'),'Sondeo adaptativo de avisos')
+assert.ok(videoWorkspace.includes('Activar atajos de edición')&&videoWorkspace.includes('e.shiftKey?5:1'),'Atajos de reproducción y navegación')
+assert.ok(studioPage.includes("String(activitySearch.value??'').trim()")&&studioPage.includes("String(securitySessionSearch.value??'').trim()"),'Filtros admiten valores nulos')
+
 console.log('Nexora media tools smoke: PASS')
