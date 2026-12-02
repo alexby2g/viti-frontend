@@ -16,8 +16,8 @@ const photoFavorites=browseVisualEffects('favorites',true,['grain','vhs','paper'
 assert.deepEqual(photoFavorites.map(effect=>effect.id),['grain','paper'],'Los favoritos de foto deben excluir efectos no estáticos')
 
 assert.equal(photoBackupFileName('foto-original.png'),'foto-original.png')
-assert.throws(()=>photoBackupFileName('../fuera.png'),'No se deben aceptar rutas en nombres de archivo')
-assert.throws(()=>photoBackupFileName('CON.txt'),'No se deben aceptar nombres reservados de Windows')
+assert.throws(()=>photoBackupFileName('../fuera.png'),/Nombre de archivo/)
+assert.throws(()=>photoBackupFileName('CON.txt'),/Nombre de archivo/)
 
 const project=cleanPhotoBackup({
  format:'nexora-photo-project-v1',
