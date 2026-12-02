@@ -1,4 +1,4 @@
-const CACHE = 'viti-shell-v23'
+const CACHE = 'viti-shell-v24'
 const APP_SHELL = ['/', '/index.html', '/nexora-offline.html', '/nexora-favicon.svg']
 const isNexora = path => path === '/' || path === '/sensaciones' || path.startsWith('/sensaciones/') || path.startsWith('/nexora/')
 const isPublicAsset = path => /^\/assets\/[A-Za-z0-9_.-]+\.(?:js|css|woff2?|ttf|svg|png|webp|jpg|jpeg)$/i.test(path) || ['/nexora-favicon.svg','/nexora-logo.svg','/nexora-brand.svg','/viti-mark.svg'].includes(path)
