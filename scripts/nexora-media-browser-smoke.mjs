@@ -15,7 +15,7 @@ async function browserCheck(){
  // Wait for a real HTTP base URL so module imports never resolve against about:blank.
  let baseUrl=''
  for(let i=0;i<100;i++){
-  if(/^https?:\\/\\//.test(document.baseURI)){baseUrl=document.baseURI;break}
+  if(document.baseURI.startsWith('http://')||document.baseURI.startsWith('https://')){baseUrl=document.baseURI;break}
   await new Promise(resolve=>setTimeout(resolve,25))
  }
  if(!baseUrl)throw Error('Chrome test page did not finish navigation before media checks.')
