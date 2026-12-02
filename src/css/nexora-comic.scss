@@ -1,0 +1,66 @@
+
+/* Nexora visual identity. Deliberately opt-in on Nexora screens; Viti theme untouched. */
+.nexora-comic {
+  --nx-turquoise:#16d3d6;
+  --nx-yellow:#f4c61d;
+  --nx-pink:#ff2b6a;
+  --nx-ink:#101014;
+  --nx-text:#f5f5f5;
+  --nx-muted:#bfc2cb;
+  --nx-display:"Arial Black","Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;
+  --nx-interface:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  font-family:var(--nx-interface);
+}
+.nexora-comic :is(h1.nx-display,h2.nx-display,.nx-display) {
+  font-family:var(--nx-display);
+  font-weight:950;
+  letter-spacing:-.035em;
+  line-height:1.13;
+  color:var(--nx-turquoise);
+  -webkit-text-stroke:1.2px var(--nx-ink);
+  paint-order:stroke fill;
+  text-shadow:1px 2px 0 var(--nx-ink),2px 3px 0 var(--nx-yellow),3px 4px 0 var(--nx-ink),4px 6px 0 var(--nx-pink);
+  overflow-wrap:anywhere;
+  padding-bottom:6px;
+}
+.nexora-comic .nx-display-small {
+  font-family:var(--nx-display);font-weight:900;letter-spacing:-.025em;
+  color:var(--nx-turquoise);line-height:1.25;
+}
+.nexora-comic .nx-kicker {color:var(--nx-yellow);font-weight:750;letter-spacing:.13em}
+.nexora-comic .nx-wordmark {display:block;width:min(100%,540px);height:auto;max-height:170px;object-fit:contain;margin:8px 0 16px}
+.nexora-comic .nx-brand-strip {display:flex;gap:5px;margin:14px 0;width:64px}
+.nexora-comic .nx-brand-strip i {width:18px;height:5px;border-radius:2px;background:var(--nx-turquoise)}
+.nexora-comic .nx-brand-strip i:nth-child(2){background:var(--nx-yellow)}
+.nexora-comic .nx-brand-strip i:nth-child(3){background:var(--nx-pink)}
+/* Quasar uses !important utility colors; scope only the creative accent, not error/warning/success. */
+.nexora-comic :is(.text-deep-orange,.text-deep-orange-4,.text-deep-orange-5){color:#16d3d6!important}
+.nexora-comic :is(.bg-deep-orange,.bg-deep-orange-4,.bg-deep-orange-5){background:#16d3d6!important;color:#101014!important}
+.nexora-comic .q-btn.bg-deep-orange .q-icon{color:#101014!important}
+.nexora-comic :is(a,button):focus-visible{outline:2px solid var(--nx-yellow);outline-offset:3px}
+.nexora-comic .rail .nav-active,.nexora-comic .mobile-studio-nav .current{color:var(--nx-turquoise);background:#16d3d614;box-shadow:inset 2px 0 var(--nx-turquoise)}
+.nexora-comic .rail .nav-active .q-icon,.nexora-comic .mobile-studio-nav .current .q-icon{color:var(--nx-turquoise)}
+.nexora-comic .mobile-primary .q-icon{background:var(--nx-turquoise);color:var(--nx-ink)}
+.nexora-comic .welcome-actions .featured:not(.photo){background:#16d3d6;color:#101014;border-color:#16d3d6}
+.nexora-comic .welcome-actions .featured.photo{background:#f4c61d;color:#101014;border-color:#f4c61d}
+.nexora-comic .welcome-actions .featured :is(span,strong,.q-icon){color:inherit}
+.nexora-comic .welcome:has(.featured){background:#1d2027;border-color:#16d3d633}
+.nexora-comic .quick-card:hover{border-color:#16d3d6}
+.nexora-comic .rail .brand img{max-width:195px}
+.nexora-comic.rail-compact .rail .brand img{max-width:58px}
+.nexora-comic .sd-desktop-nav .q-router-link--exact-active{color:var(--nx-turquoise);background:#16d3d612}
+@media(max-width:600px){
+ .nexora-comic :is(h1.nx-display,h2.nx-display,.nx-display){-webkit-text-stroke:1px #101014;text-shadow:1px 1px #101014,2px 2px #f4c61d,3px 3px #101014,3px 4px #ff2b6a;line-height:1.2;padding-bottom:4px}
+ .nexora-comic .nx-wordmark{max-height:105px;margin:8px 0 12px}
+}
+@media(prefers-contrast:more){.nexora-comic .nx-display{text-shadow:none;-webkit-text-stroke:0}}
+@media(forced-colors:active){.nexora-comic .nx-display{text-shadow:none;-webkit-text-stroke:0;color:CanvasText}}
+
+.nexora-comic .nx-access-logo{width:clamp(138px,20vw,200px);height:auto;max-height:58px;object-fit:contain}
+.auth-page.nexora-comic{background:radial-gradient(ellipse at 12% 12%,#16d3d614,transparent 50%),#101014}
+.nexora-comic .access-intro .nx-display span{color:#f4c61d}
+.nexora-comic .studio-header .nx-display,.nexora-comic .welcome-copy .nx-display,.nexora-comic .portal-header .nx-display,.nexora-comic .gallery-welcome .nx-display{font-family:var(--nx-display);font-weight:950;letter-spacing:-.035em;line-height:1.15}
+.nexora-comic .studio-header .nx-kicker,.nexora-comic .welcome-copy .nx-kicker{color:#f4c61d}
+.nexora-comic .mobile-studio-nav .mobile-primary .q-icon{background:#16d3d6;color:#101014}
+.nexora-comic .rail .legacy-link{border-color:#ffffff25}
+@media(max-width:400px){.nexora-comic .access-header{padding-inline:12px}.nexora-comic .nx-access-logo{width:135px}}

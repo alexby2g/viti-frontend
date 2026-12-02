@@ -1,6 +1,6 @@
 <template>
-<main class="settings">
-  <header class="settings-header"><div><router-link to="/sensaciones/studio">← Volver a Studio</router-link><span class="eyebrow">NEXORA / IDENTIDAD VISUAL</span><h1>Personaliza tu estudio.</h1><p>Define cómo se presenta tu marca en la galería pública.</p></div><q-btn outline color="grey-4" icon="open_in_new" label="Ver galería" no-caps to="/" target="_blank"/></header>
+<main class="settings nexora-comic">
+  <header class="settings-header"><div><router-link to="/sensaciones/studio">← Volver a Studio</router-link><span class="eyebrow">NEXORA / IDENTIDAD VISUAL</span><h1 class="nx-display">Personaliza tu estudio.</h1><p>Define cómo se presenta tu marca en la galería pública.</p></div><q-btn outline color="grey-4" icon="open_in_new" label="Ver galería" no-caps to="/" target="_blank"/></header>
   <q-banner v-if="error" class="bg-negative text-white q-mb-md">{{error}}</q-banner>
   <q-banner v-if="saved&&!dirty" class="bg-positive text-white q-mb-md">Configuración guardada.</q-banner>
   <q-banner v-if="mediaNotice" class="bg-grey-9 text-white q-mb-md">{{mediaNotice}}</q-banner>

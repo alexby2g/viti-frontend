@@ -1,5 +1,5 @@
 <template>
-<header class="sd-header">
+<header class="sd-header nexora-comic">
   <router-link to="/" class="sd-logo" aria-label="Nexora Studio, inicio"><img :src="logo||'/nexora-logo.svg'" alt="Nexora Studio" @error="logo=''"/></router-link>
   <nav class="sd-desktop-nav" aria-label="Navegación del portafolio"><router-link v-for="n in nav.slice(1,5)" :key="n.to" :to="n.to" exact>{{n.label}}</router-link></nav>
   <div class="sd-actions"><NexoraInstallButton v-if="!offline" compact/><q-btn v-if="!offline" flat no-caps icon="work_outline" label="Portal de clientes" aria-label="Portal de clientes" to="/nexora/mi-cuenta" class="account-link"/>
