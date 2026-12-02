@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import {browseVisualEffects,cleanVisualEffectFavorites} from '../src/services/nexoraEffectFavorites.js'
 import {photoBackupFileName,cleanPhotoBackup,photoSourceIdentity,matchesPhotoSource,savePhotoBackupFolder,readPhotoBackupFolder} from '../src/services/nexoraPhotoBackup.js'
 import {photoSettings} from '../src/services/nexoraPhoto.js'
+import {cleanMultiPhotoSettings} from '../src/services/nexoraMultiPhoto.js'
+import {makeMultiPhotoBackup,saveMultiPhotoBackupFolder,readMultiPhotoBackupFolder} from '../src/services/nexoraMultiPhotoBackup.js'
 
 const clean=cleanVisualEffectFavorites(['grain','grain','unknown',7,'paper'])
 assert.deepEqual(clean,['grain','paper'],'Los favoritos deben ser válidos y únicos')
@@ -66,5 +68,21 @@ assert.equal(saved.outputName,'foto-editada.png')
 assert.ok(matchesPhotoSource(verifiedProject.source,await photoSourceIdentity(restored.sourceFile)),'La restauración debe verificar el original por SHA-256')
 assert.equal(restored.editedFile.type,'image/png')
 assert.equal(restored.editedFile.size,3)
+
+
+const multiFiles=[
+ new File([new Uint8Array([1,3,5,7])],'foto-antes.png',{type:'image/png'}),
+ new File([new Uint8Array([2,4,6,8])],'foto-despues.png',{type:'image/png'}),
+]
+const multiSettings=cleanMultiPhotoSettings({template:'before-after',before:'ANTES',after:'DESPUES',split:.55})
+const multiProject=await makeMultiPhotoBackup(multiFiles,multiSettings,2048)
+const multiFolder=new MemoryDirectory()
+const multiOutput=new Blob([new Uint8Array([1,2,3,4])],{type:'image/png'})
+const multiSaved=await saveMultiPhotoBackupFolder(multiFolder,multiFiles,multiProject,multiOutput)
+const multiRestored=await readMultiPhotoBackupFolder(multiFolder)
+assert.equal(multiSaved.photos,2)
+assert.deepEqual(multiRestored.files.map(file=>file.name),['foto-antes.png','foto-despues.png'])
+assert.equal(multiRestored.project.settings.split,.55)
+assert.equal(multiRestored.editedFile.size,4)
 
 console.log('Nexora media tools smoke: PASS')
