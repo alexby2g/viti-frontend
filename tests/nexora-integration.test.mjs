@@ -91,3 +91,17 @@ test('Nexora comic identity uses vector lettering and isolates the creative pale
  assert.ok(read('src/pages/SensacionesLandingPage.vue').includes('nx-wordmark'))
  assert.ok(read('src/pages/SensacionesStudioPage.vue').includes('nexora-comic'))
 })
+
+test('mobile project shortcut always reveals tools and dismisses actions even when already selected',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const editor=read('src/components/SensacionesVideoEditor.vue')
+ const handler=editor.match(/label="Proyecto"[^>]*@click="([^"]+)"/)?.[1]
+ assert.ok(handler,'Project shortcut handler missing')
+ for(const mode of ['balanced','preview','tools']){
+  const state={activeTool:'project',mobileActionsOpen:true,mobileView:mode}
+  runInNewContext(handler,state)
+  assert.equal(state.activeTool,'project')
+  assert.equal(state.mobileActionsOpen,false)
+  assert.equal(state.mobileView,'tools')
+ }
+})
