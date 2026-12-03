@@ -105,3 +105,36 @@ test('mobile project shortcut always reveals tools and dismisses actions even wh
   assert.equal(state.mobileView,'tools')
  }
 })
+
+const cubeRows=Array.from({length:8},(_,i)=>[i&1,(i>>1)&1,(i>>2)&1])
+const cubeText=(rows=cubeRows,header='')=>'LUT_3D_SIZE 2\n'+header+rows.map(row=>row.join(' ')).join('\n')
+test('cube LUT parses RGB order, comments, titles and interpolates identity',async()=>{
+ const {parseCubeLut,sampleCubeLut}=await import('../src/services/nexoraCubeLut.js')
+ const lut=parseCubeLut('\uFEFF# test\r\nTITLE "Natural #1" # comment\r\n'+cubeText())
+ assert.equal(lut.title,'Natural #1')
+ assert.equal(lut.size,2)
+ for(const point of [[0,0,0],[1,0,0],[0,1,0],[0,0,1],[1,1,1],[.2,.4,.7]]){
+  const rgb=sampleCubeLut(lut,...point)
+  rgb.forEach((v,i)=>assert.ok(Math.abs(v-point[i])<1e-6))
+ }
+})
+test('cube LUT honors input domain and clamps coordinates',async()=>{
+ const {parseCubeLut,sampleCubeLut}=await import('../src/services/nexoraCubeLut.js')
+ const lut=parseCubeLut(cubeText(cubeRows,'DOMAIN_MIN -1 -2 0\nDOMAIN_MAX 1 2 2\n'))
+ assert.deepEqual([...sampleCubeLut(lut,0,0,1)],[.5,.5,.5])
+ assert.deepEqual([...sampleCubeLut(lut,-3,3,4)],[0,1,1])
+})
+test('cube LUT blends transformed RGB at adjustable intensity without changing alpha',async()=>{
+ const {parseCubeLut,applyCubeLut}=await import('../src/services/nexoraCubeLut.js')
+ const lut=parseCubeLut(cubeText(cubeRows.map(rgb=>rgb.map(v=>1-v))))
+ const original=[40,80,100,200,10,20,30,0]
+ assert.deepEqual([...applyCubeLut(new Uint8ClampedArray(original),lut,0)],original)
+ assert.deepEqual([...applyCubeLut(new Uint8ClampedArray(original),lut,1)],[215,175,155,200,10,20,30,0])
+ const half=applyCubeLut(new Uint8ClampedArray(original),lut,.5)
+ assert.ok(half.slice(0,3).every(v=>v===127||v===128))
+ assert.equal(half[3],200)
+})
+test('cube LUT rejects malformed, oversized, nonfinite, duplicate and unsupported input',async()=>{
+ const {parseCubeLut,maxLutTextLength}=await import('../src/services/nexoraCubeLut.js')
+ for(const bad of ['', 'LUT_1D_SIZE 2','LUT_3D_SIZE 66','LUT_3D_SIZE 1','LUT_3D_SIZE 2.5',cubeText(cubeRows.slice(1)),cubeText([...cubeRows,[1,1,1]]),cubeText(cubeRows,'LUT_3D_SIZE 2\n'),cubeText(cubeRows,'DOMAIN_MIN 1 0 0\n'),cubeText([[NaN,0,0],...cubeRows.slice(1)]),cubeText([[1e100,0,0],...cubeRows.slice(1)]),cubeText()+'\nDOMAIN_MAX 1 1 1',' '.repeat(maxLutTextLength+1)])assert.throws(()=>parseCubeLut(bad))
+})
