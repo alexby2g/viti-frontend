@@ -1,0 +1,43 @@
+// Public source discovery runs in the browser, never as a server-side URL proxy.
+export function safeMediaLink(raw,host){
+ const url=new URL(String(raw).trim())
+ if(url.protocol!=='https:'||url.username||url.password||url.port||url.hostname==='localhost'||url.hostname.endsWith('.local')||url.hostname.endsWith('.localhost')||/^\d|^\[/.test(url.hostname)||!url.hostname.includes('.')||(host&&url.hostname!==host))throw Error('Utiliza un enlace HTTPS público compatible.')
+ return url.href
+}
+export function commonsQuery(query,kind='video',offset=0){
+ const q=String(query).trim()
+ if(!q||q.length>200||!['video','audio'].includes(kind)||!Number.isSafeInteger(offset)||offset<0)throw Error('Búsqueda inválida.')
+ const params=new URLSearchParams({action:'query',generator:'search',gsrnamespace:'6',gsrsearch:'filetype:'+kind+' '+q,gsrlimit:'20',gsroffset:String(offset),prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiextmetadatafilter:'LicenseShortName|LicenseUrl',format:'json',formatversion:'2',origin:'*'})
+ return 'https://commons.wikimedia.org/w/api.php?'+params
+}
+export function parseCommonsResults(raw,kind){
+ if(raw?.error)throw Error('La fuente rechazó la búsqueda. Intenta nuevamente.')
+ const items=[]
+ for(const p of raw?.query?.pages||[]){
+  const f=p.imageinfo?.[0],license=f?.extmetadata?.LicenseShortName?.value||''
+  if(!f||typeof f.mime!=='string'||!(f.mime.startsWith(kind+'/')||kind==='audio'&&f.mime==='application/ogg')||!Number.isSafeInteger(p.pageid)||!(/^(?:CC0(?: 1\.0)?|CC BY(?:-SA)? [1-4]\.0|Public domain|PDM(?: 1\.0)?)$/i.test(license)))continue
+  try{items.push({id:p.pageid,title:String(p.title||'Archivo multimedia').replace(/^File:/,''),url:safeMediaLink(f.url,'upload.wikimedia.org'),page:safeMediaLink(f.descriptionurl,'commons.wikimedia.org'),mime:f.mime,size:f.size,license})}catch{/* omit unsupported records */}
+ }
+ const next=raw?.continue?.gsroffset
+ return {items,next:Number.isSafeInteger(next)&&next>=0?next:null}
+}
+export function mediaFilename(name){return String(name||'multimedia').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,180)||'multimedia'}
+export function mediaFormat(mime){
+ return {'video/mp4':'mp4','audio/mpeg':'mp3','video/webm':'webm','audio/webm':'webm','audio/ogg':'ogg','video/ogg':'ogv','application/ogg':'ogg','audio/wav':'wav','audio/x-wav':'wav','audio/flac':'flac','audio/mp4':'m4a'}[String(mime).split(';')[0].toLowerCase()]||null
+}
+export const mediaLocalLimit=2*1024*1024*1024
+export async function fetchMediaFile(raw,{signal,onProgress=()=>{},name}={}){
+ const url=safeMediaLink(raw)
+ const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal})
+ if(!response.ok)throw Error('No se pudo descargar el archivo.')
+ const mime=(response.headers.get('content-type')||'').split(';')[0].toLowerCase(),ext=mediaFormat(mime)
+ if(!ext)throw Error('El enlace no devuelve un archivo multimedia compatible.')
+ const total=Number(response.headers.get('content-length'))||0
+ if(total>mediaLocalLimit)throw Error('Para archivos de más de 2 GiB utiliza la descarga original del proveedor.')
+ const reader=response.body?.getReader();if(!reader)throw Error('Este navegador no permite la importación por streaming.')
+ let received=0;const chunks=[]
+ try{while(true){const {done,value}=await reader.read();if(done)break;received+=value.byteLength;if(received>mediaLocalLimit){await reader.cancel();throw Error('El archivo supera la capacidad de importación local (2 GiB).')}chunks.push(value);onProgress({received,total})}}finally{reader.releaseLock()}
+ if(!received)throw Error('Archivo vacío.')
+ const stem=mediaFilename(name||decodeURIComponent(new URL(url).pathname.split('/').pop()||'multimedia')).replace(/\.[a-z0-9]{1,8}$/i,'')
+ return new File(chunks,[stem,ext].join('.'),{type:mime})
+}
