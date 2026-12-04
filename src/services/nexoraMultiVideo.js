@@ -64,7 +64,7 @@ export async function recordMultiVideo({canvas,videos,settings,duration,quality=
    const started=new Promise((resolve,reject)=>{recorder.addEventListener('start',resolve,{once:true});primeTimeout=setTimeout(()=>reject(Error('El codificador no inició.')),10000)})
    recorder.start(250);paintInitial();if(!stopping)primeTimer=setInterval(paintInitial,50)
    await Promise.race([started,result.then(()=>{throw Error('Grabación finalizada antes de iniciar.')})])
-  }catch(e){stop(e);return await result}
+  }catch(e){if(recorder.state==='inactive')throw e;stop(e);return await result}
   finally{clearInterval(primeTimer);clearTimeout(primeTimeout)}
   if(stopping)return await result
   timeout=setTimeout(()=>stop(Error('La grabación superó el tiempo permitido.')),Math.ceil(d*1000)+15000)
