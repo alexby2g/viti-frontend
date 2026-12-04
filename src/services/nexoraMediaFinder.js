@@ -21,7 +21,7 @@ export function parseCommonsResults(raw,kind){
  const next=raw?.continue?.gsroffset
  return {items,next:Number.isSafeInteger(next)&&next>=0?next:null}
 }
-export function mediaFilename(name){return String(name||'multimedia').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,180)||'multimedia'}
+export function mediaFilename(name){return Array.from(String(name||'multimedia'),c=>c.charCodeAt(0)<32||'\\/:*?"<>|'.includes(c)?'_':c).join('').slice(0,180)||'multimedia'}
 export function mediaFormat(mime){
  return {'video/mp4':'mp4','audio/mpeg':'mp3','video/webm':'webm','audio/webm':'webm','audio/ogg':'ogg','video/ogg':'ogv','application/ogg':'ogg','audio/wav':'wav','audio/x-wav':'wav','audio/flac':'flac','audio/mp4':'m4a'}[String(mime).split(';')[0].toLowerCase()]||null
 }
@@ -40,4 +40,19 @@ export async function fetchMediaFile(raw,{signal,onProgress=()=>{},name}={}){
  if(!received)throw Error('Archivo vacío.')
  const stem=mediaFilename(name||decodeURIComponent(new URL(url).pathname.split('/').pop()||'multimedia')).replace(/\.[a-z0-9]{1,8}$/i,'')
  return new File(chunks,[stem,ext].join('.'),{type:mime})
+}
+
+export function openverseQuery(query,page=1){
+ const q=String(query).trim()
+ if(!q||q.length>200||!Number.isSafeInteger(page)||page<1)throw Error('Búsqueda inválida.')
+ return 'https://api.openverse.org/v1/audio/?'+new URLSearchParams({q,license:'cc0,pdm,by,by-sa',page_size:'20',page:String(page)})
+}
+export function parseOpenverseResults(raw){
+ if(!Array.isArray(raw?.results))throw Error('La fuente no respondió correctamente.')
+ const items=[]
+ for(const f of raw.results){
+  if(f.mature||typeof f.id!=='string'||!['cc0','pdm','by','by-sa'].includes(f.license))continue
+  try{items.push({id:f.id,title:String(f.title||'Audio'),creator:String(f.creator||''),url:safeMediaLink(f.url),page:safeMediaLink(f.foreign_landing_url),mime:'audio/'+String(f.filetype||'unknown'),size:f.filesize,license:f.license.toUpperCase()+' '+(f.license_version||'')})}catch{/* skip unsupported URLs */}
+ }
+ return {items,next:Number.isSafeInteger(raw.page)&&raw.page<raw.page_count?raw.page+1:null}
 }
