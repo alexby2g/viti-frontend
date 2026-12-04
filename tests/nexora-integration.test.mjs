@@ -221,3 +221,18 @@ test('Nexora playback uses only server-advertised renditions and preserves playe
  assert.ok(player.includes('availableQualities'))
  assert.ok(player.includes('Se recuperó la anterior'))
 })
+
+
+test('Media Finder uses approved public license metadata and direct HTTPS sources',async()=>{
+ const {commonsQuery,parseCommonsResults,safeMediaLink,mediaFormat,mediaFilename}=await import('../src/services/nexoraMediaFinder.js')
+ const q=new URL(commonsQuery('nature & water','video',40))
+ assert.equal(q.hostname,'commons.wikimedia.org');assert.equal(q.searchParams.get('gsroffset'),'40');assert.equal(q.searchParams.get('gsrsearch'),'filetype:video nature & water')
+ const entry={pageid:1,title:'File:Demo.webm',imageinfo:[{url:'https://upload.wikimedia.org/wikipedia/commons/demo.webm',descriptionurl:'https://commons.wikimedia.org/wiki/File:Demo.webm',mime:'video/webm',size:200,extmetadata:{LicenseShortName:{value:'CC BY-SA 4.0'}}}]}
+ const restricted={...entry,pageid:2,imageinfo:[{...entry.imageinfo[0],extmetadata:{LicenseShortName:{value:'All rights reserved'}}}]}
+ assert.deepEqual(parseCommonsResults({query:{pages:[entry,restricted]},continue:{gsroffset:20}},'video').items.map(x=>x.id),[1])
+ for(const url of ['http://example.org/a.mp4','https://localhost/a.mp4','https://127.0.0.1/a.mp4','https://user@example.org/a.mp4','javascript:alert(1)'])assert.throws(()=>safeMediaLink(url))
+ assert.equal(mediaFormat('audio/mpeg'),'mp3');assert.equal(mediaFormat('video/mp4'),'mp4');assert.equal(mediaFormat('text/html'),null)
+ assert.equal(mediaFilename('a/b.mp4'),'a_b.mp4')
+ assert.ok(read('src/pages/SensacionesStudioPage.vue').includes('<NexoraMediaFinder'))
+ assert.ok(read('src/components/NexoraMediaFinder.vue').includes("outputFormat:'mp4'"))
+})
