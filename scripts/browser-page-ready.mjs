@@ -73,6 +73,18 @@ try{
   await click('.nx-create-options button:first-child');await sleep(550)
   assert(await visible('.mobile-first-editor .mobile-editor-actions'),'Mobile video editor did not open')
   assert(await visible('.mobile-first-editor .tool-tabs'),'Mobile tool dock missing')
+  // Intercept the actual native file-input click in Chrome, not just tool navigation.
+  await evaluate("(()=>{window.__nexoraPickerClicks=0;document.addEventListener('click',e=>{if(e.target instanceof HTMLInputElement&&e.target.type==='file'&&e.target.accept.includes('.mp4')&&e.target.closest('.mobile-first-editor')){e.preventDefault();window.__nexoraPickerClicks++}},true)})()")
+  for(const width of [320,390,1440]){
+   await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await sleep(150)
+   if(width<761){await click('.mobile-first-editor .mobile-workspace-switch button:nth-child(2)');await sleep(100)}
+   assert(await visible('.mobile-first-editor .empty-monitor button'),'Importar video button hidden at '+width)
+   const before=await evaluate('window.__nexoraPickerClicks')
+   await click('.mobile-first-editor .empty-monitor button');await sleep(100)
+   assert(await evaluate('window.__nexoraPickerClicks')===before+1,'Importar video did not invoke the file input at '+width)
+  }
+  await call('Emulation.setDeviceMetricsOverride',{width:320,height:900,deviceScaleFactor:1,mobile:false});await sleep(150)
+  console.error('Nexora Importar video OK: native file input invoked at 320, 390 and 1440px')
   await click('.mobile-first-editor .mobile-workspace-switch button:last-child');await sleep(100)
   assert(await visible('.mobile-first-editor .inspector'),'Video tools not reachable')
   assert(await evaluate("(()=>{const r=document.querySelector('.mobile-first-editor').getBoundingClientRect();return r.width<=innerWidth+2&&r.height<=innerHeight+2})()"),'Video editor exceeds viewport')
