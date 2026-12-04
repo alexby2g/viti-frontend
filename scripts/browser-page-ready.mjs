@@ -103,6 +103,27 @@ try{
   await evaluate("document.querySelector('.rail-collapse').click()")
   await sleep(100)
   assert(!(await evaluate("document.querySelector('.premium-studio').classList.contains('rail-compact')")),'Desktop rail did not expand')
+  await click('[aria-label="Buscador multimedia"]');await sleep(350)
+  assert(await visible('.finder'),'Media Finder did not open')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Mi equipo')).click()");await sleep(100)
+  await evaluate(`(()=>{
+   const rate=44100,samples=rate,buffer=new ArrayBuffer(44+samples*2),v=new DataView(buffer)
+   const put=(offset,s)=>{for(let i=0;i<s.length;i++)v.setUint8(offset+i,s.charCodeAt(i))}
+   put(0,'RIFF');v.setUint32(4,36+samples*2,true);put(8,'WAVE');put(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);put(36,'data');v.setUint32(40,samples*2,true)
+   for(let i=0;i<samples;i++)v.setInt16(44+i*2,Math.round(12000*Math.sin(i*440*2*Math.PI/rate)),true)
+   const input=document.querySelector('.finder input[type=file]'),dt=new DataTransfer();dt.items.add(new File([buffer],'qa-tone.wav',{type:'audio/wav'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))
+   const original=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith('.mp3')&&this.href.startsWith('blob:')){window.__nexoraMp3Download={url:this.href,name:this.download};return}return original.call(this)}
+  })()`)
+  let ready=false
+  for(let i=0;i<40;i++){ready=await evaluate("(()=>{const b=Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Extraer y descargar MP3'));return !!b&&!b.disabled})()");if(ready)break;await sleep(150)}
+  assert(ready,'MP3 conversion was not enabled for WAV fixture')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Extraer y descargar MP3')).click()")
+  let downloaded=false
+  for(let i=0;i<100;i++){downloaded=await evaluate('!!window.__nexoraMp3Download');if(downloaded)break;await sleep(200)}
+  assert(downloaded,'MP3 worker did not download: '+await evaluate("document.querySelector('.finder').innerText"))
+  const mp3=await evaluate(`(async()=>{const response=await fetch(window.__nexoraMp3Download.url),buffer=await response.arrayBuffer(),audio=new AudioContext();try{const decoded=await audio.decodeAudioData(buffer.slice(0)),data=decoded.getChannelData(0),rms=Math.sqrt(data.reduce((sum,n)=>sum+n*n,0)/data.length);return {bytes:buffer.byteLength,duration:decoded.duration,rms,name:window.__nexoraMp3Download.name}}finally{await audio.close()}})()`)
+  assert(mp3.bytes>1000&&mp3.duration>.8&&mp3.duration<1.3&&mp3.rms>.05&&mp3.name==='qa-tone.mp3','Decoded MP3 is invalid: '+JSON.stringify(mp3))
+  console.error('Nexora MP3 actual browser download and decode OK: '+JSON.stringify(mp3))
   console.error('Nexora responsive UI OK: 1440, 1024, 768, 390, 320; drawer, library, Viti, compact rail')
  }
  process.stdout.write(last)
