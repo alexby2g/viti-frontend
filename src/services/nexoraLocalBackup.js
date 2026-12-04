@@ -5,7 +5,7 @@ export function backupFileName(name){
  return name
 }
 export function localBackupPlan(project,files,stale=false){
- if(!project||project.format!=='sensaciones-video-lab-v1'||!project.source||!files?.original||files.original.name!==project.source.name||files.original.size!==project.source.size)throw new Error('El original no coincide con el proyecto.')
+ if(!project||!['sensaciones-video-lab-v1','sensaciones-video-lab-v2'].includes(project.format)||!project.source||!files?.original||files.original.name!==project.source.name||files.original.size!==project.source.size)throw new Error('El original no coincide con el proyecto.')
  const entries=[]
  for(const role of roles){
   const file=files[role];if(!file)continue

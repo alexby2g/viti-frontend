@@ -51,7 +51,11 @@
             <q-select dark outlined v-model="formatMode" :options="[{label:'Original',value:'original'},{label:'Horizontal 16:9',value:'wide'},{label:'Vertical 9:16 · Reels y Shorts',value:'vertical'},{label:'Cuadrado 1:1',value:'square'}]" emit-value map-options label="Formato" :disable="working"/>
             <q-select dark outlined v-model="fit" :options="[{label:'Encajar sin recortar',value:'contain'},{label:'Llenar · recorte centrado',value:'cover'}]" emit-value map-options label="Encuadre" :disable="working"/>
           </div>
-          <div class="filter-heading"><h4>Filtros</h4><small>{{creativeFilters.length}} estilos incluidos</small></div><NexoraFilterLibrary :options="creativeFilters" scope="video" :selected="filter" :disabled="working" @select="v=>{filter=v;showOriginal=false}"><template #default="{options,choose}"><div class="filter-gallery" aria-label="Elegir filtro"><button v-for="preset in options" :key="preset.value" type="button" :aria-pressed="filter===preset.value" :class="{chosen:filter===preset.value}" :disabled="working" @click="choose(preset.value)"><span class="filter-sample" :data-look="preset.value" :style="preset.filter?{filter:preset.filter.trim()}:undefined" aria-hidden="true"/><span>{{preset.label}}</span></button></div></template></NexoraFilterLibrary><div class="volume"><span>Intensidad del filtro: {{filterIntensity}}%</span><q-slider dark v-model="filterIntensity" :min="0" :max="100" :step="1" color="deep-orange" aria-label="Intensidad del filtro" :disable="working||filter==='normal'" @update:model-value="showOriginal=false"/></div><NexoraVisualEffects v-model="visualEffects" :disabled="working" @update:model-value="showOriginal=false"/><p class="note">Muestras de estilo orientativas. El visor muestra el filtro aplicado a tu video.</p><p class="note">Los estilos analógicos combinan color con grano animado, viñeta, rayas o fugas de luz según la cámara. Previsualiza y exporta con el mismo compositor.</p>
+          <div class="filter-heading"><h4>Filtros</h4><small>{{creativeFilters.length}} estilos incluidos</small></div><NexoraFilterLibrary :options="creativeFilters" scope="video" :selected="filter" :disabled="working" @select="v=>{filter=v;showOriginal=false}"><template #default="{options,choose}"><div class="filter-gallery" aria-label="Elegir filtro"><button v-for="preset in options" :key="preset.value" type="button" :aria-pressed="filter===preset.value" :class="{chosen:filter===preset.value}" :disabled="working" @click="choose(preset.value)"><span class="filter-sample" :data-look="preset.value" :style="preset.filter?{filter:preset.filter.trim()}:undefined" aria-hidden="true"/><span>{{preset.label}}</span></button></div></template></NexoraFilterLibrary><div class="volume"><span>Intensidad del filtro: {{filterIntensity}}%</span><q-slider dark v-model="filterIntensity" :min="0" :max="100" :step="1" color="deep-orange" aria-label="Intensidad del filtro" :disable="working||filter==='normal'" @update:model-value="showOriginal=false"/></div><q-expansion-item icon="color_lens" label="Color Lab · LUT 3D" class="camera-panel">
+ <p class="note">Importa perfiles .cube 3D para el video principal. Se aplican al visor y al exportar; no modifican el original ni los textos. 360p–720p con CPU o GPU; Full HD y 4K requieren WebGL2 cuando el área supera HD.</p>
+ <q-file dark outlined dense :model-value="null" accept=".cube" :max-file-size="videoLutTextLimit" label="Importar LUT .cube" :disable="working||lutBusy" @update:model-value="importVideoLut" @rejected="error='Selecciona un LUT .cube de hasta 8 MiB.'"/>
+ <template v-if="videoLut"><p class="note">{{videoLut.lut.title||videoLut.name}} · {{videoLut.lut.size}}³</p><div class="volume"><span>Intensidad LUT: {{lutIntensity}}%</span><q-slider dark v-model="lutIntensity" :min="0" :max="100" :step="1" color="deep-orange" aria-label="Intensidad LUT de video" :disable="working||lutBusy"/></div><q-btn flat dense icon="close" label="Retirar LUT" no-caps :disable="working||lutBusy" @click="clearVideoLut"/><p class="note">Guarda el proyecto JSON o respaldo completo para conservar el LUT. No incluido en el historial de deshacer ni en recuperación automática. Para un clip de montaje usa Exportar y aplicar.</p></template>
+ </q-expansion-item><NexoraVisualEffects v-model="visualEffects" :disabled="working" @update:model-value="showOriginal=false"/><p class="note">Muestras de estilo orientativas. El visor muestra el filtro aplicado a tu video.</p><p class="note">Los estilos analógicos combinan color con grano animado, viñeta, rayas o fugas de luz según la cámara. Previsualiza y exporta con el mismo compositor.</p>
           <div v-for="control in colorControls" :key="control.label" class="volume"><span>{{control.label}}: {{Math.round(control.value.value*100)}}%</span><q-slider dark :model-value="control.value.value" @update:model-value="v=>control.value.value=v" :min="control.min" :max="control.max" :step=".05" color="deep-orange" :disable="working"/></div>
           <div class="volume"><span>Matiz: {{hue}}°</span><q-slider dark v-model="hue" :min="-180" :max="180" :step="1" color="deep-orange" :disable="working"/></div><q-btn flat color="deep-orange" label="Restablecer color" no-caps :disable="working" @click="resetColor"/>
         </section>
@@ -154,9 +158,9 @@
           <q-select dark outlined v-model="speed" :options="speedOptions" emit-value map-options label="Velocidad de todo el montaje" :disable="working"/>
           <p>Duración estimada de salida: {{format(totalDuration)}}. La velocidad también afecta al audio original.</p>
           <div class="options"><q-btn outline color="deep-orange" icon="save" label="Guardar proyecto JSON" no-caps :disable="working" @click="saveProject"/><q-file dark outlined :model-value="null" label="Abrir proyecto JSON" accept=".json" :max-file-size="projectFileLimit" :disable="working" @update:model-value="openProject" @rejected="error='Proyecto inválido o demasiado grande.'"/></div>
-          <section class="lab-panel"><h3>Respaldo en tu equipo</h3><p class="note">Conserva el original, los archivos adjuntos disponibles, el proyecto y la última exportación en una carpeta. No se sube nada a la nube.</p><q-btn unelevated color="deep-orange" icon="folder_copy" label="Crear respaldo completo" no-caps :disable="working||voiceActive||!source||!duration||!!editingClipId" @click="openBackup"/><q-btn outline color="deep-orange" icon="folder_open" label="Restaurar carpeta de respaldo" no-caps :disable="working||voiceActive||!longSupported" @click="restoreBackupFolder"/><p v-if="restoreFolderStatus" role="status" class="note">{{restoreFolderStatus}}</p></section><section class="lab-panel recovery-panel"><h3>Recuperación local</h3><q-toggle dark v-model="recoveryAuto" label="Guardar automáticamente esta edición" :disable="working||voiceActive||!recoveryStorageKey||!!editingClipId"/><p class="note">Opcional. Guarda ajustes e imágenes de capas; no guarda el video, audio ni logotipo original. Hasta cinco sesiones o versiones por cuenta, con un límite compartido de 1,2 millones de caracteres. No se sincroniza.</p><q-input dark dense outlined v-model="recoveryLabel" maxlength="80" label="Nombre de versión (opcional)" :disable="working"/><q-btn outline color="deep-orange" no-caps icon="save" label="Guardar versión local" :disable="working||voiceActive||!recoveryStorageKey||!!editingClipId" @click="saveRecoveryVersion"/><p v-if="recoveryStatus" role="status" class="note">{{recoveryStatus}}</p><div class="recovery-row" v-for="entry in recoveryEntries" :key="entry.id"><div><strong>{{entry.label|| (entry.kind==='auto'?'Sesión automática':'Versión guardada')}}</strong><small>{{entry.project.source.name}} · {{new Date(entry.savedAt).toLocaleString()}}</small><small>{{matchesRecovery(entry)?'Original disponible':'Selecciona el original correspondiente'}}</small></div><q-btn flat round dense color="deep-orange" icon="restore" aria-label="Restaurar versión" :disable="working||voiceActive||!matchesRecovery(entry)||!!editingClipId" @click="restoreRecovery(entry)"/><q-btn flat round dense icon="download" aria-label="Descargar versión JSON" :disable="working" @click="downloadRecovery(entry)"/><q-btn flat round dense color="negative" icon="delete_outline" aria-label="Eliminar versión" :disable="working" @click="deleteRecovery(entry)"/></div><p v-if="editingClipId" class="note">El montaje múltiple se guarda con su propio proyecto JSON. La recuperación local corresponde al editor de un solo original.</p></section><p class="note">El proyecto conserva los ajustes y las imágenes de capas, no el video ni el audio. Guarda las grabaciones de voz por separado antes de cerrar. Para abrirlo, selecciona primero el mismo video. Vuelve a adjuntar la música, la narración y el logotipo si los utilizaste.</p>
+          <section class="lab-panel"><h3>Respaldo en tu equipo</h3><p class="note">Conserva el original, los archivos adjuntos disponibles, el proyecto y la última exportación en una carpeta. No se sube nada a la nube.</p><q-btn unelevated color="deep-orange" icon="folder_copy" label="Crear respaldo completo" no-caps :disable="working||voiceActive||!source||!duration||!!editingClipId" @click="openBackup"/><q-btn outline color="deep-orange" icon="folder_open" label="Restaurar carpeta de respaldo" no-caps :disable="working||voiceActive||!longSupported" @click="restoreBackupFolder"/><p v-if="restoreFolderStatus" role="status" class="note">{{restoreFolderStatus}}</p></section><section class="lab-panel recovery-panel"><h3>Recuperación local</h3><q-toggle dark v-model="recoveryAuto" label="Guardar automáticamente esta edición" :disable="working||voiceActive||!recoveryStorageKey||!!editingClipId||!!videoLut"/><p class="note">Opcional. Guarda ajustes e imágenes de capas; no guarda el video, audio ni logotipo original. Hasta cinco sesiones o versiones por cuenta, con un límite compartido de 1,2 millones de caracteres. No se sincroniza.</p><q-input dark dense outlined v-model="recoveryLabel" maxlength="80" label="Nombre de versión (opcional)" :disable="working"/><q-btn outline color="deep-orange" no-caps icon="save" label="Guardar versión local" :disable="working||voiceActive||!recoveryStorageKey||!!editingClipId||!!videoLut" @click="saveRecoveryVersion"/><p v-if="recoveryStatus" role="status" class="note">{{recoveryStatus}}</p><div class="recovery-row" v-for="entry in recoveryEntries" :key="entry.id"><div><strong>{{entry.label|| (entry.kind==='auto'?'Sesión automática':'Versión guardada')}}</strong><small>{{entry.project.source.name}} · {{new Date(entry.savedAt).toLocaleString()}}</small><small>{{matchesRecovery(entry)?'Original disponible':'Selecciona el original correspondiente'}}</small></div><q-btn flat round dense color="deep-orange" icon="restore" aria-label="Restaurar versión" :disable="working||voiceActive||!matchesRecovery(entry)||!!editingClipId" @click="restoreRecovery(entry)"/><q-btn flat round dense icon="download" aria-label="Descargar versión JSON" :disable="working" @click="downloadRecovery(entry)"/><q-btn flat round dense color="negative" icon="delete_outline" aria-label="Eliminar versión" :disable="working" @click="deleteRecovery(entry)"/></div><p v-if="editingClipId" class="note">El montaje múltiple se guarda con su propio proyecto JSON. La recuperación local corresponde al editor de un solo original.</p></section><p class="note">El proyecto conserva los ajustes y las imágenes de capas, no el video ni el audio. Guarda las grabaciones de voz por separado antes de cerrar. Para abrirlo, selecciona primero el mismo video. Vuelve a adjuntar la música, la narración y el logotipo si los utilizaste.</p>
         </section>
-<section class="lab-panel"><h3>Exportación</h3><q-select dark outlined v-model="height" :options="[{label:'HD · hasta 720p',value:720},{label:'Full HD · hasta 1080p',value:1080},{label:'4K UHD · experimental, hasta 2160p',value:2160}]" emit-value map-options label="Resolución de salida" :disable="working"/><p class="note">HD y Full HD hasta cinco minutos. 4K experimental: hasta 30 segundos, requiere un equipo capaz de codificar el formato. La exportación selecciona MP4 o WebM según el navegador. La exportación recodifica el video en tiempo real; mantén la pestaña visible. El original permanece intacto.</p><p v-if="!supported">Usa Chrome, Edge o Brave de escritorio actualizado.</p></section></div>
+<section class="lab-panel"><h3>Exportación</h3><q-select dark outlined v-model="height" :options="videoQualityOptions" emit-value map-options label="Resolución de salida" :disable="working"/><p class="note">360p, 480p, HD y Full HD hasta cinco minutos. En formato Original no se amplía la resolución de la fuente. 4K experimental: hasta 30 segundos, requiere un equipo capaz de codificar el formato. La exportación selecciona MP4 o WebM según el navegador. La exportación recodifica el video en tiempo real; mantén la pestaña visible. El original permanece intacto.</p><p v-if="!supported">Usa Chrome, Edge o Brave de escritorio actualizado.</p></section></div>
         <p v-if="!duration&&activeTool!=='media'" class="note">Carga primero un video desde Archivos.</p>
       </aside><div class="workspace-grip" role="separator" aria-label="Ajustar ancho de herramientas" aria-orientation="vertical" :aria-valuemin="240" :aria-valuemax="480" :aria-valuenow="inspectorWidth" tabindex="0" @pointerdown="startPanelResize" @pointermove="movePanelResize" @pointerup="endPanelResize" @pointercancel="endPanelResize" @keydown.left.prevent="adjustInspector(-20)" @keydown.right.prevent="adjustInspector(20)" @dblclick="resetWorkspace"><span/></div>
       <section class="monitor">
@@ -204,7 +208,9 @@
   </q-card>
 </template>
 <script setup>
-import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
+import {ref,shallowRef,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
+import {prepareVideoLut,readVideoLutProject,videoLutTextLimit} from '../services/nexoraCubeLut'
+import {releaseGpuCubeLut} from '../services/nexoraGpuCubeLut'
 import {timelineFrames,captureTimelineFrames,editTimelineFragment} from '../services/nexoraTimeline'
 import SensacionesMontage from './SensacionesMontage.vue'
 import NexoraFilterLibrary from './NexoraFilterLibrary.vue'
@@ -229,7 +235,7 @@ import {previewModes,previewDimensions,createPreviewLoop} from '../services/nexo
 import {canTrim,renderTrim,trimMime,renderLongToDisk} from '../services/sensacionesTrim'
 import {localBackupPlan,saveLocalBackup,readLocalBackup} from '../services/nexoraLocalBackup'
 import {longExportLimit,longPartChoices,longExportPlan,writeLongPart,verifyLongFile,inspectLongVideo,writeLongReceipt,validateLongCreative} from '../services/nexoraLongExport'
-import {textDesigns,strongCameraModes,strongCameraKeys,localVideoLimit,localExportLimit,speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers,transitionOptions,creativeFilters,transitionAt,editorHistoryPush,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,eqPresets,cleanClipLook,productionCategories,findProductionPresets,productionTemplate,personalProductionLimit,cleanPersonalProduction,cleanPersonalProductions,personalProductionTemplate,quickClipPlan,quickClipLengths,timedTranscript,serializeSrt,moveMontage,cleanSoundCues,soundCueLimit} from '../services/sensacionesProject'
+import {textDesigns,strongCameraModes,strongCameraKeys,localVideoLimit,localExportLimit,speedValues,parseSrt,projectSettings,cleanLayers,projectFileLimit,layerTransform,animatedLayer,snapPosition,cleanEffects,sceneFields,scenePose,cleanSceneKeys,sceneAt,lookPresets,introPresets,introLayers,transitionOptions,creativeFilters,transitionAt,editorHistoryPush,cleanOrientation,orientationDimensions,cleanEqualizer,eqBands,eqPresets,cleanClipLook,productionCategories,findProductionPresets,productionTemplate,personalProductionLimit,cleanPersonalProduction,cleanPersonalProductions,personalProductionTemplate,quickClipPlan,quickClipLengths,timedTranscript,serializeSrt,moveMontage,cleanSoundCues,soundCueLimit,videoQualityOptions} from '../services/sensacionesProject'
 const props=defineProps({item:Object,initialFile:Object,initialTool:{type:String,default:'media'},userId:[String,Number],maxBytes:{type:Number,default:262144000}})
 const emit=defineEmits(['close','result'])
 const supported=canTrim(),montageOpen=ref(false),montageInitialized=ref(false),montageRef=ref(null),montageCount=ref(0),montageInitialFile=ref(null),editingClipId=ref(null)
@@ -256,6 +262,7 @@ function restoreClipLook(raw){
 }
 function applyVisualSettings(){
  if(!editingClipId.value||working.value||voiceActive.value||!duration.value)return
+ if(videoLut.value){error.value='Para conservar el LUT en un clip del montaje, utiliza Exportar y aplicar.';return}
  if(!window.confirm('¿Guardar el recorte, títulos, capas, stickers, cámara animada, velocidad, volumen y corrección visual? Los fragmentos adicionales, SRT, ecualizador, música, narración, efectos de sonido y composición avanzada requieren Exportar y aplicar.'))return
  const look=cleanClipLook({...baseScene(),orientation:orientation.value,fit:fit.value,filter:filter.value,filterIntensity:filterIntensity.value,visualEffects:visualEffects.value,title:overlayTitle.value,subtitle:subtitle.value,titleAnimation:titleAnimation.value,titleX:titleX.value,titleY:titleY.value,titleSize:titleSize.value,captionX:captionX.value,captionY:captionY.value,captionSize:captionSize.value,layers:layers.value,sceneKeys:sceneKeys.value})
  try{if(!montageRef.value?.applyClipLook(editingClipId.value,look,{start:start.value,end:end.value},{speed:speed.value,volume:silent.value?0:volume.value}))throw new Error('El clip ya no está disponible.')}catch(e){error.value=e.message;return}
@@ -282,6 +289,19 @@ const toolGroups=[
  {label:'TERMINAR',items:[{id:'audio',label:'Audio y sonidos',icon:'graphic_eq'},{id:'project',label:'Proyecto',icon:'settings'}]}
 ]
 const clips=ref([]),transition=ref('cut'),formatMode=ref('original'),fit=ref('contain'),filter=ref('normal'),filterIntensity=ref(100),visualEffects=ref([]),brightness=ref(1),contrast=ref(1),saturation=ref(1)
+const videoLut=shallowRef(null),lutIntensity=ref(100),lutBusy=ref(false)
+const videoColorLab=computed(()=>videoLut.value?{lut:videoLut.value.lut,intensity:lutIntensity.value/100}:null)
+function clearVideoLut(){videoLut.value=null;lutIntensity.value=100}
+function adoptVideoLut(profile){clearVideoLut();if(profile){pauseRecovery();videoLut.value=profile;lutIntensity.value=profile.intensity;showOriginal.value=false}}
+async function importVideoLut(file){
+ if(!file||!source.value||working.value||lutBusy.value)return
+ const originalSource=source.value;lutBusy.value=true;error.value='';stopSelection()
+ try{if(!file.size||file.size>videoLutTextLimit)throw Error('Selecciona un LUT .cube de hasta 8 MiB.')
+ const profile=prepareVideoLut({name:file.name,text:await file.text(),intensity:100})
+ if(disposed||source.value!==originalSource||working.value)return
+ adoptVideoLut(profile)
+ }catch(e){if(!disposed)error.value=e.message||'No se pudo importar el LUT.'}finally{lutBusy.value=false}
+}
 const cameraZoom=ref(1),cameraX=ref(0),cameraY=ref(0),orientation=ref(cleanOrientation()),equalizer=ref(cleanEqualizer())
 function rotateVideo(delta){orientation.value={...orientation.value,rotation:(orientation.value.rotation+delta+360)%360};showOriginal.value=false}
 const sceneKeys=ref([]),sceneSelected=ref(null)
@@ -564,7 +584,7 @@ function removeLayer(){if(working.value||!selectedLayer.value)return;const id=se
 function duplicateLayer(){if(working.value||!selectedLayer.value||layers.value.length>=12||(selectedLayer.value.type==='image'&&imageCount.value>=8))return;const layer={...selectedLayer.value,keyframes:(selectedLayer.value.keyframes||[]).map(k=>({...k,x:Math.min(1,k.x+.04),y:Math.min(1,k.y+.04)})),id:layerId(),name:(selectedLayer.value.name+' copia').slice(0,80),x:Math.min(1,selectedLayer.value.x+.04),y:Math.min(1,selectedLayer.value.y+.04)};if(layer.type==='image')layerImages.set(layer.id,layerImages.get(selectedLayerId.value));layers.value.push(layer);selectLayer(layer.id)}
 function setLayerTime(key,value){if(value===''||value===null||!selectedLayer.value)return;const n=Number(value);if(!Number.isFinite(n))return;const l=selectedLayer.value;l[key]=key==='start'?Math.max(0,Math.min(l.end-.01,n)):Math.min(300,Math.max(l.start+.01,n))}
 function clearLayers(){for(const bitmap of new Set(layerImages.values()))bitmap?.close();layerImages.clear();layers.value=[];selectedLayerId.value=null;activeKeyTime.value=null;anchorMode.value=null}
-function layerOptions(){return {orientation:orientation.value,equalizer:equalizer.value,sceneKeys:sceneKeys.value,titleX:titleX.value,titleY:titleY.value,titleSize:titleSize.value,captionX:captionX.value,captionY:captionY.value,captionSize:captionSize.value,layers:layers.value,layerImages,effects:effects.value,secondaryVideo:secondaryReady.value?secondaryNode:null}}
+function layerOptions(){return {colorLab:videoColorLab.value,orientation:orientation.value,equalizer:equalizer.value,sceneKeys:sceneKeys.value,titleX:titleX.value,titleY:titleY.value,titleSize:titleSize.value,captionX:captionX.value,captionY:captionY.value,captionSize:captionSize.value,layers:layers.value,layerImages,effects:effects.value,secondaryVideo:secondaryReady.value?secondaryNode:null}}
 const colorControls=[{label:'Brillo',value:brightness,min:.5,max:1.5},{label:'Contraste',value:contrast,min:.5,max:1.5},{label:'Saturación',value:saturation,min:0,max:2}]
 const queuedDuration=computed(()=>clips.value.reduce((sum,clip)=>sum+clip.end-clip.start,0))
 const speed=ref(1),titleAnimation=ref('none'),captions=ref('')
@@ -707,8 +727,9 @@ function editKeyboard(e){
 onMounted(resetEditHistory)
 function buildRecoveryProject(){
     const settings={selection:{start:start.value,end:end.value},clips:clips.value,layers:layers.value,effects:effects.value,...Object.fromEntries(Object.entries(projectRefs).map(([k,v])=>[k,v.value]))}
-    const project={format:'sensaciones-video-lab-v1',source:{name:source.value.name,size:source.value.size,duration:duration.value},settings,attachments:{music:musicFile.value?.name||null,voice:voiceFile.value?.name||null,logo:logoFile.value?.name||null,secondary:secondaryName.value||null}}
+    const project={format:videoLut.value?'sensaciones-video-lab-v2':'sensaciones-video-lab-v1',...(videoLut.value?{colorLab:{name:videoLut.value.name,text:videoLut.value.text,intensity:lutIntensity.value}}:{}),source:{name:source.value.name,size:source.value.size,duration:duration.value},settings,attachments:{music:musicFile.value?.name||null,voice:voiceFile.value?.name||null,logo:logoFile.value?.name||null,secondary:secondaryName.value||null}}
     projectSettings(project)
+    if(new Blob([JSON.stringify(project,null,2)]).size>projectFileLimit)throw Error('Proyecto demasiado grande. Reduce capas o utiliza un LUT más pequeño.')
     return project
 }
 function backupSnapshot(){
@@ -767,7 +788,7 @@ async function restoreBackupFolder(){
  let restored=new Map(),adopted=false
  try{
   const folder=await window.showDirectoryPicker({mode:'read'}),bundle=await readLocalBackup(folder,projectSettings,{signal})
-  const {project,settings:s,files,missing}=bundle
+  const {project,settings:s,files,missing}=bundle,restoredLut=readVideoLutProject(project)
   const actual=await probeBackupVideo(files.original,signal)
   if(Math.abs(actual-project.source.duration)>.1)throw new Error('La duración del original no coincide con el respaldo.')
   for(const layer of s.layers)if(layer.type==='image')restored.set(layer.id,await decodeLayer(layer.data))
@@ -778,7 +799,7 @@ async function restoreBackupFolder(){
   if(signal.aborted||disposed)throw new Error('Restauración cancelada.')
   clearLayers();for(const [id,bitmap] of restored)layerImages.set(id,bitmap);layers.value=s.layers;adopted=true
   stopSelection();start.value=Math.min(duration.value,s.selection.start);end.value=Math.min(duration.value,s.selection.end);clips.value=s.clips.map(c=>({start:c.start,end:Math.min(duration.value,c.end)}))
-  for(const [k,v] of Object.entries(projectRefs))v.value=s[k];sceneSelected.value=null
+  for(const [k,v] of Object.entries(projectRefs))v.value=s[k];sceneSelected.value=null;adoptVideoLut(restoredLut)
   musicFile.value=files.musica||null;voiceFile.value=files.narracion||null;logoFile.value=files.logotipo||null;releaseSecondary();effects.value=s.effects;secondaryName.value=typeof project.attachments?.secondary==='string'?project.attachments.secondary.slice(0,255):''
   if(files['segundo-video']){working.value=false;try{loadSecondary(files['segundo-video'],{restore:true})}finally{working.value=true}}
   clearResult();if(preview.value)preview.value.currentTime=start.value
@@ -800,7 +821,7 @@ async function openProject(file){
   const restored=new Map();let adopted=false
   try{
     if(file.size>projectFileLimit)throw new Error('Proyecto demasiado grande.')
-    const raw=JSON.parse(await file.text()),s=projectSettings(raw)
+    const raw=JSON.parse(await file.text()),s=projectSettings(raw),restoredLut=readVideoLutProject(raw)
     if(!source.value||raw.source.name!==source.value.name||raw.source.size!==source.value.size||Math.abs(raw.source.duration-duration.value)>.1)throw new Error('Selecciona el mismo archivo original antes de abrir este proyecto.')
     if(!window.confirm('¿Restaurar los ajustes del proyecto? Se sustituirán los ajustes actuales y deberás volver a seleccionar el audio, el logotipo y el segundo video.'))return
     pauseRecovery()
@@ -808,7 +829,7 @@ async function openProject(file){
     if(disposed)return
     clearLayers();for(const [id,bitmap] of restored)layerImages.set(id,bitmap);layers.value=s.layers;adopted=true
     stopSelection();start.value=Math.min(duration.value,s.selection.start);end.value=Math.min(duration.value,s.selection.end);clips.value=s.clips.map(c=>({start:c.start,end:Math.min(duration.value,c.end)}))
-    for(const [k,v] of Object.entries(projectRefs))v.value=s[k];sceneSelected.value=null
+    for(const [k,v] of Object.entries(projectRefs))v.value=s[k];sceneSelected.value=null;adoptVideoLut(restoredLut)
     musicFile.value=null;voiceFile.value=null;logoFile.value=null;releaseSecondary();effects.value=s.effects;secondaryName.value=typeof raw.attachments?.secondary==='string'?raw.attachments.secondary.slice(0,255):'';clearResult()
     if(preview.value)preview.value.currentTime=start.value
     error.value='';if(raw.attachments?.music||raw.attachments?.voice||raw.attachments?.logo||raw.attachments?.secondary||s.effects.pip.enabled)error.value='Proyecto restaurado. Vuelve a adjuntar los archivos de música, narración, logotipo y segundo video que utilizaste.'
@@ -822,6 +843,7 @@ function loadRecovery(){recoveryEntries.value=[];if(!recoveryStorageKey.value)re
 function pauseRecovery(){clearTimeout(recoveryTimer);recoveryTimer=null;recoveryAuto.value=false;recoveryLast=''}
 function matchesRecovery(entry){return !!source.value&&sameRecoverySource(entry.project.source,{name:source.value.name,size:source.value.size,duration:duration.value})}
 function writeRecovery(kind){
+ if(videoLut.value){recoveryStatus.value='Guarda el proyecto JSON para conservar el LUT.';return}
  if(!recoveryStorageKey.value||!source.value||!duration.value||working.value||voiceActive.value||historyApplying||editingClipId.value||montageOpen.value)return
  try{
   const project=buildRecoveryProject(),signature=JSON.stringify(project)
@@ -838,7 +860,7 @@ function writeRecovery(kind){
 function saveRecoveryVersion(){writeRecovery('version')}
 function scheduleRecovery(){
  clearTimeout(recoveryTimer);recoveryTimer=null
- if(!recoveryAuto.value||!source.value||!duration.value||working.value||voiceActive.value||historyApplying||editingClipId.value||montageOpen.value)return
+ if(videoLut.value||!recoveryAuto.value||!source.value||!duration.value||working.value||voiceActive.value||historyApplying||editingClipId.value||montageOpen.value)return
  recoveryTimer=setTimeout(()=>{recoveryTimer=null;writeRecovery('auto')},1200)
 }
 async function restoreRecovery(entry){
@@ -861,7 +883,7 @@ function addClip(){if(clips.value.length<12&&end.value-start.value>=.5&&queuedDu
 function splitClip(){if(clips.value.length<=10&&current.value-start.value>=.5&&end.value-current.value>=.5&&queuedDuration.value+end.value-start.value<=300)clips.value=[...clips.value,{start:start.value,end:current.value},{start:current.value,end:end.value}]}
 function moveClip(i,delta){const next=[...clips.value];if(i+delta<0||i+delta>=next.length)return;[next[i],next[i+delta]]=[next[i+delta],next[i]];clips.value=next}
 function removeClip(i){clips.value=clips.value.filter((_,j)=>j!==i)}
-function resetColor(){brightness.value=1;contrast.value=1;saturation.value=1;hue.value=0;filter.value='normal';filterIntensity.value=100;visualEffects.value=[]}
+function resetColor(){clearVideoLut();brightness.value=1;contrast.value=1;saturation.value=1;hue.value=0;filter.value='normal';filterIntensity.value=100;visualEffects.value=[]}
 let controller=null,selectionPlaying=false
 function clearResult(){if(result.value)resultStale.value=true}
 function discardResult(){if(resultUrl.value)URL.revokeObjectURL(resultUrl.value);resultUrl.value='';result.value=null;resultStale.value=false;downloadRequested.value=false}
@@ -870,7 +892,7 @@ function closeResult(){if(confirmDiscardResult())discardResult()}
 function requestClose(){if(working.value||voiceActive.value)return;if((source.value||result.value||montageRef.value?.hasLocalWork())&&!window.confirm('Antes de salir, descarga el video editado y guarda el proyecto JSON. Los archivos originales y las exportaciones no se guardan automáticamente. ¿Confirmas que conservaste lo necesario y deseas cerrar?'))return;emit('close')}
 function warnBeforeLeave(e){if(!source.value&&!result.value&&!montageRef.value?.hasLocalWork())return;e.preventDefault();e.returnValue=''}
 onMounted(()=>window.addEventListener('beforeunload',warnBeforeLeave))
-function setSource(file){if(recoveryAuto.value)writeRecovery('auto');pauseRecovery();sceneKeys.value=[];sceneSelected.value=null;editingClipId.value=null;pendingClipRange=null;selectionPlaying=false;preview.value?.pause();if(url.value)URL.revokeObjectURL(url.value);clearResult();source.value=file;soundCues.value=[];selectedSoundCue.value=null;soundCueNotice.value='';clips.value=[];duration.value=0;start.value=0;end.value=0;current.value=0;playing.value=false;url.value=file?URL.createObjectURL(file):''}
+function setSource(file){if(recoveryAuto.value)writeRecovery('auto');pauseRecovery();clearVideoLut();sceneKeys.value=[];sceneSelected.value=null;editingClipId.value=null;pendingClipRange=null;selectionPlaying=false;preview.value?.pause();if(url.value)URL.revokeObjectURL(url.value);clearResult();source.value=file;soundCues.value=[];selectedSoundCue.value=null;soundCueNotice.value='';clips.value=[];duration.value=0;start.value=0;end.value=0;current.value=0;playing.value=false;url.value=file?URL.createObjectURL(file):''}
 function selectLocal(file){if(file&&(!Number.isFinite(file.size)||file.size<=0||file.size>localVideoLimit||!['video/mp4','video/webm'].includes(file.type))){error.value='Selecciona un MP4 o WebM de hasta 2 GiB.';return}editingClipId.value=null;pendingClipRange=null;error.value='';localFile.value=file;setSource(file)}
 function metadata(){const d=preview.value?.duration;if(!Number.isFinite(d)||d<=0){error.value='No se pudo determinar la duración del video. Prueba el archivo original.';return}duration.value=d;start.value=0;end.value=d;current.value=0;activeTool.value=pendingClipRange?'color':pendingWorkspaceTool!=='media'?pendingWorkspaceTool:'templates';pendingWorkspaceTool='media';applyPendingRange();nextTick(()=>{syncAudio();renderMonitor()})}
 function format(n){const s=Math.round(Math.max(0,n)*10)/10;return Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0')}
@@ -882,9 +904,10 @@ function reset(){stopSelection();start.value=0;end.value=duration.value;if(previ
 function updateTime(){if(!preview.value)return;current.value=preview.value.currentTime;if(selectionPlaying&&current.value>=end.value){stopSelection();preview.value.currentTime=end.value}}
 async function playSelection(){if(!preview.value)return;preview.value.currentTime=start.value;preview.value.playbackRate=speed.value;selectionPlaying=true;soundLibraryRef.value?.stop();voicePlayer.value?.pause();retryMixPreview();prepareMixPreview();try{const v=preview.value,eq=enablePreviewEq();await eq;if(preview.value!==v)return;await v.play()}catch{selectionPlaying=false;error.value='No se pudo reproducir la selección.'}}
 const longPlan=computed(()=>{try{return longExportPlan(start.value,end.value,duration.value,speed.value,longPartSeconds.value)}catch{return null}})
-function openLongExport(){if(working.value||voiceActive.value)return;if(height.value===2160){error.value='Para una exportación larga, selecciona HD o Full HD.';return;}stopSelection();longExportOpen.value=true}
+function openLongExport(){if(working.value||voiceActive.value)return;if(videoLut.value){error.value='La exportación larga con LUT aún no está habilitada. Usa la exportación normal o retira el LUT.';return}if(height.value===2160){error.value='Para una exportación larga, selecciona 360p, 480p, HD o Full HD.';return;}stopSelection();longExportOpen.value=true}
 async function runLongExport(){
- if(height.value===2160){longStatus.value='Selecciona HD o Full HD para exportación larga.';return}
+ if(videoLut.value){longStatus.value='La exportación larga con LUT aún no está habilitada.';return}
+ if(height.value===2160){longStatus.value='Selecciona 360p, 480p, HD o Full HD para exportación larga.';return}
  if(working.value||voiceActive.value||!longSupported||!longPlan.value||!source.value)return
  const single=longMode.value!=='parts',creative=longMode.value==='creative'
  if(creative&&clips.value.length){longStatus.value='Retira o guarda la secuencia antes de exportar un solo original en modo creativo.';return}
@@ -1051,7 +1074,7 @@ function renderMonitor(event=null,captureCanvas=null){
   const v=preview.value,c=captureCanvas||monitorCanvas.value
   if(!v||!c||v.readyState<2||!v.videoWidth||!v.videoHeight)return
   const [ow,oh]=outputSize(...orientationDimensions(v.videoWidth,v.videoHeight,showOriginal.value?{}:orientation.value),height.value,showOriginal.value?'original':formatMode.value)
-  const [w,h]=captureCanvas?[ow,oh]:previewDimensions(ow,oh,previewQuality.value)
+  const [w,h]=captureCanvas?[ow,oh]:previewDimensions(ow,oh,videoLut.value?'balanced':previewQuality.value)
   if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   const ctx=c.getContext('2d',{alpha:false});if(!ctx)return
   if(showOriginal.value){secondaryNode?.pause();drawComposition(ctx,v,{fit:'contain'});return}
@@ -1069,7 +1092,7 @@ function renderMonitor(event=null,captureCanvas=null){
   }
   monitorTime=Math.min(totalDuration.value,at);outputClock.value=monitorTime
   syncSecondary(secondaryNode,effects.value.pip,monitorTime,playing.value&&!working.value,()=>{error.value='No se pudo reproducir el segundo video.'})
-  drawComposition(ctx,v,{...layerOptions(),transition:transition.value,fit:fit.value,filter:filter.value,filterIntensity:filterIntensity.value,visualEffects:visualEffects.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,cues:trackCues.value,titleAnimation:titleAnimation.value,logoOpacity:logoOpacity.value},monitorLogo,fade,monitorTime,totalDuration.value)
+  try{drawComposition(ctx,v,{...layerOptions(),transition:transition.value,fit:fit.value,filter:filter.value,filterIntensity:filterIntensity.value,visualEffects:visualEffects.value,brightness:brightness.value,contrast:contrast.value,saturation:saturation.value,hue:hue.value,cameraZoom:cameraZoom.value,cameraX:cameraX.value,cameraY:cameraY.value,title:overlayTitle.value,subtitle:subtitle.value,cues:trackCues.value,titleAnimation:titleAnimation.value,logoOpacity:logoOpacity.value},monitorLogo,fade,monitorTime,totalDuration.value)}catch(e){if(captureCanvas)throw e;stopSelection();error.value=e.message||'No se pudo previsualizar el LUT.';return}finally{if(captureCanvas)releaseGpuCubeLut(ctx)}
   if(captureCanvas)return
   if(!working.value&&activeTool.value==='layers'&&selectedLayer.value&&layerActive(selectedLayer.value,monitorTime))drawLayerSelection(ctx,animatedLayer(selectedLayer.value,monitorTime),layerImages.get(selectedLayerId.value))
   if(activeTool.value==='effects'&&!working.value){const e=effects.value[movingEffect.value];if(e.enabled){ctx.save();ctx.strokeStyle='#ff985c';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(e.x*w-10,e.y*h);ctx.lineTo(e.x*w+10,e.y*h);ctx.moveTo(e.x*w,e.y*h-10);ctx.lineTo(e.x*w,e.y*h+10);ctx.stroke();ctx.restore()}}
@@ -1135,13 +1158,14 @@ watch(playing,value=>{if(!value){secondaryNode?.pause();nextTick(renderMonitor)}
 const monitorLoop=createPreviewLoop({active:()=>!disposed&&playing.value&&!working.value&&!montageOpen.value&&!document.hidden,draw:()=>{renderMonitor();syncMixPreview()},mode:()=>previewQuality.value,request:cb=>requestAnimationFrame(cb),cancel:id=>cancelAnimationFrame(id)})
 function refreshMonitorLoop(){monitorLoop.sync();if(!document.hidden&&!working.value&&!montageOpen.value)nextTick(renderMonitor)}
 watch([playing,working,montageOpen,previewQuality],refreshMonitorLoop)
+watch([videoLut,lutIntensity],()=>{clearResult();showOriginal.value=false;nextTick(renderMonitor)})
 watch([orientation,equalizer],()=>{clearResult();nextTick(renderMonitor)},{deep:true})
 watch(sceneKeys,()=>{clearResult();nextTick(renderMonitor)},{deep:true})
 watch([showOriginal,height,formatMode,fit,filter,filterIntensity,visualEffects,brightness,contrast,saturation,hue,cameraZoom,cameraX,cameraY,overlayTitle,subtitle,trackCues,titleAnimation,logoOpacity,transition,speed,clips,start,end],()=>nextTick(renderMonitor))
 watch([speed,silent,volume],syncAudio)
 watch(logoFile,async file=>{const id=++logoRevision;monitorLogo?.close();monitorLogo=null;if(file){try{const bitmap=await createImageBitmap(file);if(disposed||id!==logoRevision){bitmap.close();return}if(bitmap.width*bitmap.height>16000000){bitmap.close();error.value='Logotipo demasiado grande.';return}monitorLogo=bitmap}catch{error.value='No se pudo abrir el logotipo.'}}renderMonitor()})
 onMounted(()=>{document.addEventListener('visibilitychange',refreshMonitorLoop);refreshMonitorLoop()})
-onBeforeUnmount(()=>{window.removeEventListener('beforeunload',warnBeforeLeave);document.removeEventListener('visibilitychange',handleMixVisibility);disposeCuePreview();disposeMusicPreview();disposeVoiceMix();cancelFrames();if(recoveryAuto.value)writeRecovery('auto');pauseRecovery();releasePreviewEq();clearTimeout(historyTimer);disposed=true;stopNarration();window.speechSynthesis?.removeEventListener?.('voiceschanged',refreshNarrationVoices);cancelCaption();cancelVoice();clearVoicePreview();++waveRevision;++logoRevision;document.removeEventListener('visibilitychange',refreshMonitorLoop);monitorLoop.dispose();monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);discardResult()})
+onBeforeUnmount(()=>{window.removeEventListener('beforeunload',warnBeforeLeave);document.removeEventListener('visibilitychange',handleMixVisibility);disposeCuePreview();disposeMusicPreview();disposeVoiceMix();cancelFrames();if(recoveryAuto.value)writeRecovery('auto');pauseRecovery();releasePreviewEq();clearTimeout(historyTimer);disposed=true;stopNarration();window.speechSynthesis?.removeEventListener?.('voiceschanged',refreshNarrationVoices);cancelCaption();cancelVoice();clearVoicePreview();++waveRevision;++logoRevision;document.removeEventListener('visibilitychange',refreshMonitorLoop);monitorLoop.dispose();if(monitorCanvas.value)releaseGpuCubeLut(monitorCanvas.value.getContext('2d'));monitorLogo?.close();releaseSecondary();clearLayers();cancel();stopSelection();if(url.value)URL.revokeObjectURL(url.value);discardResult()})
 </script>
 <style scoped>
 .editor{width:min(100%,980px);max-width:980px!important;background:#16161c;color:#fff;border:1px solid #ffffff20}.editor-header{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:24px}.eyebrow{color:#ff9b6a;font-size:11px;font-weight:800;letter-spacing:.18em}.editor h2{font-size:30px;line-height:1.1;margin:10px 0}.editor h3{font-size:20px;line-height:1.2}.editor p{color:#bab9c0;line-height:1.6;margin:8px 0}.editor-content{display:grid;gap:14px;padding:0 24px 24px}.editor video{display:block;width:100%;max-height:52vh;background:black;border-radius:10px}.source,.timeline-head,.progress-label{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.timeline{position:relative;height:32px;border:1px solid #45434b;background:repeating-linear-gradient(90deg,#292930 0 19px,#3a3940 19px 20px);border-radius:6px;overflow:hidden}.selected{position:absolute;top:0;bottom:0;background:#ff681e55;border:2px solid #ff681e}.cursor{position:absolute;top:0;bottom:0;width:2px;background:#fff}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.options{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.options .q-select{min-width:200px;flex:1}.volume{display:flex;align-items:center;gap:16px}.volume .q-slider{flex:1}.note{font-size:12px}.result{background:#222229;padding:16px;border-radius:12px;display:grid;gap:12px}.progress{display:grid;gap:6px}@media(max-width:600px){.editor-header,.editor-content{padding:16px}.controls{grid-template-columns:1fr}.volume{flex-direction:column;align-items:stretch}}

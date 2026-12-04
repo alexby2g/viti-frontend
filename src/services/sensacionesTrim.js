@@ -1,10 +1,13 @@
 // Browser-local editing. The original is never modified.
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime,decodeClipImages,releaseClipImages} from './sensacionesComposition'
-import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto,cleanSoundCues} from './sensacionesProject'
+import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto,cleanSoundCues,videoQuality,videoBitrate} from './sensacionesProject'
 import {mixSoundCues} from './nexoraAssets'
 import {longSingleRange,longExportLimit,createLongChunkSink,validateLongCreative} from './nexoraLongExport'
-const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
-export function trimMime(quality=720){const candidates=quality===2160?['video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:choices;return typeof MediaRecorder!=='undefined'?candidates.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
+import {releaseGpuCubeLut} from './nexoraGpuCubeLut.js'
+// Prefer the WebM encoders verified by Nexora's browser media pipeline.
+// A fixed AVC level can be reported supported yet fail to encode the requested dimensions.
+const choices=['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm','video/mp4']
+export function trimMime(quality=720){const candidates=quality===2160?['video/webm;codecs=vp9,opus','video/mp4','video/webm;codecs=vp8,opus','video/webm']:choices;return typeof MediaRecorder!=='undefined'?candidates.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
 }
@@ -20,6 +23,7 @@ function waitEvent(node,event,action,signal){
   })
 }
 export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{},diskSink=null,longCreative=false,longMontage=false}){
+  maxHeight=videoQuality(maxHeight)
   if(!canTrim())throw new Error('Usa Chrome, Edge o Brave de escritorio actualizado.')
   if(diskSink&&longMontage&&(!montage||longCreative||segments||speed!==1||secondaryFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','transition'].includes(k))))throw Error('Configuración de montaje largo no compatible.')
   if(diskSink&&!longCreative&&!longMontage&&(segments||montage||secondaryFile||musicFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','filter','filterIntensity','visualEffects','brightness','contrast','saturation','hue','orientation','equalizer'].includes(k))))throw Error('La exportación larga directa admite únicamente el recorte básico del original.')
@@ -32,9 +36,9 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
   const video=document.createElement('video'),canvas=document.createElement('canvas')
   let url=URL.createObjectURL(source),activeSource=source
   video.preload='auto';video.playsInline=true;video.muted=silent&&!musicFile&&!voiceFile&&!timedEffects.length
-  let audio,stream,recorder,raf,interval,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain,musicGain
+  let audio,stream,recorder,raf,interval,primeTimer,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain,musicGain
   let effectAudio,effectUrl,effectGain,voiceAudio,voiceUrl,voiceGain
-  let clipImages=new Map(),activeOptions=options,photo=null
+  let clipImages=new Map(),activeOptions=options,photo=null,compositorCtx=null
   const visualSource=()=>photo||video
   try{
     // Create audio context during the initiating click, before awaiting metadata.
@@ -101,19 +105,19 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(voiceAudio){await waitEvent(voiceAudio,'loadeddata',()=>{voiceAudio.src=voiceUrl},signal);if(!soundtrackWindow(voiceSettings,voiceAudio.duration,outputDuration))throw new Error('La narración queda fuera del montaje o no se pudo leer.')}
     if(effectAudio){const wav=mixSoundCues(timedEffects,outputDuration);effectUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));await waitEvent(effectAudio,'loadeddata',()=>{effectAudio.src=effectUrl},signal)}
     ;[canvas.width,canvas.height]=outputSize(...orientationDimensions(photo?.width||video.videoWidth,photo?.height||video.videoHeight,activeOptions.orientation),maxHeight,options.format)
-    const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
+    const ctx=canvas.getContext('2d',{alpha:false});compositorCtx=ctx;drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
     const visual=canvas.captureStream(30)
     if(stream)visual.getAudioTracks().forEach(t=>t.stop())
     const combined=new MediaStream([...visual.getVideoTracks(),...(stream?.getAudioTracks()||[])])
     stream=combined
     const mime=trimMime(maxHeight)
-    recorder=new MediaRecorder(combined,{mimeType:mime,videoBitsPerSecond:maxHeight===2160?16000000:maxHeight===1080?4000000:2500000,audioBitsPerSecond:128000})
+    recorder=new MediaRecorder(combined,{mimeType:mime,videoBitsPerSecond:videoBitrate(maxHeight),audioBitsPerSecond:128000})
     const chunks=[];let bytes=0
     return await new Promise((resolve,reject)=>{
       let failure=null,finished=false,index=0,elapsed=0,seeking=false,lastTime=clips[0].start,lastAdvance=performance.now(),holdStarted=0
       const stop=(error=null)=>{
         if(finished)return
-        finished=true;failure=error;video.pause();music?.pause();voiceAudio?.pause();effectAudio?.pause();secondary?.pause();cancelAnimationFrame(raf);clearInterval(interval)
+        finished=true;failure=error;video.pause();music?.pause();voiceAudio?.pause();effectAudio?.pause();secondary?.pause();cancelAnimationFrame(raf);clearInterval(interval);clearInterval(primeTimer)
         if(recorder.state!=='inactive')recorder.stop();else reject(error||new Error('No se pudo exportar.'))
       }
       abort=()=>stop(new Error('Edición cancelada.'))
@@ -124,7 +128,8 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       recorder.onstop=async()=>{
         if(failure)return reject(failure)
         if(diskSink){try{const bytes=await diskSink.finish();if(failure)throw failure;const type=recorder.mimeType.startsWith('video/mp4')?'video/mp4':'video/webm';resolve({bytes,type})}catch(e){reject(e)}return}
-        if(bytes>maxBytes||!chunks.length)return reject(new Error('El resultado excede el límite o está vacío.'))
+        if(bytes>maxBytes)return reject(new Error('El resultado supera el límite. Reduce duración o resolución.'))
+        if(!chunks.length)return reject(new Error('El navegador no produjo fotogramas codificados. Prueba otra calidad o navegador.'))
         const type=recorder.mimeType.startsWith('video/mp4')?'video/mp4':'video/webm'
         onProgress(1);resolve(new File(chunks,'sensaciones-edicion.'+(type==='video/mp4'?'mp4':'webm'),{type}))
       }
@@ -156,10 +161,12 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       }
       function localTime(clip){return Math.min(clipOutputDuration(clip,speed),clip.kind==='freeze'?Math.max(0,(performance.now()-holdStarted)/1000):Math.max(0,(video.currentTime-clip.start)/(speed*clipAudioSettings(clip).speed)))}
       function startPrimary(){if(clips[index].kind==='freeze'){video.pause();holdStarted=performance.now();return Promise.resolve()}return video.play()}
+      let lastPaint=-Infinity
       const draw=()=>{if(finished)return
-        if(!seeking){const clip=clips[index],local=localTime(clip),fade=transitionAt(options.transition,local,clipOutputDuration(clip,speed))
+        const now=performance.now()
+        if(!seeking&&now-lastPaint>=1000/30-2){lastPaint=now;const clip=clips[index],local=localTime(clip),fade=transitionAt(options.transition,local,clipOutputDuration(clip,speed))
           const time=elapsed+local
-          try{syncSecondary(secondary,options.effects?.pip,time,true,()=>stop(new Error('No se pudo reproducir el segundo video.')));drawComposition(ctx,visualSource(),activeOptions,logo,fade,clip.look?local:time,clip.look?clipOutputDuration(clip,speed):outputDuration)}catch(e){stop(e);return}}
+          try{syncSecondary(secondary,options.effects?.pip,time,true,()=>stop(new Error('No se pudo reproducir el segundo video.')));drawComposition(ctx,visualSource(),activeOptions,logo,fade,clip.look?local:time,clip.look?clipOutputDuration(clip,speed):outputDuration);visual.getVideoTracks()[0]?.requestFrame?.()}catch(e){stop(e);return}}
         raf=requestAnimationFrame(draw)
       }
       async function advance(){
@@ -175,6 +182,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
           drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[index],speed)),clips[index].look?0:elapsed,clips[index].look?clipOutputDuration(clips[index],speed):outputDuration)
           await waitEvent(recorder,'resume',()=>recorder.resume(),signal)
           if(finished)return
+          visual.getVideoTracks()[0]?.requestFrame?.()
           await startPrimary();seeking=false;syncMusic(elapsed);syncVoice(elapsed);syncEffects(elapsed)
         }catch(e){stop(e)}
       }
@@ -190,15 +198,30 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         onProgress(Math.max(0,Math.min(.99,(elapsed+local)/total)))
       }
       if(signal?.aborted||document.hidden){reject(new Error('Edición cancelada o pestaña no visible.'));return}
-      recorder.start(1000)
-      const primary=startPrimary();draw();interval=setInterval(tick,25)
-      syncMusic(0);syncVoice(0);syncEffects(0);primary.catch(()=>stop(new Error('No se pudo iniciar la reproducción.')))
+      // Keep the source paused until the recorder actually starts encoding.
+      // Particularly important on slow devices and sub-second HD selections.
+      const paintInitial=()=>{if(finished)return;try{
+        drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
+        visual.getVideoTracks()[0]?.requestFrame?.()
+      }catch(e){stop(e)}}
+      void (async()=>{
+        try{
+          await waitEvent(recorder,'start',()=>{recorder.start(250);paintInitial();if(!finished)primeTimer=setInterval(paintInitial,50)},signal)
+          clearInterval(primeTimer)
+          if(finished)return
+          lastAdvance=performance.now();await startPrimary()
+          if(finished)return
+          draw();interval=setInterval(tick,25);syncMusic(0);syncVoice(0);syncEffects(0)
+        }catch(e){stop(e)}
+        finally{clearInterval(primeTimer)}
+      })()
     })
   }finally{
+    if(compositorCtx)releaseGpuCubeLut(compositorCtx)
     releaseClipImages(clipImages)
     if(voiceAudio){voiceAudio.pause();voiceAudio.removeAttribute('src');voiceAudio.load()}if(voiceUrl)URL.revokeObjectURL(voiceUrl)
     if(effectAudio){effectAudio.pause();effectAudio.removeAttribute('src');effectAudio.load()}if(effectUrl)URL.revokeObjectURL(effectUrl)
-    photo?.close();video.pause();music?.pause();if(music){music.removeAttribute('src');music.load()}if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval)
+    photo?.close();video.pause();music?.pause();if(music){music.removeAttribute('src');music.load()}if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval);clearInterval(primeTimer)
     if(visibility)document.removeEventListener('visibilitychange',visibility)
     if(abort)signal?.removeEventListener('abort',abort)
     if(recorder&&recorder.state!=='inactive')recorder.stop()

@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/nexora-premium-responsive, feat/nexora-comic-identity, feat/nexora-effects-v11, feat/nexora-motion-lab, feat/nexora-mobile-first]
+    branches: [main, feat/nexora-premium-responsive, feat/nexora-comic-identity, feat/nexora-effects-v11, feat/nexora-motion-lab, feat/nexora-mobile-first, feat/nexora-lut-core]
 
 jobs:
   browser-smoke:
@@ -38,6 +38,10 @@ jobs:
 
       - name: Real Nexora media export smoke
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: node scripts/nexora-media-browser-smoke.mjs
+        run: node scripts/nexora-media-browser-smoke.mjs composition
+
+      - name: Real Nexora production quality and LUT smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/nexora-media-browser-smoke.mjs quality
 
       # Keep this workflow explicitly tied to the current public-flow smoke contract.

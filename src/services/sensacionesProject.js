@@ -155,8 +155,12 @@ export function titleAlpha(animation,time,duration){
   const edge=Math.min(.65,duration/3)
   return edge>0?Math.max(0,Math.min(1,time/edge,(duration-time)/edge)):1
 }
+export const videoQualityOptions=[{label:'360p · Ligero',value:360},{label:'480p · SD',value:480},{label:'720p · HD',value:720},{label:'1080p · Full HD',value:1080},{label:'2160p · 4K UHD (experimental)',value:2160}]
+export const standardVideoQualityOptions=videoQualityOptions.filter(q=>q.value!==2160)
+export function videoQuality(value){return videoQualityOptions.some(q=>q.value===value)?value:720}
+export function videoBitrate(value){return {360:750000,480:1200000,720:2500000,1080:4000000,2160:16000000}[videoQuality(value)]}
 export function projectSettings(raw){
-  if(!raw||raw.format!=='sensaciones-video-lab-v1'||!raw.source||!raw.settings||typeof raw.source.name!=='string'||!Number.isFinite(raw.source.size)||!Number.isFinite(raw.source.duration))throw new Error('Archivo de proyecto inválido.')
+  if(!raw||!['sensaciones-video-lab-v1','sensaciones-video-lab-v2'].includes(raw.format)||!raw.source||!raw.settings||typeof raw.source.name!=='string'||!Number.isFinite(raw.source.size)||!Number.isFinite(raw.source.duration))throw new Error('Archivo de proyecto inválido.')
   const s=raw.settings,d=raw.source.duration
   if(d<=0||raw.source.size<=0||raw.source.size>localVideoLimit)throw new Error('Archivo de origen inválido.')
   const range=(r)=>{if(!r||!Number.isFinite(r.start)||!Number.isFinite(r.end)||r.start<0||r.end>d+.02||r.end-r.start<.5)throw new Error('Intervalo inválido.');return {start:r.start,end:Math.min(d,r.end)}}
@@ -166,7 +170,7 @@ export function projectSettings(raw){
   const total=clips.length?clips.reduce((n,c)=>n+c.end-c.start,0):selection.end-selection.start
   if(clips.length&&total>300)throw new Error('Secuencia demasiado larga.')
   const captions=cleanText(s.captions,65536);parseSrt(captions)
-  return {selection,clips,speed,captions,height:choice(s.height,[720,1080,2160],720),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(s.filterIntensity),visualEffects:cleanVisualEffects(s.visualEffects),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,voiceVolume:clamp(s.voiceVolume,0,1,.8),voiceOffset:clamp(s.voiceOffset,0,299.99,0),titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),soundCues:cleanSoundCues(s.soundCues),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
+  return {selection,clips,speed,captions,height:videoQuality(s.height),silent:s.silent===true,volume:clamp(s.volume,0,1,1),transition:choice(s.transition,transitionModes,'cut'),formatMode:choice(s.formatMode,['original','wide','vertical','square'],'original'),fit:choice(s.fit,['contain','cover'],'contain'),filter:choice(s.filter,creativeFilterModes,'normal'),filterIntensity:cleanFilterIntensity(s.filterIntensity),visualEffects:cleanVisualEffects(s.visualEffects),brightness:clamp(s.brightness,.5,1.5,1),contrast:clamp(s.contrast,.5,1.5,1),saturation:clamp(s.saturation,0,2,1),hue:clamp(s.hue,-180,180,0),cameraZoom:clamp(s.cameraZoom,1,3,1),cameraX:clamp(s.cameraX,-1,1,0),cameraY:clamp(s.cameraY,-1,1,0),orientation:cleanOrientation(s.orientation),equalizer:cleanEqualizer(s.equalizer),overlayTitle:cleanText(s.overlayTitle),subtitle:cleanText(s.subtitle),titleAnimation:choice(s.titleAnimation,['none','fade','slide'],'none'),logoOpacity:clamp(s.logoOpacity,.1,1,.8),musicVolume:clamp(s.musicVolume,0,1,.25),musicLoop:s.musicLoop!==false,voiceVolume:clamp(s.voiceVolume,0,1,.8),voiceOffset:clamp(s.voiceOffset,0,299.99,0),titleX:clamp(s.titleX,0,1,.5),titleY:clamp(s.titleY,0,1,.16),titleSize:clamp(s.titleSize,.02,.3,.05),captionX:clamp(s.captionX,0,1,.5),captionY:clamp(s.captionY,0,1,.84),captionSize:clamp(s.captionSize,.02,.3,.04),soundCues:cleanSoundCues(s.soundCues),layers:cleanLayers(s.layers),effects:cleanEffects(s.effects),sceneKeys:cleanSceneKeys(s.sceneKeys,s)}
 }
 
 export const layerLimit=12
@@ -292,7 +296,7 @@ export function resizeMontageClip(clip,key,value){
 
 export function montageProject(clips,settings={}){
   const valid=normalizeMontage(clips)
-  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)})),settings:{quality:choice(settings.quality,[720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true,soundtrack:cleanSoundtrack(settings.soundtrack)}}
+  return {format:'sensaciones-montage-v1',clips:valid.map(c=>({name:c.file.name,size:c.file.size,type:c.file.type,duration:c.duration,start:c.start,end:c.end,...clipAudioSettings(c),...freezeSettings(c),look:cleanClipLook(c.look)})),settings:{quality:choice(settings.quality,[360,480,720,1080],720),formatMode:choice(settings.formatMode,['wide','vertical','square','original'],'wide'),transition:choice(settings.transition,transitionModes,'cut'),silent:settings.silent===true,soundtrack:cleanSoundtrack(settings.soundtrack)}}
 }
 export function restoreMontageProject(raw,available){
   if(raw?.format!=='sensaciones-montage-v1'||!Array.isArray(raw.clips)||!raw.clips.length||raw.clips.length>12)throw new Error('Proyecto de montaje inválido.')

@@ -8,7 +8,9 @@ export function recoveryKey(userId){
 export function sameRecoverySource(a,b){return !!a&&!!b&&a.name===b.name&&a.size===b.size&&Number.isFinite(a.duration)&&Number.isFinite(b.duration)&&Math.abs(a.duration-b.duration)<=.1}
 export function cleanRecoveryEntry(raw,validate){
  if(!raw||typeof raw.id!=='string'||!/^[-a-zA-Z0-9]{1,80}$/.test(raw.id)||!Number.isFinite(raw.savedAt)||raw.savedAt<0||!['auto','version'].includes(raw.kind)||typeof validate!=='function')throw Error('Versión inválida.')
- const p=raw.project,s=validate(p),a=p.attachments||{}
+ const p=raw.project
+ if(p?.format!=='sensaciones-video-lab-v1'||p.colorLab!=null)throw Error('Guarda los proyectos con LUT en un JSON editable, no en recuperación automática.')
+ const s=validate(p),a=p.attachments||{}
  if(typeof p.source.name!=='string'||!p.source.name||p.source.name.length>255)throw Error('Nombre de origen inválido.')
  const attachment=v=>typeof v==='string'?v.slice(0,255):null
  return {id:raw.id,kind:raw.kind,savedAt:raw.savedAt,label:typeof raw.label==='string'?raw.label.trim().slice(0,80):'',project:{format:'sensaciones-video-lab-v1',source:{name:p.source.name,size:p.source.size,duration:p.source.duration},settings:s,attachments:{music:attachment(a.music),voice:attachment(a.voice),logo:attachment(a.logo),secondary:attachment(a.secondary)}}}

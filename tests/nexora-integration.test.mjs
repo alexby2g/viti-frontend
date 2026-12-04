@@ -105,3 +105,98 @@ test('mobile project shortcut always reveals tools and dismisses actions even wh
   assert.equal(state.mobileView,'tools')
  }
 })
+
+const cubeRows=Array.from({length:8},(_,i)=>[i&1,(i>>1)&1,(i>>2)&1])
+const cubeText=(rows=cubeRows,header='')=>'LUT_3D_SIZE 2\n'+header+rows.map(row=>row.join(' ')).join('\n')
+test('cube LUT parses RGB order, comments, titles and interpolates identity',async()=>{
+ const {parseCubeLut,sampleCubeLut}=await import('../src/services/nexoraCubeLut.js')
+ const lut=parseCubeLut('\uFEFF# test\r\nTITLE "Natural #1" # comment\r\n'+cubeText())
+ assert.equal(lut.title,'Natural #1')
+ assert.equal(lut.size,2)
+ for(const point of [[0,0,0],[1,0,0],[0,1,0],[0,0,1],[1,1,1],[.2,.4,.7]]){
+  const rgb=sampleCubeLut(lut,...point)
+  rgb.forEach((v,i)=>assert.ok(Math.abs(v-point[i])<1e-6))
+ }
+})
+test('cube LUT honors input domain and clamps coordinates',async()=>{
+ const {parseCubeLut,sampleCubeLut}=await import('../src/services/nexoraCubeLut.js')
+ const lut=parseCubeLut(cubeText(cubeRows,'DOMAIN_MIN -1 -2 0\nDOMAIN_MAX 1 2 2\n'))
+ assert.deepEqual([...sampleCubeLut(lut,0,0,1)],[.5,.5,.5])
+ assert.deepEqual([...sampleCubeLut(lut,-3,3,4)],[0,1,1])
+})
+test('cube LUT blends transformed RGB at adjustable intensity without changing alpha',async()=>{
+ const {parseCubeLut,applyCubeLut}=await import('../src/services/nexoraCubeLut.js')
+ const lut=parseCubeLut(cubeText(cubeRows.map(rgb=>rgb.map(v=>1-v))))
+ const original=[40,80,100,200,10,20,30,0]
+ assert.deepEqual([...applyCubeLut(new Uint8ClampedArray(original),lut,0)],original)
+ assert.deepEqual([...applyCubeLut(new Uint8ClampedArray(original),lut,1)],[215,175,155,200,10,20,30,0])
+ const half=applyCubeLut(new Uint8ClampedArray(original),lut,.5)
+ assert.ok(half.slice(0,3).every(v=>v===127||v===128))
+ assert.equal(half[3],200)
+})
+test('cube LUT rejects malformed, oversized, nonfinite, duplicate and unsupported input',async()=>{
+ const {parseCubeLut,maxLutTextLength}=await import('../src/services/nexoraCubeLut.js')
+ for(const bad of ['', 'LUT_1D_SIZE 2','LUT_3D_SIZE 66','LUT_3D_SIZE 1','LUT_3D_SIZE 2.5',cubeText(cubeRows.slice(1)),cubeText([...cubeRows,[1,1,1]]),cubeText(cubeRows,'LUT_3D_SIZE 2\n'),cubeText(cubeRows,'DOMAIN_MIN 1 0 0\n'),cubeText([[NaN,0,0],...cubeRows.slice(1)]),cubeText([[1e100,0,0],...cubeRows.slice(1)]),cubeText()+'\nDOMAIN_MAX 1 1 1',' '.repeat(maxLutTextLength+1)])assert.throws(()=>parseCubeLut(bad))
+})
+
+test('photo LUT projects round-trip exact filter text and intensity and keep legacy projects compatible',async()=>{
+ const {serializePhotoBackup,readPhotoBackup,matchesPhotoSource}=await import('../src/services/nexoraPhotoBackup.js')
+ const {parseCubeLut,applyCubeLut}=await import('../src/services/nexoraCubeLut.js')
+ const source={name:'photo.png',size:100,type:'image/png',sha256:'a'.repeat(64)}
+ const old={format:'nexora-photo-project-v1',source,settings:{brightness:1.1},stickers:[]}
+ assert.equal(readPhotoBackup(serializePhotoBackup(old)).format,old.format)
+ const colorLab={name:'cine.cube',text:'# original profile\n'+cubeText(cubeRows.map(rgb=>rgb.map(v=>1-v))),intensity:37}
+ const project={...old,format:'nexora-photo-project-v2',colorLab}
+ const restored=readPhotoBackup(serializePhotoBackup(project))
+ assert.deepEqual(restored.colorLab,colorLab)
+ assert.equal(restored.settings.brightness,1.1)
+ assert.equal(matchesPhotoSource(restored.source,{...source,sha256:'b'.repeat(64)}),false)
+ const pixels=new Uint8ClampedArray([10,80,150,255])
+ const grade=p=>[...applyCubeLut(pixels.slice(),parseCubeLut(p.colorLab.text),p.colorLab.intensity/100)]
+ assert.deepEqual(grade(restored),grade(project))
+})
+test('photo LUT projects reject malformed profiles and incompatible versions without silently losing settings',async()=>{
+ const {serializePhotoBackup,readPhotoBackup,photoBackupLimit,photoProjectLimit}=await import('../src/services/nexoraPhotoBackup.js')
+ const {encodePhotoRecovery,recoverPhotoProject}=await import('../src/services/nexoraPhotoRecovery.js')
+ const source={name:'photo.png',size:100,type:'image/png',sha256:'a'.repeat(64)}
+ const colorLab={name:'profile.cube',text:cubeText(),intensity:0}
+ const p={format:'nexora-photo-project-v2',source,settings:{},stickers:[],colorLab}
+ for(const bad of [{...p,format:'nexora-photo-project-v1'},{...p,colorLab:null},{...p,colorLab:{...colorLab,intensity:101}},{...p,colorLab:{...colorLab,intensity:NaN}},{...p,colorLab:{...colorLab,text:'LUT_1D_SIZE 2'}},{...p,colorLab:{...colorLab,name:'bad.txt'}}])assert.throws(()=>serializePhotoBackup(bad))
+ const large={...p,colorLab:{...colorLab,text:'#'+'x'.repeat(photoBackupLimit)+'\n'+cubeText()}}
+ const saved=serializePhotoBackup(large)
+ assert.ok(saved.length>photoBackupLimit)
+ assert.equal(readPhotoBackup(saved).colorLab.text,large.colorLab.text)
+ assert.throws(()=>readPhotoBackup(' '.repeat(photoProjectLimit+1)))
+ assert.throws(()=>encodePhotoRecovery(p))
+ assert.throws(()=>recoverPhotoProject(serializePhotoBackup(p),source))
+})
+test('full photo folder backup restores original, export and LUT together',async()=>{
+ const {photoSourceIdentity,savePhotoBackupFolder,readPhotoBackupFolder}=await import('../src/services/nexoraPhotoBackup.js')
+ const sourceFile=new File([new Uint8Array([1,2,3,4])],'original.png',{type:'image/png'})
+ const output=new Blob([new Uint8Array([5,6,7])],{type:'image/png'})
+ function folder(){
+  const dirs=new Map(),files=new Map()
+  return {async getDirectoryHandle(name,{create=false}={}){if(!dirs.has(name)){if(!create)throw Error('missing directory');dirs.set(name,folder())}return dirs.get(name)},async getFileHandle(name,{create=false}={}){if(!create&&!files.has(name))throw Error('missing file');return {async createWritable(){let data;return {async write(blob){data=blob},async close(){files.set(name,new File([data],name,{type:data.type}))},async abort(){}}},async getFile(){if(!files.has(name))throw Error('missing file');return files.get(name)}}}}
+ }
+ const source=await photoSourceIdentity(sourceFile)
+ const project={format:'nexora-photo-project-v2',source,settings:{},stickers:[],colorLab:{name:'look.cube',text:cubeText(),intensity:62}}
+ const root=folder(),written=[]
+ await savePhotoBackupFolder(root,sourceFile,project,output,{onSaved:name=>written.push(name)})
+ assert.equal(written.at(-1),'proyecto.json')
+ const result=await readPhotoBackupFolder(root)
+ assert.deepEqual(result.project.colorLab,project.colorLab)
+ assert.deepEqual(await photoSourceIdentity(result.sourceFile),source)
+ assert.deepEqual([...new Uint8Array(await result.editedFile.arrayBuffer())],[5,6,7])
+})
+
+
+test('video LUT project roundtrip validates version and preserves intensity',async()=>{
+ const {prepareVideoLut,readVideoLutProject}=await import('../src/services/nexoraCubeLut.js')
+ const raw={name:'cine.cube',text:cubeText(),intensity:41}
+ const restored=readVideoLutProject(JSON.parse(JSON.stringify({format:'sensaciones-video-lab-v2',colorLab:raw})))
+ assert.equal(restored.intensity,41);assert.equal(restored.text,raw.text);assert.equal(restored.lut.size,2)
+ assert.equal(readVideoLutProject({format:'sensaciones-video-lab-v1'}),null)
+ assert.throws(()=>readVideoLutProject({format:'sensaciones-video-lab-v1',colorLab:raw}))
+ assert.throws(()=>readVideoLutProject({format:'sensaciones-video-lab-v2'}))
+ assert.throws(()=>prepareVideoLut({...raw,intensity:101}))
+})
