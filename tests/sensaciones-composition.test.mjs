@@ -1402,7 +1402,7 @@ test('Motion Lab transition catalog and layer movement preserve editable setting
 
 test('production quality profiles preserve requested resolution, aspect ratio and saved settings',async()=>{
  const {videoQuality,videoBitrate,videoQualityOptions}=await import(projectUrl)
- const base={format:'sensaciones-video-lab-v1',source:{name:'demo.mp4',size:1024,duration:6},settings:{selection:{start:0,end:4}}}
+ const base={format:'sensaciones-video-lab-v1',source:{name:'demo.mp4',size:1024,duration:6},settings:{selection:{start:0,end:4},clips:[]}}
  assert.deepEqual(videoQualityOptions.map(q=>q.value),[360,480,720,1080,2160])
  for(const [h,w] of [[360,640],[480,854],[720,1280],[1080,1920],[2160,3840]]){
   assert.deepEqual(outputSize(3840,2160,h,'wide'),[w,h])
