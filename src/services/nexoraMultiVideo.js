@@ -1,7 +1,7 @@
 // Short simultaneous video composition with optional local audio. Separate from long export.
 import {drawMultiPhoto,multiPhotoTemplates,multiPhotoSize} from './nexoraMultiPhoto.js'
 import {multiVideoGains,createMultiVideoMixer,syncMultiVideo} from './nexoraMultiVideoAudio.js'
-import {drawVisualEffects} from './sensacionesProject.js'
+import {drawVisualEffects,videoBitrate,videoQuality} from './sensacionesProject.js'
 import {drawPhotoStickers} from './nexoraPhotoStickers.js'
 export const multiVideoMaxSeconds=120
 export const multiVideoMaxBytes=100*1024*1024
@@ -26,7 +26,7 @@ export function seekMultiVideo(video,time=0,signal){
   timer=setTimeout(fail,10000);try{video.currentTime=time}catch{fail()}
  })
 }
-export async function recordMultiVideo({canvas,videos,settings,duration,audioGains=[],visualEffects=[],stickers=[],stickerImages=new Map(),signal,onProgress=()=>{}}){
+export async function recordMultiVideo({canvas,videos,settings,duration,quality=720,audioGains=[],visualEffects=[],stickers=[],stickerImages=new Map(),signal,onProgress=()=>{}}){
  const template=multiPhotoTemplates.find(t=>t.id===settings?.template)
  if(!template||videos.length!==template.count||videos.some(v=>!v?.videoWidth||!v.videoHeight))throw Error('Completa todos los clips.')
  const gains=multiVideoGains(audioGains,videos.length),withAudio=gains.some(v=>v>0),mime=multiVideoMime(withAudio)
@@ -46,7 +46,7 @@ export async function recordMultiVideo({canvas,videos,settings,duration,audioGai
   await Promise.all(videos.map(v=>seekMultiVideo(v,0,signal)))
   if(signal?.aborted)throw new DOMException('Cancelado','AbortError')
   drawMultiPhoto(ctx,videos,settings,false,{time:0,animated:true});drawVisualEffects(ctx,visualEffects,0,false);drawPhotoStickers(ctx,stickers,stickerImages)
-  stream=canvas.captureStream(30);for(const track of mixer?.tracks||[])stream.addTrack(track);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4000000,...(withAudio?{audioBitsPerSecond:128000}:{})})
+  stream=canvas.captureStream(30);for(const track of mixer?.tracks||[])stream.addTrack(track);recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:videoBitrate(quality),...(withAudio?{audioBitsPerSecond:128000}:{})})
   const result=new Promise((resolve,reject)=>{
    recorder.ondataavailable=e=>{if(e.data?.size){totalBytes+=e.data.size;if(totalBytes>multiVideoMaxBytes){stop(Error('Exportación superior al límite de memoria.'));return}chunks.push(e.data)}}
    recorder.onerror=()=>{stop(Error('No se pudo grabar el video.'));reject(failure)}
@@ -81,4 +81,4 @@ export async function recordMultiVideo({canvas,videos,settings,duration,audioGai
   return await result
  }finally{cancelAnimationFrame(frame);clearTimeout(timeout);clearTimeout(playTimer);signal?.removeEventListener('abort',abort);document.removeEventListener('visibilitychange',hidden);videos.forEach(v=>{v.pause();v.playbackRate=1});if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop());await mixer?.close()}
 }
-export function multiVideoSize(template){const d=multiPhotoSize(template,720);return {width:Math.round(d.width/2)*2,height:720}}
+export function multiVideoSize(template,quality=720){const height=quality===2160?720:videoQuality(quality),d=multiPhotoSize(template,height);return {width:Math.round(d.width/2)*2,height}}
