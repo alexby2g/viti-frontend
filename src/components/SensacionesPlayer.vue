@@ -38,7 +38,7 @@
 </template>
 <script setup>
 import {ref,computed,watch,onMounted,onBeforeUnmount} from 'vue'
-import {playbackQualities,playbackSource,playbackQualityLabel,capturePlaybackState,restorePlaybackState,loadPlaybackSource} from '../services/nexoraPlaybackQuality.js'
+import {playbackQualities,playbackSource,playbackQualityLabel,capturePlaybackState,resumePlaybackState,loadPlaybackSource} from '../services/nexoraPlaybackQuality.js'
 const props=defineProps({src:{type:String,required:true},title:{type:String,default:'Nexora Studio'},logo:String,poster:String,qualities:{type:Array,default:()=>[]}})
 const video=ref(null),frame=ref(null),playing=ref(false),failed=ref(false),ended=ref(false),buffering=ref(false),message=ref(''),nativeControls=ref(false),fullscreen=ref(false)
 const duration=ref(0),current=ref(0),muted=ref(false),volume=ref(1),rate=ref(1)
@@ -56,11 +56,10 @@ async function changeQuality(value){
  try{
   await loadPlaybackSource(v,src,controller.signal)
   if(disposed||rev!==revision)return
-  restorePlaybackState(v,state);selectedQuality.value=value;sync()
-  if(state.playing)await v.play()
+  await resumePlaybackState(v,state,controller.signal);if(disposed||rev!==revision)return;selectedQuality.value=value;sync()
  }catch(e){
   if(disposed||rev!==revision)return
-  try{await loadPlaybackSource(v,playbackSource(props.src,previous,availableQualities.value),controller.signal);if(disposed||rev!==revision)return;restorePlaybackState(v,state);selectedQuality.value=previous;failed.value=false;if(state.playing)await v.play();message.value='No se pudo cambiar de calidad. Se recuperó la anterior.'}
+  try{await loadPlaybackSource(v,playbackSource(props.src,previous,availableQualities.value),controller.signal);if(disposed||rev!==revision)return;await resumePlaybackState(v,state,controller.signal);if(disposed||rev!==revision)return;selectedQuality.value=previous;failed.value=false;message.value='No se pudo cambiar de calidad. Se recuperó la anterior.'}
   catch{if(!disposed&&rev===revision){failed.value=true;message.value='No se pudo recuperar la reproducción. Vuelve a intentarlo.'}}
  }finally{if(rev===revision){changingQuality.value=false;qualityController=null;sync()}}
 }
@@ -76,7 +75,7 @@ function onCanPlay(){buffering.value=false;sync()}
 function onError(){failed.value=true;playing.value=false;buffering.value=false;message.value='No se pudo reproducir el video. Comprueba la conexión o el formato.'}
 async function toggle(){const v=video.value;if(!v||failed.value||changingQuality.value)return;const rev=revision;try{message.value='';if(v.paused||v.ended){if(v.ended)v.currentTime=0;await v.play()}else v.pause()}catch{if(!disposed&&revision===rev){message.value='El navegador no pudo iniciar la reproducción. Prueba los controles del navegador.'}}}
 function clickVideo(){if(!nativeControls.value)toggle()}
-function seek(time){const v=video.value;if(!v||!duration.value||!Number.isFinite(time))return;try{v.currentTime=Math.max(0,Math.min(duration.value,time));sync()}catch{message.value='No se pudo cambiar la posición del video.'}}
+function seek(time){const v=video.value;if(changingQuality.value||!v||!duration.value||!Number.isFinite(time))return;try{v.currentTime=Math.max(0,Math.min(duration.value,time));sync()}catch{message.value='No se pudo cambiar la posición del video.'}}
 function changeVolume(value){const v=video.value;if(!v||!Number.isFinite(value))return;try{v.volume=Math.max(0,Math.min(1,value));v.muted=false;sync()}catch{message.value='Ajusta el volumen con los controles del dispositivo.'}}
 function toggleMute(){const v=video.value;if(!v)return;if(v.muted||v.volume===0){if(v.volume===0)changeVolume(lastVolume||1);v.muted=false}else v.muted=true;sync()}
 function changeRate(value){const v=video.value;if(!v||!rates.includes(value))return;try{v.playbackRate=value;sync()}catch{message.value='Esta velocidad no está disponible en el navegador.'}}
