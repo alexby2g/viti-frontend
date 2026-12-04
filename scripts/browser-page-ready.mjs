@@ -124,6 +124,12 @@ try{
   const mp3=await evaluate(`(async()=>{const response=await fetch(window.__nexoraMp3Download.url),buffer=await response.arrayBuffer(),audio=new AudioContext();try{const decoded=await audio.decodeAudioData(buffer.slice(0)),data=decoded.getChannelData(0),rms=Math.sqrt(data.reduce((sum,n)=>sum+n*n,0)/data.length);return {bytes:buffer.byteLength,duration:decoded.duration,rms,name:window.__nexoraMp3Download.name}}finally{await audio.close()}})()`)
   assert(mp3.bytes>1000&&mp3.duration>.8&&mp3.duration<1.3&&mp3.rms>.05&&mp3.name==='qa-tone.mp3','Decoded MP3 is invalid: '+JSON.stringify(mp3))
   console.error('Nexora MP3 actual browser download and decode OK: '+JSON.stringify(mp3))
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Historial')).click()");await sleep(120)
+  assert(await evaluate("document.querySelector('.finder').innerText.includes('qa-tone.mp3')&&document.querySelector('.finder').innerText.includes('Descarga solicitada al navegador.')"),'History did not record MP3 download accurately')
+  await evaluate("window.confirm=()=>true;Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Limpiar historial')).click()");await sleep(100)
+  assert(await evaluate("document.querySelector('.finder').innerText.includes('Todavía no hay descargas registradas.')"),'History clearing failed')
+  console.error('Nexora media history OK: generated MP3 recorded and local history cleared')
+
   console.error('Nexora responsive UI OK: 1440, 1024, 768, 390, 320; drawer, library, Viti, compact rail')
  }
  process.stdout.write(last)
