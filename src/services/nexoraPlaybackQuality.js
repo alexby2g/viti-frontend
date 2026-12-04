@@ -18,7 +18,8 @@ export function capturePlaybackState(video){
 }
 export function restorePlaybackState(video,state){
  video.volume=state.volume;video.muted=state.muted;video.playbackRate=state.rate
- if(Number.isFinite(video.duration)&&video.duration>0)video.currentTime=Math.max(0,Math.min(state.time,video.duration-.001))
+ const limit=Number.isFinite(video.duration)&&video.duration>0?Math.max(0,video.duration-.001):Infinity
+ if(Number.isFinite(state.time))video.currentTime=Math.max(0,Math.min(state.time,limit))
 }
 export function loadPlaybackSource(video,src,signal){
  return new Promise((resolve,reject)=>{
@@ -32,4 +33,22 @@ export function loadPlaybackSource(video,src,signal){
   timer=setTimeout(fail,15000)
   try{video.pause();video.src=src;video.load()}catch{fail()}
  })
+}
+
+// A seek is asynchronous, including after loadedmetadata on WebM streams.
+export async function resumePlaybackState(video,state,signal){
+ if(signal?.aborted)throw new DOMException('Cancelado','AbortError')
+ restorePlaybackState(video,state)
+ if(video.seeking)await new Promise((resolve,reject)=>{
+  let timer
+  const cleanup=()=>{clearTimeout(timer);video.removeEventListener('seeked',done);video.removeEventListener('error',fail);signal?.removeEventListener('abort',abort)}
+  const done=()=>{cleanup();resolve()}
+  const fail=()=>{cleanup();reject(Error('No se pudo recuperar la posición de reproducción.'))}
+  const abort=()=>{cleanup();reject(new DOMException('Cancelado','AbortError'))}
+  video.addEventListener('seeked',done,{once:true});video.addEventListener('error',fail,{once:true});signal?.addEventListener('abort',abort,{once:true})
+  timer=setTimeout(fail,10000);if(!video.seeking)done()
+ })
+ if(signal?.aborted)throw new DOMException('Cancelado','AbortError')
+ video.playbackRate=state.rate
+ if(state.playing)await video.play()
 }
