@@ -101,10 +101,11 @@ function convertLongMp4(){return run(async signal=>{
   indeterminate.value=false;status.value='Convirtiendo MP4 directo a disco. Mantén la pestaña visible.'
   const result=await renderTrim({source:original,start:0,end:seconds,maxHeight:quality.value,outputFormat:'mp4',diskSink:sink,signal,onProgress:p=>{progress.value=p}})
   if(result.type!=='video/mp4')throw Error('El codificador no generó MP4.')
-  const saved=await verifyLongFile(handle,result.bytes)
-  await inspectLongVideo(saved,seconds,{signal})
-  if(!disposed)status.value='MP4 guardado y verificado: '+bytes(result.bytes)
- }catch(e){try{await sink.abort()}catch{/* writer may be closed */}throw e}
+  if(signal.aborted)throw new DOMException('Cancelado','AbortError')
+  await writer.close()
+  const saved=await verifyLongFile(handle,result.bytes),inspection=await inspectLongVideo(saved,seconds,{signal})
+  if(!disposed)status.value=inspection.status==='metadata-ok'?'MP4 guardado; tamaño, primer fotograma y duración comprobados: '+bytes(result.bytes):'Archivo guardado, pero reproducción o duración no verificadas. Revisa el video antes de usarlo.'
+ }catch(e){try{await writer.abort()}catch{/* writer may be closed */}throw e}
 })}
 function convertMp4(){return run(async signal=>{
  const original=file.value
