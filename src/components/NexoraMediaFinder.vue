@@ -1,7 +1,7 @@
 <template>
  <div class="finder">
   <header><q-icon name="travel_explore" size="32px"/><div><h2>Media Finder</h2><p>Encuentra recursos autorizados, descarga archivos e impórtalos a Nexora.</p></div></header>
-  <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'},{label:'Historial',value:'history'},{label:'Favoritos',value:'favorites'},{label:'Por lotes',value:'batch'}]"/>
+  <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'YouTube / Google',value:'google'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'},{label:'Historial',value:'history'},{label:'Favoritos',value:'favorites'},{label:'Por lotes',value:'batch'}]"/>
   <section v-if="mode==='search'">
    <q-select v-model="provider" dark outlined dense emit-value map-options label="Fuente de búsqueda" :options="[{label:'Todas las fuentes · video y audio',value:'all'},{label:'Wikimedia Commons · video y audio',value:'commons'},{label:'Openverse · música y sonidos',value:'openverse'}]" :disable="busy" @update:model-value="resetSearch"/>
    <form class="finder-search" @submit.prevent="search(true)"><q-input v-model="query" dark outlined dense label="Escribe el nombre de un artista, video, canción o tema" :disable="busy" maxlength="200"/><q-select v-if="provider==='commons'" v-model="kind" dark dense outlined emit-value map-options :options="[{label:'Videos',value:'video'},{label:'Audio',value:'audio'}]" :disable="busy"/><q-btn type="submit" unelevated no-caps color="deep-orange" icon="search" label="Buscar" :disable="busy||!query.trim()"/></form>
@@ -35,6 +35,7 @@
    <p v-if="searched&&!items.length&&!busy">No hay resultados con las licencias y formatos compatibles. Prueba otro término.</p>
    <q-btn v-if="next!==null" flat no-caps color="deep-orange" label="Más resultados" :disable="busy" @click="search(false)"/>
   </section>
+  <NexoraGoogleMedia v-else-if="mode==='google'"/>
   <section v-else-if="mode==='link'">
    <q-input v-model="link" dark outlined label="Enlace HTTPS directo al archivo" :disable="busy"/>
    <q-checkbox dark v-model="authorized" label="Tengo permiso para descargar y utilizar este archivo" :disable="busy"/>
@@ -81,6 +82,7 @@
 </template>
 <script setup>
 import {ref,computed,onBeforeUnmount} from 'vue'
+import NexoraGoogleMedia from './NexoraGoogleMedia.vue'
 import {commonsQuery,parseCommonsResults,safeMediaLink,fetchMediaFile,mediaFormat,mediaLocalLimit,mediaFilename,openverseQuery,parseOpenverseResults,directMediaName,streamMediaToDisk,mediaTime,mediaResultFormats} from '../services/nexoraMediaFinder.js'
 import {renderTrim} from '../services/sensacionesTrim.js'
 import {createLongChunkSink,verifyLongFile,inspectLongVideo,longExportLimit} from '../services/nexoraLongExport.js'
