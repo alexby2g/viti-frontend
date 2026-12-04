@@ -87,13 +87,13 @@ async function browserCheck(suite){
    qualityExports.push({quality,width,height:player.videoHeight,bytes:edited.size});if(quality===360||quality===720)playbackFiles.push(edited)
   }finally{player?.pause();player?.removeAttribute('src');player?.load();URL.revokeObjectURL(editedUrl)}
  }
- const {loadPlaybackSource,capturePlaybackState,restorePlaybackState}=await moduleAt('/src/services/nexoraPlaybackQuality.js')
+ const {loadPlaybackSource,capturePlaybackState,resumePlaybackState}=await moduleAt('/src/services/nexoraPlaybackQuality.js')
  const playbackUrls=playbackFiles.map(file=>URL.createObjectURL(file));let player
  try{
-  player=await open(playbackUrls[0]);player.currentTime=.25;player.volume=.4;player.playbackRate=1.5
+  player=await open(playbackUrls[0]);await resumePlaybackState(player,{time:.25,volume:.4,muted:true,rate:1.5,playing:false})
   const state=capturePlaybackState(player)
-  await loadPlaybackSource(player,playbackUrls[1]);restorePlaybackState(player,state)
-  assert(player.videoHeight===720&&Math.abs(player.currentTime-.25)<.08&&player.paused&&player.playbackRate===1.5&&Math.abs(player.volume-.4)<.01,'Playback quality switch did not preserve state')
+  await loadPlaybackSource(player,playbackUrls[1]);await resumePlaybackState(player,state)
+  assert(player.videoHeight===720&&Math.abs(player.currentTime-.25)<.08&&player.paused&&player.playbackRate===1.5&&Math.abs(player.volume-.4)<.01,'Playback quality switch did not preserve state: '+JSON.stringify({height:player.videoHeight,time:player.currentTime,duration:player.duration,paused:player.paused,rate:player.playbackRate,volume:player.volume}))
  }finally{player?.pause();player?.removeAttribute('src');player?.load();playbackUrls.forEach(url=>URL.revokeObjectURL(url))}
  return {photoLut:'verified',videoLutCompositor:'verified',lutGpu:lutGpu?'WebGL2 verified':'CPU fallback',qualityExports,playbackSwitch:'verified'}
  }
