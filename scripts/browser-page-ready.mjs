@@ -139,7 +139,7 @@ try{
   downloaded=false
   for(let i=0;i<100;i++){downloaded=await evaluate('!!window.__nexoraMp3Download');if(downloaded)break;await sleep(200)}
   assert(downloaded,'Video-to-MP3 extraction failed: '+await evaluate("document.querySelector('.finder').innerText"))
-  const extracted=await evaluate(`(async()=>{const buffer=await(await fetch(window.__nexoraMp3Download.url)).arrayBuffer(),audio=new AudioContext();try{const decoded=await audio.decodeAudioData(buffer),samples=decoded.getChannelData(0);return {name:window.__nexoraMp3Download.name,bytes:buffer.byteLength,rms:Math.sqrt(samples.reduce((s,x)=>s+x*x,0)/samples.length)}}finally{await audio.close()}})()`)
+  const extracted=await evaluate(`(async()=>{const buffer=await(await fetch(window.__nexoraMp3Download.url)).arrayBuffer(),audio=new AudioContext();try{const decoded=await audio.decodeAudioData(buffer.slice(0)),samples=decoded.getChannelData(0);return {name:window.__nexoraMp3Download.name,bytes:buffer.byteLength,rms:Math.sqrt(samples.reduce((s,x)=>s+x*x,0)/samples.length)}}finally{await audio.close()}})()`)
   assert(extracted.name==='qa-video.mp3'&&extracted.bytes>1000&&extracted.rms>.01,'Video extraction produced invalid MP3: '+JSON.stringify(extracted))
   console.error('Nexora video to MP3 extraction OK: '+JSON.stringify(extracted))
 
