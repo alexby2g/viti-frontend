@@ -1,12 +1,12 @@
-import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter,scaleFilterRecipe,cleanFilterIntensity,drawVisualEffects} from './sensacionesProject.js'
+import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter,scaleFilterRecipe,cleanFilterIntensity,drawVisualEffects,videoQuality} from './sensacionesProject.js'
 import {applyCubeLut} from './nexoraCubeLut.js'
 // Shared canvas compositor. All inputs are local files; no remote fonts or assets.
 export function outputSize(width,height,quality,format){
-  const limit=quality===2160?2160:quality===1080?1080:720
+  const limit=videoQuality(quality)
   if(format==='vertical')return [Math.round(limit*9/16/2)*2,limit]
   if(format==='square')return [limit,limit]
   if(format==='wide')return [Math.round(limit*16/9/2)*2,limit]
-  const scale=Math.min(1,limit/height,(limit===2160?3840:1920)/width)
+  const scale=Math.min(1,limit/height,Math.round(limit*16/9/2)*2/width)
   return [Math.max(2,Math.floor(width*scale/2)*2),Math.max(2,Math.floor(height*scale/2)*2)]
 }
 export function normalizeSegments(segments,duration){
