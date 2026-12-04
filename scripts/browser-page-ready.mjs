@@ -142,6 +142,30 @@ try{
   const extracted=await evaluate(`(async()=>{const buffer=await(await fetch(window.__nexoraMp3Download.url)).arrayBuffer(),audio=new AudioContext();try{const decoded=await audio.decodeAudioData(buffer.slice(0)),samples=decoded.getChannelData(0);return {name:window.__nexoraMp3Download.name,bytes:buffer.byteLength,rms:Math.sqrt(samples.reduce((s,x)=>s+x*x,0)/samples.length)}}finally{await audio.close()}})()`)
   assert(extracted.name==='qa-video.mp3'&&extracted.bytes>1000&&extracted.rms>.01,'Video extraction produced invalid MP3: '+JSON.stringify(extracted))
   console.error('Nexora video to MP3 extraction OK: '+JSON.stringify(extracted))
+  const distribution=await evaluate(`(async()=>{
+   const revision=await(await fetch('/nexora-mp3/SOURCE-REVISION.txt')).text(),gpl=await(await fetch('/nexora-mp3/GPL-3.0-only.txt')).text(),lgpl=await(await fetch('/nexora-mp3/LGPL-3.0-only.txt')).text(),archive=new Uint8Array(await(await fetch('/nexora-mp3/source.tar.gz')).arrayBuffer())
+   return {revision:revision.trim(),gpl:gpl.startsWith('GNU GENERAL PUBLIC LICENSE'),lgpl:lgpl.startsWith('GNU LESSER GENERAL PUBLIC LICENSE'),archive:archive.length,magic:archive[0]===31&&archive[1]===139}
+  })()`)
+  assert(distribution.revision==='1fb0ef5fa177413107e2e107d054a9b994e3f79c'&&distribution.gpl&&distribution.lgpl&&distribution.archive>10000&&distribution.magic,'MP3 source distribution unavailable')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Por lotes')).click()");await sleep(100)
+  await evaluate(`(()=>{
+   const raw=atob(${JSON.stringify(toneFixture)}),data=Uint8Array.from(raw,c=>c.charCodeAt(0)),dt=new DataTransfer()
+   dt.items.add(new File([data],'batch-one.webm',{type:'video/webm'}));dt.items.add(new File(['invalid'],'bad.wav',{type:'audio/wav'}));dt.items.add(new File([data],'batch-two.webm',{type:'video/webm'}))
+   const input=document.querySelector('.finder input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))
+   const saved=new Map();window.__batchSaved=saved
+   window.showDirectoryPicker=async()=>({async getFileHandle(name,options){if(!options?.create&&!saved.has(name))throw new DOMException('Missing','NotFoundError');return {async createWritable(){let contents;return {async write(data){contents=data},async close(){saved.set(name,contents)},async abort(){}}},async getFile(){return saved.get(name)}}}})
+  })()`)
+  await sleep(100)
+  assert(await evaluate("(()=>{const b=Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Elegir carpeta y convertir lote'));return !!b&&!b.disabled})()"),'Batch action unavailable')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Elegir carpeta y convertir lote')).click()")
+  let batchDone=false
+  for(let i=0;i<100;i++){batchDone=await evaluate("document.querySelector('.finder').innerText.includes('3 / 3 trabajos finalizados.')");if(batchDone)break;await sleep(200)}
+  assert(batchDone,'Batch did not finish: '+await evaluate("document.querySelector('.finder').innerText"))
+  const batch=await evaluate(`(async()=>{const outputs=[...window.__batchSaved.entries()],ac=new AudioContext();try{const results=[];for(const [name,file] of outputs){const data=await ac.decodeAudioData(await file.arrayBuffer()),samples=data.getChannelData(0);results.push({name,bytes:file.size,rms:Math.sqrt(samples.reduce((s,x)=>s+x*x,0)/samples.length)})}return results}finally{await ac.close()}})()`)
+  assert(batch.length===2&&batch.every(f=>f.bytes>1000&&f.rms>.01)&&batch[0].name.startsWith('batch-one-')&&batch[1].name.startsWith('batch-two-'),'Batch files invalid: '+JSON.stringify(batch))
+  assert(await evaluate("document.querySelector('.finder').innerText.includes('Falló')"),'Batch failure not displayed')
+  console.error('Nexora batch MP3 OK: two encoded files, one isolated failure; source archive available')
+
 
 
   console.error('Nexora responsive UI OK: 1440, 1024, 768, 390, 320; drawer, library, Viti, compact rail')
