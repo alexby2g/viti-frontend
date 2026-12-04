@@ -303,3 +303,18 @@ test('MP3 library is distributed separately from the frontend bundle',()=>{
  assert.ok(service.includes("new Worker('/nexora-mp3/worker.js'"))
  assert.equal(pkg.scripts.prebuild,'node scripts/prepare-nexora-mp3.mjs')
 })
+
+
+test('Media Finder batch isolates errors and processes one file at a time without overwrite names',async()=>{
+ const {makeMediaBatch,runMediaBatch,mediaBatchOutputName}=await import('../src/services/nexoraMediaBatch.js')
+ const file=name=>new File([new Uint8Array([1,2,3])],name,{type:'audio/wav'})
+ const id='11111111-1111-4111-8111-111111111111',jobs=makeMediaBatch([file('a.wav'),file('b.wav'),file('a.wav')],'mp3')
+ let active=0,peak=0
+ await runMediaBatch(jobs,{format:'mp3',batchId:id,process:async(input,name,{onProgress})=>{active++;peak=Math.max(peak,active);try{onProgress(.5);await Promise.resolve();if(input.name==='b.wav')throw Error('fixture error');assert.ok(name.endsWith('.mp3'));return {bytes:300}}finally{active--}}})
+ assert.equal(peak,1);assert.deepEqual(jobs.map(j=>j.status),['saved','failed','saved']);assert.notEqual(jobs[0].output,jobs[2].output);assert.ok(jobs.every(j=>j.file===null))
+ const controller=new AbortController(),cancelled=makeMediaBatch([file('a.wav'),file('b.wav')],'mp3')
+ await runMediaBatch(cancelled,{format:'mp3',batchId:id,signal:controller.signal,process:async()=>{controller.abort();throw Error('cancel')}})
+ assert.deepEqual(cancelled.map(j=>j.status),['cancelled','cancelled']);assert.ok(cancelled.every(j=>j.file===null))
+ assert.throws(()=>makeMediaBatch(Array(13).fill(file('a.wav')),'mp3'))
+ assert.throws(()=>mediaBatchOutputName('a.wav','mp3',1,'bad'))
+})
