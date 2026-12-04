@@ -16,7 +16,7 @@
    <p>El proveedor debe permitir acceso directo. Si el navegador bloquea la importación, descarga desde el proveedor y utiliza Mi equipo. No se evaden restricciones de acceso.</p>
   </section>
   <section v-else><q-file dark outlined :model-value="null" label="Selecciona video o audio propio" accept="video/*,audio/*,.ogg,.ogv,.mp3,.mp4,.webm,.wav,.m4a,.flac" :disable="busy" @update:model-value="setFile"/></section>
-  <div v-if="busy" class="finder-actions"><q-linear-progress class="finder-progress" color="deep-orange" :value="progress" :indeterminate="indeterminate"/><q-btn flat no-caps label="Cancelar" @click="controller?.abort()"/></div>
+  <div v-if="busy" class="finder-actions"><q-linear-progress class="finder-progress" color="deep-orange" :value="progress" :indeterminate="indeterminate"/><q-btn flat no-caps label="Cancelar" @click="cancel"/></div>
   <p v-if="status" role="status">{{status}}</p><p v-if="error" role="alert" class="finder-error">{{error}}</p>
   <section v-if="file" class="finder-file">
    <strong>{{file.name}}</strong><p>{{bytes(file.size)}} · {{file.type}}</p>
@@ -34,9 +34,7 @@
 import {ref,computed,onBeforeUnmount} from 'vue'
 import {commonsQuery,parseCommonsResults,safeMediaLink,fetchMediaFile,mediaFormat,mediaLocalLimit,mediaFilename} from '../services/nexoraMediaFinder.js'
 import {renderTrim} from '../services/sensacionesTrim.js'
-const emit=defineEmits(['edit','library'])
-// The editor handoff is handled by the parent; emit is exposed to the template via $emit.
-void emit
+defineEmits(['edit','library'])
 const mode=ref('search'),query=ref(''),kind=ref('video'),items=ref([]),next=ref(null),searched=ref(false),link=ref(''),authorized=ref(false)
 const busy=ref(false),progress=ref(0),indeterminate=ref(true),status=ref(''),error=ref(''),file=ref(null),previewUrl=ref(''),duration=ref(0),quality=ref(720)
 const qualityOptions=[{label:'360p',value:360},{label:'480p',value:480},{label:'720p HD',value:720},{label:'1080p Full HD',value:1080}]
@@ -44,6 +42,7 @@ const mp4Supported=typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSuppo
 const editorCompatible=computed(()=>['video/mp4','video/webm'].includes(file.value?.type)&&file.value.size<=mediaLocalLimit)
 const directUrl=computed(()=>{try{return safeMediaLink(link.value)}catch{return null}})
 let controller=null,disposed=false,lastQuery='',lastKind=''
+function cancel(){controller?.abort()}
 function bytes(value){return Number.isFinite(value)?(value/1048576).toFixed(1)+' MiB':'Tamaño desconocido'}
 function setFile(f){
  if(!f||disposed)return
