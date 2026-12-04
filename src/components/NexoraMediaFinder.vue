@@ -1,0 +1,86 @@
+<template>
+ <div class="finder">
+  <header><q-icon name="travel_explore" size="32px"/><div><h2>Media Finder</h2><p>Encuentra recursos autorizados, descarga archivos e impórtalos a Nexora.</p></div></header>
+  <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'}]"/>
+  <section v-if="mode==='search'">
+   <form class="finder-search" @submit.prevent="search(true)"><q-input v-model="query" dark outlined dense label="Buscar en Wikimedia Commons" :disable="busy" maxlength="200"/><q-select v-model="kind" dark dense outlined emit-value map-options :options="[{label:'Videos',value:'video'},{label:'Audio',value:'audio'}]" :disable="busy"/><q-btn type="submit" unelevated no-caps color="deep-orange" icon="search" label="Buscar" :disable="busy||!query.trim()"/></form>
+   <p>Resultados con licencias abiertas verificables en la página del autor. Conserva la atribución y revisa las condiciones de reutilización.</p>
+   <div class="finder-results"><article v-for="item in items" :key="item.id"><q-icon :name="item.mime.startsWith('video/')?'movie':'audio_file'" size="28px"/><div><strong>{{item.title}}</strong><p>{{item.license}} · {{item.mime}} · {{bytes(item.size)}}</p><div class="finder-actions"><a :href="item.page" target="_blank" rel="noopener noreferrer">Fuente y licencia</a><a :href="item.url" target="_blank" rel="noopener noreferrer" download>Archivo original</a><q-btn dense flat no-caps color="deep-orange" label="Preparar archivo" :disable="busy" @click="importLink(item.url,item.title)"/></div></div></article></div>
+   <p v-if="searched&&!items.length&&!busy">No hay resultados con las licencias y formatos compatibles. Prueba otro término.</p>
+   <q-btn v-if="next!==null" flat no-caps color="deep-orange" label="Más resultados" :disable="busy" @click="search(false)"/>
+  </section>
+  <section v-else-if="mode==='link'">
+   <q-input v-model="link" dark outlined label="Enlace HTTPS directo al archivo" :disable="busy"/>
+   <q-checkbox dark v-model="authorized" label="Tengo permiso para descargar y utilizar este archivo" :disable="busy"/>
+   <div class="finder-actions"><q-btn unelevated no-caps color="deep-orange" icon="download" label="Preparar archivo" :disable="busy||!authorized||!link.trim()" @click="importLink(link)"/><a v-if="directUrl&&authorized" :href="directUrl" target="_blank" rel="noopener noreferrer" download>Abrir archivo en origen</a></div>
+   <p>El proveedor debe permitir acceso directo. Si el navegador bloquea la importación, descarga desde el proveedor y utiliza Mi equipo. No se evaden restricciones de acceso.</p>
+  </section>
+  <section v-else><q-file dark outlined :model-value="null" label="Selecciona video o audio propio" accept="video/*,audio/*,.ogg,.ogv,.mp3,.mp4,.webm,.wav,.m4a,.flac" :disable="busy" @update:model-value="setFile"/></section>
+  <div v-if="busy" class="finder-actions"><q-linear-progress class="finder-progress" color="deep-orange" :value="progress" :indeterminate="indeterminate"/><q-btn flat no-caps label="Cancelar" @click="controller?.abort()"/></div>
+  <p v-if="status" role="status">{{status}}</p><p v-if="error" role="alert" class="finder-error">{{error}}</p>
+  <section v-if="file" class="finder-file">
+   <strong>{{file.name}}</strong><p>{{bytes(file.size)}} · {{file.type}}</p>
+   <video v-if="file.type.startsWith('video/')" :src="previewUrl" controls playsinline preload="metadata" @loadedmetadata="duration=$event.target.duration"/>
+   <audio v-else :src="previewUrl" controls preload="metadata"/>
+   <div class="finder-actions"><q-btn unelevated color="deep-orange" no-caps icon="download" :label="'Descargar '+(mediaFormat(file.type)||'original').toUpperCase()" :disable="busy" @click="download(file)"/><q-btn outline color="deep-orange" no-caps icon="content_cut" label="Enviar a Video Lab" :disable="busy||!editorCompatible" @click="$emit('edit',file)"/></div>
+   <div v-if="file.type.startsWith('video/')&&file.type!=='video/mp4'" class="finder-actions"><q-select dark dense outlined v-model="quality" label="Resolución MP4" emit-value map-options :options="qualityOptions" :disable="busy"/><q-btn outline color="deep-orange" no-caps label="Convertir y descargar MP4" :disable="busy||!mp4Supported||!Number.isFinite(duration)||duration<.5||duration>300" @click="convertMp4"/></div>
+   <p v-if="file.type.startsWith('video/')&&file.type!=='video/mp4'">Conversión MP4 local de hasta 5 minutos, si el navegador dispone de codificador MP4. La descarga del original no cambia su formato.</p>
+   <p v-if="file.type!=='audio/mpeg'">La extracción y conversión a MP3 está pendiente de integrar un codificador. No se renombrarán archivos para simular MP3.</p>
+  </section>
+  <q-btn flat no-caps color="grey-4" icon="collections" label="Buscar en mi biblioteca Nexora" :disable="busy" @click="$emit('library')"/>
+ </div>
+</template>
+<script setup>
+import {ref,computed,onBeforeUnmount} from 'vue'
+import {commonsQuery,parseCommonsResults,safeMediaLink,fetchMediaFile,mediaFormat,mediaLocalLimit,mediaFilename} from '../services/nexoraMediaFinder.js'
+import {renderTrim} from '../services/sensacionesTrim.js'
+const emit=defineEmits(['edit','library'])
+// The editor handoff is handled by the parent; emit is exposed to the template via $emit.
+void emit
+const mode=ref('search'),query=ref(''),kind=ref('video'),items=ref([]),next=ref(null),searched=ref(false),link=ref(''),authorized=ref(false)
+const busy=ref(false),progress=ref(0),indeterminate=ref(true),status=ref(''),error=ref(''),file=ref(null),previewUrl=ref(''),duration=ref(0),quality=ref(720)
+const qualityOptions=[{label:'360p',value:360},{label:'480p',value:480},{label:'720p HD',value:720},{label:'1080p Full HD',value:1080}]
+const mp4Supported=typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSupported('video/mp4')
+const editorCompatible=computed(()=>['video/mp4','video/webm'].includes(file.value?.type)&&file.value.size<=mediaLocalLimit)
+const directUrl=computed(()=>{try{return safeMediaLink(link.value)}catch{return null}})
+let controller=null,disposed=false,lastQuery='',lastKind=''
+function bytes(value){return Number.isFinite(value)?(value/1048576).toFixed(1)+' MiB':'Tamaño desconocido'}
+function setFile(f){
+ if(!f||disposed)return
+ if(!mediaFormat(f.type)){error.value='Formato multimedia no compatible.';return}
+ if(previewUrl.value)URL.revokeObjectURL(previewUrl.value)
+ file.value=f;duration.value=0;previewUrl.value=URL.createObjectURL(f);error.value=''
+}
+function download(f){const url=URL.createObjectURL(f),a=document.createElement('a');a.href=url;a.download=mediaFilename(f.name);a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+async function run(task){
+ if(busy.value||disposed)return
+ controller=new AbortController();busy.value=true;error.value='';status.value='';progress.value=0;indeterminate.value=true
+ try{await task(controller.signal)}catch(e){if(!disposed)error.value=controller.signal.aborted?'Operación cancelada.':(e.message||'No se pudo completar la operación.')}
+ finally{controller=null;if(!disposed)busy.value=false}
+}
+function search(reset){return run(async signal=>{
+ if(reset){lastQuery=query.value;lastKind=kind.value;items.value=[];next.value=null;searched.value=false}
+ const response=await fetch(commonsQuery(lastQuery,lastKind,reset?0:next.value),{signal,credentials:'omit',referrerPolicy:'no-referrer'})
+ if(!response.ok)throw Error('La fuente no respondió. Intenta nuevamente.')
+ const page=parseCommonsResults(await response.json(),lastKind)
+ if(disposed||signal.aborted)return
+ const ids=new Set(items.value.map(x=>x.id));items.value=[...items.value,...page.items.filter(x=>!ids.has(x.id))];next.value=page.next;searched.value=true;status.value=items.value.length+' resultados disponibles'
+})}
+function importLink(url,name){return run(async signal=>{
+ status.value='Descargando archivo al navegador…'
+ const f=await fetchMediaFile(url,{signal,name,onProgress:({received,total})=>{indeterminate.value=!total;progress.value=total?received/total:0;status.value='Recibido: '+bytes(received)}})
+ if(!disposed&&!signal.aborted){setFile(f);status.value='Archivo preparado localmente.'}
+})}
+function convertMp4(){return run(async signal=>{
+ const original=file.value
+ if(!mp4Supported||!original||!Number.isFinite(duration.value))throw Error('MP4 no disponible en este navegador.')
+ indeterminate.value=false;status.value='Convirtiendo video localmente. Mantén esta pestaña visible.'
+ const result=await renderTrim({source:original,start:0,end:duration.value,maxHeight:quality.value,outputFormat:'mp4',signal,onProgress:p=>{progress.value=p}})
+ if(result.type!=='video/mp4'||!result.size)throw Error('El codificador no generó MP4.')
+ if(!disposed&&!signal.aborted){const f=new File([result],mediaFilename(original.name).replace(/\.[^.]+$/,'')+'.mp4',{type:'video/mp4'});setFile(f);download(f);status.value='MP4 generado. Revisa tu descarga.'}
+})}
+onBeforeUnmount(()=>{disposed=true;controller?.abort();if(previewUrl.value)URL.revokeObjectURL(previewUrl.value)})
+</script>
+<style scoped>
+.finder{display:grid;gap:18px;min-width:0}.finder header{display:flex;align-items:center;gap:12px}.finder h2{font-size:24px;margin:0}.finder p{color:#c7c7cf;font-size:13px;margin:8px 0;overflow-wrap:anywhere}.finder section{display:grid;gap:12px;padding:16px;background:#191b20;border:1px solid #41434a;border-radius:10px;min-width:0}.finder-search{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px}.finder-results{display:grid;gap:8px}.finder-results article{display:flex;align-items:flex-start;gap:10px;border:1px solid #41434a;border-radius:8px;padding:12px;min-width:0}.finder-results article>div{min-width:0}.finder strong{overflow-wrap:anywhere}.finder-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.finder a{color:#16d3d6;text-decoration:underline}.finder-progress{flex:1;min-width:100px}.finder-error{color:#ff9e9e!important}.finder-file video,.finder-file audio{width:100%;max-width:720px}.finder-file video{max-height:360px;background:black}.finder-file .q-select{min-width:150px}@media(max-width:600px){.finder-search{grid-template-columns:1fr}.finder section{padding:10px}}
+</style>
