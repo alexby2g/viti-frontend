@@ -236,3 +236,30 @@ test('Media Finder uses approved public license metadata and direct HTTPS source
  assert.ok(read('src/pages/SensacionesStudioPage.vue').includes('<NexoraMediaFinder'))
  assert.ok(read('src/components/NexoraMediaFinder.vue').includes("outputFormat:'mp4'"))
 })
+
+
+test('Media Finder adds Openverse and downloads originals with streaming rather than buffering',async t=>{
+ const {openverseQuery,parseOpenverseResults,directMediaName,streamMediaToDisk}=await import('../src/services/nexoraMediaFinder.js')
+ const q=new URL(openverseQuery('rain sounds',2))
+ assert.equal(q.hostname,'api.openverse.org');assert.equal(q.searchParams.get('license'),'cc0,pdm,by,by-sa');assert.equal(q.searchParams.get('page'),'2')
+ const item={id:'audio1',title:'Rain',creator:'Artist',license:'by',license_version:'4.0',url:'https://media.example.org/rain.mp3',foreign_landing_url:'https://example.org/rain',filetype:'mp3'}
+ assert.deepEqual(parseOpenverseResults({page:1,page_count:2,results:[item,{...item,id:'bad',license:'by-nc'}]}).items.map(i=>i.id),['audio1'])
+ assert.equal(directMediaName(item.url),'rain.mp3')
+ const written=[]
+ t.mock.method(globalThis,'fetch',async()=>new Response(new Uint8Array([1,2,3,4]),{headers:{'content-type':'audio/mpeg','content-length':'4'}}))
+ const handle={async createWritable(){return new WritableStream({write(chunk){written.push(...chunk)}})}}
+ assert.equal(await streamMediaToDisk(item.url,handle),4)
+ assert.deepEqual(written,[1,2,3,4])
+ await assert.rejects(()=>streamMediaToDisk('https://media.example.org/rain.mp4',handle),/formato/i)
+})
+test('pinned local MP3 encoder produces MPEG audio frames at all advertised bitrates',async()=>{
+ const {Mp3Encoder}=await import('@breezystack/lamejs')
+ for(const rate of [128,192,256,320]){
+  const enc=new Mp3Encoder(1,44100,rate),pcm=Int16Array.from({length:1152},(_,i)=>Math.round(Math.sin(i*440*2*Math.PI/44100)*12000))
+  const chunks=[]
+  for(let i=0;i<10;i++)chunks.push(...enc.encodeBuffer(pcm))
+  chunks.push(...enc.flush())
+  const bytes=Uint8Array.from(chunks)
+  assert.ok(bytes.length>1000);assert.equal(bytes[0],255);assert.equal(bytes[1]&0xe0,0xe0)
+ }
+})
