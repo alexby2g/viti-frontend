@@ -14,6 +14,11 @@
      <div class="photo-tool-group" :class="{'photo-tool-active':photoTab==='frame'}"><h3>Encuadre y formato</h3><q-select dark dense outlined v-model="settings.format" :options="photoFormats" emit-value map-options label="Proporción" :disable="busy"/><p v-if="settings.format.startsWith('id-')" class="photo-note">Tamaño en píxeles calculado para 300 ppp. Indica la medida física al imprimir; el archivo no fija los ppp de la impresora.</p>
      <div class="photo-actions"><q-btn outline dense color="deep-orange" icon="rotate_left" aria-label="Girar a la izquierda" :disable="busy" @click="rotate(-90)"/><q-btn outline dense color="deep-orange" icon="rotate_right" aria-label="Girar a la derecha" :disable="busy" @click="rotate(90)"/><q-btn outline dense color="deep-orange" icon="flip" label="Reflejar" no-caps :disable="busy" @click="settings.mirror=!settings.mirror"/></div>
      </div><div class="photo-tool-group" :class="{'photo-tool-active':photoTab==='color'}"><h3>Estilos</h3><NexoraFilterLibrary :options="photoLooks" scope="photo" :selected="settings.look" :disabled="busy" @select="v=>{settings.look=v;original=false}"><template #default="{options,choose}"><div class="photo-looks"><button v-for="p in options" :key="p.value" type="button" :disabled="busy" :class="{chosen:settings.look===p.value}" :aria-pressed="settings.look===p.value" @click="choose(p.value)">{{p.label}}</button></div></template></NexoraFilterLibrary>
+     <q-expansion-item icon="color_lens" label="Color Lab · LUT 3D" class="photo-finish">
+       <p class="photo-note">Importa un perfil de color .cube 3D (2–65 muestras por eje). Se procesa en tu navegador y no modifica el original.</p>
+       <q-file dark outlined dense :model-value="null" accept=".cube" :max-file-size="maxLutTextLength" label="Importar LUT .cube" :disable="busy" @update:model-value="loadLut" @rejected="error='Selecciona un LUT .cube de hasta 16 MiB.'"/>
+       <template v-if="activeLut"><p class="photo-note" role="status">{{activeLut.title||lutName}} · {{activeLut.size}}³</p><div class="photo-slider"><label>Intensidad LUT <span>{{lutIntensity}}%</span></label><q-slider dark color="deep-orange" v-model="lutIntensity" :min="0" :max="100" :step="1" aria-label="Intensidad LUT" :disable="busy"/></div><q-btn flat icon="close" label="Retirar LUT" no-caps :disable="busy" @click="clearLut"/><p class="photo-note">El LUT se aplica a la descarga, pero aún no se guarda en proyectos editables ni en recuperación automática. Conserva el .cube original y descarga la foto final antes de salir.</p></template>
+     </q-expansion-item>
      <div class="photo-slider"><label>Intensidad del filtro <span>{{settings.filterIntensity}}%</span></label><q-slider dark color="deep-orange" v-model="settings.filterIntensity" :min="0" :max="100" :step="1" aria-label="Intensidad del filtro" :disable="busy||settings.look==='natural'" @update:model-value="original=false"/></div>
      <div v-for="control in sliders" :key="control.key" class="photo-slider"><label>{{control.label}} <span>{{settings[control.key]}}</span></label><q-slider dark color="deep-orange" v-model="settings[control.key]" :min="control.min" :max="control.max" :step="control.step" :disable="busy"/></div>
      </div><div class="photo-tool-group" :class="{'photo-tool-active':photoTab==='retouch'}"><q-expansion-item icon="auto_fix_high" label="Retoque y eliminación de fondo" class="photo-finish">
@@ -32,7 +37,7 @@
      </q-expansion-item>
      </div><div class="photo-tool-group" :class="{'photo-tool-active':photoTab==='effects'}"><NexoraVisualEffects v-model="settings.visualEffects" photo :disabled="busy"/>
      <q-expansion-item icon="collections" label="Stickers y capas" class="photo-stickers"><p class="photo-note">Añade hasta {{photoStickerLimit}} gráficos al resultado. Arrástralos sobre la fotografía o ajusta sus controles. Se mantienen independientes de los filtros y del encuadre.</p><q-select dark dense outlined v-model="stickerCategory" :options="stickerCategories" emit-value map-options label="Categoría" :disable="busy"/><q-input dark dense outlined clearable v-model="stickerQuery" label="Buscar sticker" :disable="busy"/><div class="photo-actions"><label>Color de gráficos <input type="color" v-model="stickerColor" :disabled="busy"/></label><span>Los stickers del pack tienen color fijo.</span></div><p v-if="stickerWarning" class="photo-note">Favoritos disponibles solo en esta sesión.</p><div class="photo-sticker-grid"><div v-for="a in visibleStickers" :key="a.id" class="photo-favorite-card"><button type="button" :disabled="busy||stickers.length>=photoStickerLimit" :aria-label="'Añadir '+a.label" @click="addSticker(a.id)"><img v-if="stickerPreviews[a.id]" :src="stickerPreviews[a.id]" alt=""/><span>{{a.label}}</span></button><q-btn flat dense round size="sm" :icon="stickerFavorites.includes(a.id)?'star':'star_border'" :color="stickerFavorites.includes(a.id)?'deep-orange':'grey-4'" :aria-label="(stickerFavorites.includes(a.id)?'Quitar de favoritos ':'Guardar favorito ')+a.id" :aria-pressed="stickerFavorites.includes(a.id)" :disable="busy" @click="toggleStickerFavorite(a.id)"/></div></div><p v-if="!visibleStickers.length" class="photo-note">No se encontraron gráficos.</p><h3>Capas · {{stickers.length}} / {{photoStickerLimit}}</h3><div class="photo-layer-list"><button v-for="s in stickers" :key="s.id" type="button" :class="{chosen:s.id===selectedStickerId}" :aria-pressed="s.id===selectedStickerId" :disabled="busy" @click="selectedStickerId=s.id">{{stickerName(s.assetId)}}</button></div><template v-if="selectedSticker"><div v-for="control in stickerControls" :key="control.key" class="photo-slider"><label>{{control.label}} <span>{{selectedSticker[control.key]}}</span></label><q-slider dark color="deep-orange" v-model="selectedSticker[control.key]" :min="control.min" :max="control.max" :step="control.step" :aria-label="control.label" :disable="busy"/></div><div class="photo-actions"><q-btn flat dense icon="arrow_upward" label="Adelantar" no-caps :disable="busy||selectedStickerIndex===stickers.length-1" @click="reorderSticker(1)"/><q-btn flat dense icon="arrow_downward" label="Enviar atrás" no-caps :disable="busy||selectedStickerIndex===0" @click="reorderSticker(-1)"/><q-btn flat dense icon="content_copy" label="Duplicar" no-caps :disable="busy||stickers.length>=photoStickerLimit" @click="duplicateSticker"/><q-btn flat dense color="negative" icon="delete_outline" label="Eliminar" no-caps :disable="busy" @click="removeSticker"/></div></template></q-expansion-item>
-     </div><div class="photo-tool-group" :class="{'photo-tool-active':photoTab==='save'}"><q-expansion-item icon="history" label="Recuperación automática" v-if="recoveryKey"><p class="photo-note">Guarda un proyecto local por cuenta en este navegador. No guarda los archivos originales. Vuelve a abrir la misma foto para recuperar sus ajustes. No incluye imágenes de fondo externas.</p><q-toggle dark v-model="autoSave" label="Guardar automáticamente" :disable="busy||!!backgroundName"/><div class="photo-actions"><q-btn outline color="deep-orange" label="Recuperar sesión" no-caps :disable="busy" @click="restoreAuto"/><q-btn flat label="Borrar copia local" no-caps :disable="busy" @click="deleteAuto"/></div><p v-if="autoStatus" role="status" class="photo-note">{{autoStatus}}</p></q-expansion-item><q-expansion-item icon="folder_copy" label="Respaldo editable"><p class="photo-note">El respaldo completo conserva la fotografía original, la exportación final y el proyecto con sus ajustes y stickers. Se guarda en tu equipo; no se sube a Viti.</p><q-btn unelevated color="deep-orange" icon="folder_copy" label="Crear respaldo completo" no-caps :disable="busy||!sourceFile||!folderBackupSupported" @click="createPhotoBackup"/><q-btn outline color="deep-orange" icon="folder_open" label="Restaurar carpeta de respaldo" no-caps :disable="busy||!folderBackupSupported" @click="restorePhotoFolder"/><p v-if="!folderBackupSupported" class="photo-note">La copia de carpetas requiere Chrome o Edge de escritorio en una conexión segura. También puedes guardar el proyecto JSON y descargar la foto por separado.</p><q-separator dark/><q-btn outline color="deep-orange" icon="save" label="Guardar proyecto JSON" no-caps :disable="busy" @click="savePhotoProject"/><q-file dark dense outlined :model-value="null" accept=".json,application/json" :max-file-size="photoBackupLimit" label="Recuperar proyecto JSON" :disable="busy" @update:model-value="restorePhotoProject" @rejected="error='Proyecto demasiado grande o no admitido.'"/></q-expansion-item>
+     </div><div class="photo-tool-group" :class="{'photo-tool-active':photoTab==='save'}"><q-expansion-item icon="history" label="Recuperación automática" v-if="recoveryKey"><p class="photo-note">Guarda un proyecto local por cuenta en este navegador. No guarda los archivos originales. Vuelve a abrir la misma foto para recuperar sus ajustes. No incluye imágenes de fondo externas.</p><q-toggle dark v-model="autoSave" label="Guardar automáticamente" :disable="busy||!!backgroundName||!!activeLut"/><div class="photo-actions"><q-btn outline color="deep-orange" label="Recuperar sesión" no-caps :disable="busy" @click="restoreAuto"/><q-btn flat label="Borrar copia local" no-caps :disable="busy" @click="deleteAuto"/></div><p v-if="autoStatus" role="status" class="photo-note">{{autoStatus}}</p></q-expansion-item><q-expansion-item icon="folder_copy" label="Respaldo editable"><p class="photo-note">El respaldo completo conserva la fotografía original, la exportación final y el proyecto con sus ajustes y stickers. Se guarda en tu equipo; no se sube a Viti.</p><q-btn unelevated color="deep-orange" icon="folder_copy" label="Crear respaldo completo" no-caps :disable="busy||!sourceFile||!folderBackupSupported" @click="createPhotoBackup"/><q-btn outline color="deep-orange" icon="folder_open" label="Restaurar carpeta de respaldo" no-caps :disable="busy||!folderBackupSupported" @click="restorePhotoFolder"/><p v-if="!folderBackupSupported" class="photo-note">La copia de carpetas requiere Chrome o Edge de escritorio en una conexión segura. También puedes guardar el proyecto JSON y descargar la foto por separado.</p><q-separator dark/><q-btn outline color="deep-orange" icon="save" label="Guardar proyecto JSON" no-caps :disable="busy" @click="savePhotoProject"/><q-file dark dense outlined :model-value="null" accept=".json,application/json" :max-file-size="photoBackupLimit" label="Recuperar proyecto JSON" :disable="busy" @update:model-value="restorePhotoProject" @rejected="error='Proyecto demasiado grande o no admitido.'"/></q-expansion-item>
      <q-btn flat color="grey-4" icon="restart_alt" label="Restablecer ajustes" no-caps :disable="busy" @click="resetPhoto"/>
      <q-btn unelevated color="deep-orange" icon="download" label="Descargar JPG" no-caps :disable="busy" @click="download('image/jpeg')"/><q-btn outline color="deep-orange" icon="download" label="Descargar PNG" no-caps :disable="busy" @click="download('image/png')"/><q-btn outline color="deep-orange" icon="download" label="Descargar WebP" no-caps :disable="busy" @click="download('image/webp')"/>
      </div>
@@ -43,7 +48,8 @@
  </q-card>
 </template>
 <script setup>
-import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
+import {ref,shallowRef,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
+import {parseCubeLut,maxLutTextLength} from '../services/nexoraCubeLut'
 import {photoSettings,photoFormats,photoLooks,photoOutputSize,drawPhoto} from '../services/nexoraPhoto'
 import {cleanPhotoFinish} from '../services/nexoraPhotoFinish'
 import {maskStrokeLimit,maskPointLimit,cleanPhotoMask} from '../services/nexoraPhotoMask'
@@ -75,7 +81,7 @@ const selectedSticker=computed(()=>stickers.value[selectedStickerIndex.value])
 const stickerControls=[{label:'Posición X',key:'x',min:0,max:1,step:.01},{label:'Posición Y',key:'y',min:0,max:1,step:.01},{label:'Tamaño',key:'size',min:.03,max:1.5,step:.01},{label:'Rotación',key:'rotation',min:-180,max:180,step:1},{label:'Opacidad',key:'opacity',min:0,max:1,step:.01}]
 const stickerName=id=>allGraphicAssets.find(a=>a.id===id)?.label||'Sticker'
 function clearStickers(){stickers.value=[];selectedStickerId.value='';stickerImages.clear()}
-function resetPhoto(){pauseAuto();sampling.value=false;brushMode.value='off';clearBackground();settings.value=photoSettings();clearStickers()}
+function resetPhoto(){pauseAuto();clearLut();sampling.value=false;brushMode.value='off';clearBackground();settings.value=photoSettings();clearStickers()}
 async function addSticker(assetId){
  if(!image||busy.value||stickers.value.length>=photoStickerLimit)return
  busy.value=true;error.value=''
@@ -84,6 +90,21 @@ async function addSticker(assetId){
 function duplicateSticker(){const s=selectedSticker.value;if(!s||busy.value||stickers.value.length>=photoStickerLimit)return;const img=stickerImages.get(s.id);if(!img)return;const id='photo-sticker-'+crypto.randomUUID();const [copy]=cleanPhotoStickers([{...s,id,x:Math.min(1,s.x+.03),y:Math.min(1,s.y+.03)}]);stickerImages.set(id,img);stickers.value=[...stickers.value,copy];selectedStickerId.value=id}
 function removeSticker(){if(busy.value||!selectedSticker.value)return;const id=selectedStickerId.value;stickerImages.delete(id);stickers.value=stickers.value.filter(s=>s.id!==id);selectedStickerId.value=stickers.value.at(-1)?.id||''}
 function reorderSticker(delta){if(!busy.value)stickers.value=movePhotoSticker(stickers.value,selectedStickerId.value,delta)}
+const activeLut=shallowRef(null),lutName=ref(''),lutIntensity=ref(100)
+const colorLab=computed(()=>activeLut.value?{lut:activeLut.value,intensity:lutIntensity.value/100}:null)
+function clearLut(){activeLut.value=null;lutName.value='';lutIntensity.value=100}
+async function loadLut(file){
+ if(!file||busy.value||!image)return
+ busy.value=true;error.value=''
+ try{
+  if(!/\.cube$/i.test(file.name)||!file.size||file.size>maxLutTextLength)throw Error('Selecciona un archivo .cube de hasta 16 MiB.')
+  const lut=parseCubeLut(await file.text())
+  if(disposed)return
+  pauseAuto();activeLut.value=lut;lutName.value=file.name;lutIntensity.value=100
+  autoStatus.value='Guardado automático pausado: filtro LUT local.'
+  original.value=false;downloaded=false;requestRender()
+ }catch(e){if(!disposed)error.value=e.message||'No se pudo importar el LUT.'}finally{busy.value=false}
+}
 const sampling=ref(false),brushMode=ref('off'),brushSize=ref(.08),backgroundName=ref('')
 let backgroundImage=null,brushPointer=null
 function clearBackground(){backgroundImage?.close();backgroundImage=null;backgroundName.value='';downloaded=false;requestRender()}
@@ -132,7 +153,7 @@ function requestRender(){if(disposed||renderFrame!==null)return;renderFrame=requ
 function render(){
  if(disposed||!image||!canvas.value)return
  const s=sampling.value?{...settings.value,keyEnabled:false,mask:[],backgroundColor:'transparent',warmth:0,shadows:0,highlights:0,visualEffects:[]}:original.value?photoSettings():settings.value,d=photoOutputSize(image.width,image.height,s,photoPreview.value==='light'?480:960),c=canvas.value
- c.width=d.width;c.height=d.height;try{drawPhoto(c.getContext('2d'),image,s,original.value&&!sampling.value,sampling.value?[]:stickers.value,stickerImages,sampling.value?null:backgroundImage)}catch(e){error.value=e.message||'No se pudo mostrar la fotografía.'}
+ c.width=d.width;c.height=d.height;try{drawPhoto(c.getContext('2d'),image,s,original.value&&!sampling.value,sampling.value?[]:stickers.value,stickerImages,sampling.value?null:backgroundImage,sampling.value?null:colorLab.value)}catch(e){error.value=e.message||'No se pudo mostrar la fotografía.'}
 }
 function canvasPoint(e){const c=canvas.value;if(!c)return null;const r=c.getBoundingClientRect(),scale=Math.min(r.width/c.width,r.height/c.height);if(!scale)return null;const left=r.left+(r.width-c.width*scale)/2,top=r.top+(r.height-c.height*scale)/2;return {x:(e.clientX-left)/(c.width*scale),y:(e.clientY-top)/(c.height*scale)}}
 function startStickerDrag(e){if(busy.value||original.value||!stickers.value.length)return;const p=canvasPoint(e);if(!p)return;const id=photoStickerHitTest(stickers.value,stickerImages,canvas.value.width,canvas.value.height,p.x,p.y);if(!id)return;const s=stickers.value.find(x=>x.id===id);selectedStickerId.value=id;dragStickerId=id;dragOffset={x:p.x-s.x,y:p.y-s.y};e.currentTarget.setPointerCapture?.(e.pointerId);e.preventDefault()}
@@ -156,19 +177,20 @@ async function load(file,skipConfirm=false){
 function download(type){
  if(!image||busy.value)return
  busy.value=true;error.value=''
- try{const d=dimensions.value,c=document.createElement('canvas');c.width=d.width;c.height=d.height;const ctx=c.getContext('2d');drawPhoto(ctx,image,settings.value,false,stickers.value,stickerImages,backgroundImage);if(type==='image/jpeg'){ctx.save();ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.restore()}
+ try{const d=dimensions.value,c=document.createElement('canvas');c.width=d.width;c.height=d.height;const ctx=c.getContext('2d');drawPhoto(ctx,image,settings.value,false,stickers.value,stickerImages,backgroundImage,colorLab.value);if(type==='image/jpeg'){ctx.save();ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.restore()}
  c.toBlob(blob=>{busy.value=false;if(disposed)return;if(!blob||blob.type!==type){error.value='No se pudo generar la imagen.';return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='nexora-foto.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[type]);a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);downloaded=true;status.value='Descarga solicitada. Comprueba el archivo en tu equipo.'},type,.94)}catch(e){busy.value=false;error.value=e.message||'No se pudo exportar.'}
 }
 async function renderPhotoBlob(type='image/png'){
  if(!image)throw Error('No hay una fotografía abierta.')
  const d=dimensions.value,c=document.createElement('canvas');c.width=d.width;c.height=d.height
  const ctx=c.getContext('2d');if(!ctx)throw Error('No se pudo preparar la exportación.')
- drawPhoto(ctx,image,settings.value,false,stickers.value,stickerImages,backgroundImage)
+ drawPhoto(ctx,image,settings.value,false,stickers.value,stickerImages,backgroundImage,colorLab.value)
  if(type==='image/jpeg'){ctx.save();ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.restore()}
  return await new Promise((resolve,reject)=>c.toBlob(blob=>blob&&blob.type===type?resolve(blob):reject(Error('No se pudo generar la imagen del respaldo.')),type,.94))
 }
 async function createPhotoBackup(){
  if(!sourceFile||!image||busy.value||!folderBackupSupported)return
+ if(activeLut.value){error.value='Descarga la foto final y retira el LUT para crear un respaldo editable. El LUT todavía no se conserva en el proyecto.';return}
  if(backgroundImage){error.value='Retira la imagen de fondo local antes de guardar un respaldo editable.';return}
  busy.value=true;error.value=''
  try{
@@ -193,7 +215,7 @@ async function applyPhotoProject(project){
   prepared.set(layer.id,bitmap)
  }
  if(disposed)return false
- clearBackground();clearStickers();for(const [id,bitmap] of prepared)stickerImages.set(id,bitmap)
+ clearLut();clearBackground();clearStickers();for(const [id,bitmap] of prepared)stickerImages.set(id,bitmap)
  settings.value=project.settings;stickers.value=project.stickers;selectedStickerId.value=project.stickers.at(-1)?.id||''
  await nextTick();return true
 }
@@ -217,6 +239,7 @@ async function restorePhotoFolder(){
 }
 async function savePhotoProject(){
  if(!sourceFile||busy.value)return
+ if(activeLut.value){error.value='Descarga la foto final y retira el LUT para guardar un proyecto editable. El LUT todavía no se conserva en el JSON.';return}
  if(backgroundImage){error.value='Retira la imagen de fondo local antes de guardar un proyecto editable.';return}
  busy.value=true;error.value=''
  try{const source=await photoSourceIdentity(sourceFile);if(disposed)return;const project=cleanPhotoBackup({format:'nexora-photo-project-v1',source,settings:settings.value,stickers:stickers.value}),url=URL.createObjectURL(new Blob([JSON.stringify(project,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='nexora-foto-proyecto.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status.value='Proyecto JSON descargado: conserva el original y verifica la copia.'}catch(e){if(!disposed)error.value=e.message||'No se pudo guardar el proyecto.'}finally{busy.value=false}
@@ -237,7 +260,7 @@ const recoveryKey=computed(()=>photoRecoveryKey(props.userId)),autoSave=ref(fals
 let autoTimer=null,autoIdentity=null,autoEpoch=0
 function pauseAuto(){++autoEpoch;clearTimeout(autoTimer);autoTimer=null;autoSave.value=false;autoIdentity=null}
 async function beginAuto(){
- if(!autoSave.value||!sourceFile||!recoveryKey.value||backgroundImage)return
+ if(!autoSave.value||!sourceFile||!recoveryKey.value||backgroundImage||activeLut.value)return
  const epoch=++autoEpoch,file=sourceFile
  try{
   const identity=await photoSourceIdentity(file)
@@ -250,10 +273,10 @@ async function beginAuto(){
  }catch(e){autoStatus.value=e.message||'No se pudo iniciar la recuperación.';pauseAuto()}
 }
 function writeAuto(){
- if(!autoSave.value||!autoIdentity||!recoveryKey.value||!sourceFile||backgroundImage||disposed||busy.value)return
+ if(!autoSave.value||!autoIdentity||!recoveryKey.value||!sourceFile||backgroundImage||activeLut.value||disposed||busy.value)return
  try{localStorage.setItem(recoveryKey.value,encodePhotoRecovery({format:'nexora-photo-project-v1',source:autoIdentity,settings:settings.value,stickers:stickers.value}));autoStatus.value='Copia local guardada · '+new Date().toLocaleTimeString()}catch(e){autoStatus.value=e.message||'No se pudo guardar la copia local.';pauseAuto()}
 }
-function scheduleAuto(){clearTimeout(autoTimer);if(autoSave.value&&autoIdentity&&!backgroundImage)autoTimer=setTimeout(writeAuto,1000)}
+function scheduleAuto(){clearTimeout(autoTimer);if(autoSave.value&&autoIdentity&&!backgroundImage&&!activeLut.value)autoTimer=setTimeout(writeAuto,1000)}
 async function restoreAuto(){
  if(!sourceFile||!recoveryKey.value||busy.value)return
  pauseAuto();busy.value=true
@@ -269,6 +292,7 @@ function close(){if(!busy.value&&confirmLeave()){writeAuto();emit('close')}}
 function beforeLeave(e){writeAuto();if(image&&!downloaded){e.preventDefault();e.returnValue=''}}
 watch(settings,()=>{sampling.value=false;downloaded=false;original.value=false;status.value='';nextTick(requestRender)},{deep:true})
 watch(stickers,()=>{downloaded=false;original.value=false;status.value='';nextTick(requestRender)},{deep:true})
+watch([activeLut,lutIntensity],()=>{downloaded=false;original.value=false;status.value='';nextTick(requestRender)})
 watch(photoPreview,requestRender)
 watch(original,v=>{if(!v)sampling.value=false;nextTick(requestRender)})
 onMounted(()=>window.addEventListener('beforeunload',beforeLeave))
