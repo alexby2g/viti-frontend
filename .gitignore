@@ -3,3 +3,5 @@
 .quasar/
 .env
 .env.local
+
+/public/nexora-mp3/
