@@ -1,5 +1,6 @@
 import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter,scaleFilterRecipe,cleanFilterIntensity,drawVisualEffects,videoQuality} from './sensacionesProject.js'
 import {applyCubeLut} from './nexoraCubeLut.js'
+import {tryGpuCubeLut} from './nexoraGpuCubeLut.js'
 // Shared canvas compositor. All inputs are local files; no remote fonts or assets.
 export function outputSize(width,height,quality,format){
   const limit=videoQuality(quality)
@@ -78,9 +79,9 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
       const x=Math.max(0,Math.floor(dx)),y=Math.max(0,Math.floor(dy))
       const right=Math.min(w,Math.ceil(dx+dw)),bottom=Math.min(h,Math.ceil(dy+dh))
       const width=right-x,height=bottom-y
-      if(width>0&&height>0){
+      if(width>0&&height>0&&!(options.colorLab.gpu!==false&&tryGpuCubeLut(ctx,options.colorLab.lut,options.colorLab.intensity,{x,y,width,height}))){
         // Bound the CPU readback while video GPU acceleration is not yet available.
-        if(width*height>1280*720){ctx.restore();throw Error('Color Lab de video experimental: resolución superior al límite HD.')}
+        if(width*height>1280*720){ctx.restore();throw Error('Color Lab de video experimental: WebGL2 no disponible para esta resolución. Selecciona 720p o menos.')}
         const frame=ctx.getImageData(x,y,width,height)
         applyCubeLut(frame.data,options.colorLab.lut,options.colorLab.intensity)
         ctx.putImageData(frame,x,y)
