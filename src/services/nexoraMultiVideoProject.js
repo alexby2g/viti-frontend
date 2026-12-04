@@ -2,7 +2,7 @@
 import {multiPhotoTemplates,cleanMultiPhotoSettings} from './nexoraMultiPhoto.js'
 import {multiVideoMaxBytes,multiVideoMaxSeconds} from './nexoraMultiVideo.js'
 import {cleanPhotoStickers} from './nexoraPhotoStickers.js'
-import {cleanVisualEffects} from './sensacionesProject.js'
+import {cleanVisualEffects,videoQuality} from './sensacionesProject.js'
 export const multiVideoDraftKey='nexora:multi-video-draft:v1'
 export const multiVideoProjectLimit=65536
 export const multiVideoDurations=Object.freeze([5,10,15,30,60,90,120])
@@ -17,7 +17,7 @@ export function cleanMultiVideoProject(raw){
  if(raw?.format!=='nexora-multi-video-v1'||!t||!Number.isFinite(raw.requested)||raw.requested<1||raw.requested>multiVideoMaxSeconds||!Array.isArray(raw.sources)||raw.sources.length!==t.count||!Array.isArray(raw.audioGains)||raw.audioGains.length!==t.count||(raw.stickers!==undefined&&!Array.isArray(raw.stickers))||(raw.visualEffects!==undefined&&!Array.isArray(raw.visualEffects)))throw Error('Proyecto multivideo inválido.')
  const stickers=cleanPhotoStickers(raw.stickers||[]),visualEffects=cleanVisualEffects(raw.visualEffects||[])
  if(stickers.length!==(raw.stickers||[]).length||visualEffects.length!==(raw.visualEffects||[]).length)throw Error('El proyecto contiene stickers o efectos inválidos.')
- return {format:'nexora-multi-video-v1',sources:raw.sources.map(cleanSource),settings:cleanMultiPhotoSettings(raw.settings),requested:raw.requested,audioGains:raw.audioGains.map(v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0),stickers,visualEffects}
+ return {format:'nexora-multi-video-v1',sources:raw.sources.map(cleanSource),settings:cleanMultiPhotoSettings(raw.settings),requested:raw.requested,quality:raw.quality===2160?720:videoQuality(raw.quality),audioGains:raw.audioGains.map(v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0),stickers,visualEffects}
 }
 export function readMultiVideoProject(text){
  if(typeof text!=='string'||text.length>multiVideoProjectLimit)throw Error('Proyecto demasiado grande.')
@@ -31,10 +31,10 @@ export async function multiVideoSourceIdentity(file){
  hashes.set(file,job)
  try{return await job}catch(e){hashes.delete(file);throw e}
 }
-export async function makeMultiVideoProject(files,settings,requested,audioGains,stickers=[],visualEffects=[]){
+export async function makeMultiVideoProject(files,settings,requested,audioGains,stickers=[],visualEffects=[],quality=720){
  const sources=[]
  for(const file of files)sources.push(await multiVideoSourceIdentity(file))
- return cleanMultiVideoProject({format:'nexora-multi-video-v1',sources,settings,requested,audioGains,stickers,visualEffects})
+ return cleanMultiVideoProject({format:'nexora-multi-video-v1',sources,settings,requested,audioGains,stickers,visualEffects,quality})
 }
 export async function verifyMultiVideoSources(raw,files){
  const project=cleanMultiVideoProject(raw)
