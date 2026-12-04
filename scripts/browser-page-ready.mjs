@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process'
 import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
+import {toneFixture} from './fixtures/nexora-tone-video.mjs'
 const [url,...expected]=process.argv.slice(2)
 if(!url||!expected.length||!process.env.CHROME_BIN)throw Error('URL, expected content and CHROME_BIN required')
 const profile=await mkdtemp(join(tmpdir(),'nexora-page-'))
@@ -129,6 +130,19 @@ try{
   await evaluate("window.confirm=()=>true;Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Limpiar historial')).click()");await sleep(100)
   assert(await evaluate("document.querySelector('.finder').innerText.includes('Todavía no hay descargas registradas.')"),'History clearing failed')
   console.error('Nexora media history OK: generated MP3 recorded and local history cleared')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Mi equipo')).click()");await sleep(100)
+  await evaluate(`(()=>{window.__nexoraMp3Download=null;const raw=atob(${JSON.stringify(toneFixture)}),data=Uint8Array.from(raw,c=>c.charCodeAt(0)),input=document.querySelector('.finder input[type=file]'),dt=new DataTransfer();dt.items.add(new File([data],'qa-video.webm',{type:'video/webm'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`)
+  ready=false
+  for(let i=0;i<40;i++){ready=await evaluate("(()=>{const b=Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Extraer y descargar MP3'));return !!b&&!b.disabled})()");if(ready)break;await sleep(150)}
+  assert(ready,'MP3 extraction not enabled for video fixture')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Extraer y descargar MP3')).click()")
+  downloaded=false
+  for(let i=0;i<100;i++){downloaded=await evaluate('!!window.__nexoraMp3Download');if(downloaded)break;await sleep(200)}
+  assert(downloaded,'Video-to-MP3 extraction failed: '+await evaluate("document.querySelector('.finder').innerText"))
+  const extracted=await evaluate(`(async()=>{const buffer=await(await fetch(window.__nexoraMp3Download.url)).arrayBuffer(),audio=new AudioContext();try{const decoded=await audio.decodeAudioData(buffer),samples=decoded.getChannelData(0);return {name:window.__nexoraMp3Download.name,bytes:buffer.byteLength,rms:Math.sqrt(samples.reduce((s,x)=>s+x*x,0)/samples.length)}}finally{await audio.close()}})()`)
+  assert(extracted.name==='qa-video.mp3'&&extracted.bytes>1000&&extracted.rms>.01,'Video extraction produced invalid MP3: '+JSON.stringify(extracted))
+  console.error('Nexora video to MP3 extraction OK: '+JSON.stringify(extracted))
+
 
   console.error('Nexora responsive UI OK: 1440, 1024, 768, 390, 320; drawer, library, Viti, compact rail')
  }
