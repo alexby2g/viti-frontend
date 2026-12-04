@@ -59,8 +59,14 @@ async function browserCheck(){
  drawComposition(vc,videoFrame,{fit:'contain'})
  assert(pixel(vc,16,16).join(',')==='32,64,128,255','Legacy video render changed')
  const oversized=canvas(1280,721)
- let blocked=false;try{drawComposition(oversized.getContext('2d'),videoFrame,{fit:'cover',colorLab:{lut,intensity:1}})}catch{blocked=true}
+ let blocked=false;try{drawComposition(oversized.getContext('2d'),videoFrame,{fit:'cover',colorLab:{lut,intensity:1,gpu:false}})}catch{blocked=true}
  assert(blocked,'Video LUT exceeded CPU resolution limit')
+ const {tryGpuCubeLut,releaseGpuCubeLut}=await moduleAt('/src/services/nexoraGpuCubeLut.js')
+ const gpu2=!!canvas(8,8).getContext('webgl2')
+ const gpuFrame=canvas(16,16,'#204080'),gpuCtx=gpuFrame.getContext('2d')
+ const lutGpu=tryGpuCubeLut(gpuCtx,lut,1,{x:0,y:0,width:16,height:16})
+ if(gpu2){assert(lutGpu,'WebGL2 LUT failed');assert(pixel(gpuCtx,8,8).slice(0,3).every((v,i)=>Math.abs(v-[223,191,127][i])<=1),'GPU LUT RGB mismatch')}
+ releaseGpuCubeLut(gpuCtx)
  const s={template:'before-after',split:.5,before:'',after:'',strength:0}
  drawMultiPhoto(ctx,[red,blue],s)
  const png=await encode(c,'image/png'),jpg=await encode(c,'image/jpeg')
@@ -110,7 +116,7 @@ async function browserCheck(){
   try{overlayPlayer=await open(overlayUrl);const frame=canvas(320,320),fc=frame.getContext('2d');fc.drawImage(overlayPlayer,0,0,320,320);const mark=pixel(fc,80,80),bar=pixel(fc,200,8),clear=pixel(fc,200,45);assert(mark[1]>mark[0]*1.1,'Video export omitted sticker overlay');assert(bar[0]+bar[1]+bar[2]<clear[0]+clear[1]+clear[2],'Video export omitted texture effect')}
   finally{overlayPlayer?.pause();overlayPlayer?.removeAttribute('src');overlayPlayer?.load();URL.revokeObjectURL(overlayUrl)}
  }finally{overlayVideos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
- return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified',photoLut:'verified',videoLutCompositor:'verified'}
+ return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified',photoLut:'verified',videoLutCompositor:'verified',lutGpu:lutGpu?'WebGL2 verified':'CPU fallback'}
 }
 try{
  server=createServer(async(req,res)=>{
