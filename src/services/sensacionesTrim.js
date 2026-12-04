@@ -6,7 +6,7 @@ import {longSingleRange,longExportLimit,createLongChunkSink,validateLongCreative
 import {releaseGpuCubeLut} from './nexoraGpuCubeLut.js'
 // Prefer the WebM encoders verified by Nexora's browser media pipeline.
 // A fixed AVC level can be reported supported yet fail to encode the requested dimensions.
-const choices=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4']
+const choices=['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm','video/mp4']
 export function trimMime(quality=720){const candidates=quality===2160?['video/webm;codecs=vp9,opus','video/mp4','video/webm;codecs=vp8,opus','video/webm']:choices;return typeof MediaRecorder!=='undefined'?candidates.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
@@ -36,7 +36,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
   const video=document.createElement('video'),canvas=document.createElement('canvas')
   let url=URL.createObjectURL(source),activeSource=source
   video.preload='auto';video.playsInline=true;video.muted=silent&&!musicFile&&!voiceFile&&!timedEffects.length
-  let audio,stream,recorder,raf,interval,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain,musicGain
+  let audio,stream,recorder,raf,interval,primeTimer,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain,musicGain
   let effectAudio,effectUrl,effectGain,voiceAudio,voiceUrl,voiceGain
   let clipImages=new Map(),activeOptions=options,photo=null,compositorCtx=null
   const visualSource=()=>photo||video
@@ -117,7 +117,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       let failure=null,finished=false,index=0,elapsed=0,seeking=false,lastTime=clips[0].start,lastAdvance=performance.now(),holdStarted=0
       const stop=(error=null)=>{
         if(finished)return
-        finished=true;failure=error;video.pause();music?.pause();voiceAudio?.pause();effectAudio?.pause();secondary?.pause();cancelAnimationFrame(raf);clearInterval(interval)
+        finished=true;failure=error;video.pause();music?.pause();voiceAudio?.pause();effectAudio?.pause();secondary?.pause();cancelAnimationFrame(raf);clearInterval(interval);clearInterval(primeTimer)
         if(recorder.state!=='inactive')recorder.stop();else reject(error||new Error('No se pudo exportar.'))
       }
       abort=()=>stop(new Error('Edición cancelada.'))
@@ -161,10 +161,12 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       }
       function localTime(clip){return Math.min(clipOutputDuration(clip,speed),clip.kind==='freeze'?Math.max(0,(performance.now()-holdStarted)/1000):Math.max(0,(video.currentTime-clip.start)/(speed*clipAudioSettings(clip).speed)))}
       function startPrimary(){if(clips[index].kind==='freeze'){video.pause();holdStarted=performance.now();return Promise.resolve()}return video.play()}
+      let lastPaint=-Infinity
       const draw=()=>{if(finished)return
-        if(!seeking){const clip=clips[index],local=localTime(clip),fade=transitionAt(options.transition,local,clipOutputDuration(clip,speed))
+        const now=performance.now()
+        if(!seeking&&now-lastPaint>=1000/30-2){lastPaint=now;const clip=clips[index],local=localTime(clip),fade=transitionAt(options.transition,local,clipOutputDuration(clip,speed))
           const time=elapsed+local
-          try{syncSecondary(secondary,options.effects?.pip,time,true,()=>stop(new Error('No se pudo reproducir el segundo video.')));drawComposition(ctx,visualSource(),activeOptions,logo,fade,clip.look?local:time,clip.look?clipOutputDuration(clip,speed):outputDuration)}catch(e){stop(e);return}}
+          try{syncSecondary(secondary,options.effects?.pip,time,true,()=>stop(new Error('No se pudo reproducir el segundo video.')));drawComposition(ctx,visualSource(),activeOptions,logo,fade,clip.look?local:time,clip.look?clipOutputDuration(clip,speed):outputDuration);visual.getVideoTracks()[0]?.requestFrame?.()}catch(e){stop(e);return}}
         raf=requestAnimationFrame(draw)
       }
       async function advance(){
@@ -196,21 +198,30 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         onProgress(Math.max(0,Math.min(.99,(elapsed+local)/total)))
       }
       if(signal?.aborted||document.hidden){reject(new Error('Edición cancelada o pestaña no visible.'));return}
-      try{
-        recorder.start(250)
-        // Capture a freshly painted frame after the recorder starts, not before.
+      // Keep the source paused until the recorder actually starts encoding.
+      // Particularly important on slow devices and sub-second HD selections.
+      const paintInitial=()=>{if(finished)return;try{
         drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
         visual.getVideoTracks()[0]?.requestFrame?.()
-        const primary=startPrimary();draw();interval=setInterval(tick,25)
-        syncMusic(0);syncVoice(0);syncEffects(0);primary.catch(()=>stop(new Error('No se pudo iniciar la reproducción.')))
-      }catch(e){stop(e)}
+      }catch(e){stop(e)}}
+      void (async()=>{
+        try{
+          await waitEvent(recorder,'start',()=>{recorder.start(250);paintInitial();if(!finished)primeTimer=setInterval(paintInitial,50)},signal)
+          clearInterval(primeTimer)
+          if(finished)return
+          lastAdvance=performance.now();await startPrimary()
+          if(finished)return
+          draw();interval=setInterval(tick,25);syncMusic(0);syncVoice(0);syncEffects(0)
+        }catch(e){stop(e)}
+        finally{clearInterval(primeTimer)}
+      })()
     })
   }finally{
     if(compositorCtx)releaseGpuCubeLut(compositorCtx)
     releaseClipImages(clipImages)
     if(voiceAudio){voiceAudio.pause();voiceAudio.removeAttribute('src');voiceAudio.load()}if(voiceUrl)URL.revokeObjectURL(voiceUrl)
     if(effectAudio){effectAudio.pause();effectAudio.removeAttribute('src');effectAudio.load()}if(effectUrl)URL.revokeObjectURL(effectUrl)
-    photo?.close();video.pause();music?.pause();if(music){music.removeAttribute('src');music.load()}if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval)
+    photo?.close();video.pause();music?.pause();if(music){music.removeAttribute('src');music.load()}if(secondary){secondary.pause();secondary.removeAttribute('src');secondary.load()}if(secondaryUrl)URL.revokeObjectURL(secondaryUrl);logo?.close();if(musicUrl)URL.revokeObjectURL(musicUrl);cancelAnimationFrame(raf);clearInterval(interval);clearInterval(primeTimer)
     if(visibility)document.removeEventListener('visibilitychange',visibility)
     if(abort)signal?.removeEventListener('abort',abort)
     if(recorder&&recorder.state!=='inactive')recorder.stop()
