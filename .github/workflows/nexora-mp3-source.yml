@@ -1,0 +1,45 @@
+name: Nexora MP3 source provenance
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/prepare-nexora-mp3.mjs'
+      - '.github/workflows/nexora-mp3-source.yml'
+permissions:
+  contents: read
+jobs:
+  source-provenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve exact published revision and archive corresponding source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mp3-provenance"
+          dest="$RUNNER_TEMP/mp3-provenance"
+          npm view @breezystack/lamejs@1.2.7 --json > "$dest/npm-metadata.json"
+          sha="$(node -e 'const fs=require("node:fs");const p=JSON.parse(fs.readFileSync(process.argv[1]));if(p.version!=="1.2.7"||!/^([a-f0-9]{40})$/.test(p.gitHead||""))throw Error("No exact registry revision");process.stdout.write(p.gitHead)' "$dest/npm-metadata.json")"
+          git init "$RUNNER_TEMP/lamejs-source"
+          git -C "$RUNNER_TEMP/lamejs-source" remote add origin https://github.com/shijinyu/lamejs.git
+          git -C "$RUNNER_TEMP/lamejs-source" fetch --depth=1 origin "$sha"
+          git -C "$RUNNER_TEMP/lamejs-source" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/lamejs-source" rev-parse HEAD)" = "$sha"
+          node -e 'const p=require(process.argv[1]);if(p.version!=="1.2.7")throw Error("Source version mismatch")' "$RUNNER_TEMP/lamejs-source/package.json"
+          git -C "$RUNNER_TEMP/lamejs-source" archive --format=tar.gz --prefix=lamejs-source/ "$sha" > "$dest/lamejs-source-$sha.tar.gz"
+          cd "$dest"
+          npm pack @breezystack/lamejs@1.2.7 --ignore-scripts
+          sha256sum ./*.tgz ./*.tar.gz > SHA256SUMS
+          printf 'Registry gitHead: %s\n' "$sha"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexora-mp3-source-provenance
+          path: ${{ runner.temp }}/mp3-provenance/
+          retention-days: 30
