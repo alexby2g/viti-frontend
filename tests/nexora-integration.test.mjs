@@ -138,3 +138,53 @@ test('cube LUT rejects malformed, oversized, nonfinite, duplicate and unsupporte
  const {parseCubeLut,maxLutTextLength}=await import('../src/services/nexoraCubeLut.js')
  for(const bad of ['', 'LUT_1D_SIZE 2','LUT_3D_SIZE 66','LUT_3D_SIZE 1','LUT_3D_SIZE 2.5',cubeText(cubeRows.slice(1)),cubeText([...cubeRows,[1,1,1]]),cubeText(cubeRows,'LUT_3D_SIZE 2\n'),cubeText(cubeRows,'DOMAIN_MIN 1 0 0\n'),cubeText([[NaN,0,0],...cubeRows.slice(1)]),cubeText([[1e100,0,0],...cubeRows.slice(1)]),cubeText()+'\nDOMAIN_MAX 1 1 1',' '.repeat(maxLutTextLength+1)])assert.throws(()=>parseCubeLut(bad))
 })
+
+test('photo LUT projects round-trip exact filter text and intensity and keep legacy projects compatible',async()=>{
+ const {serializePhotoBackup,readPhotoBackup,matchesPhotoSource}=await import('../src/services/nexoraPhotoBackup.js')
+ const {parseCubeLut,applyCubeLut}=await import('../src/services/nexoraCubeLut.js')
+ const source={name:'photo.png',size:100,type:'image/png',sha256:'a'.repeat(64)}
+ const old={format:'nexora-photo-project-v1',source,settings:{brightness:1.1},stickers:[]}
+ assert.equal(readPhotoBackup(serializePhotoBackup(old)).format,old.format)
+ const colorLab={name:'cine.cube',text:'# original profile\n'+cubeText(cubeRows.map(rgb=>rgb.map(v=>1-v))),intensity:37}
+ const project={...old,format:'nexora-photo-project-v2',colorLab}
+ const restored=readPhotoBackup(serializePhotoBackup(project))
+ assert.deepEqual(restored.colorLab,colorLab)
+ assert.equal(restored.settings.brightness,1.1)
+ assert.equal(matchesPhotoSource(restored.source,{...source,sha256:'b'.repeat(64)}),false)
+ const pixels=new Uint8ClampedArray([10,80,150,255])
+ const grade=p=>[...applyCubeLut(pixels.slice(),parseCubeLut(p.colorLab.text),p.colorLab.intensity/100)]
+ assert.deepEqual(grade(restored),grade(project))
+})
+test('photo LUT projects reject malformed profiles and incompatible versions without silently losing settings',async()=>{
+ const {serializePhotoBackup,readPhotoBackup,photoBackupLimit,photoProjectLimit}=await import('../src/services/nexoraPhotoBackup.js')
+ const {encodePhotoRecovery,recoverPhotoProject}=await import('../src/services/nexoraPhotoRecovery.js')
+ const source={name:'photo.png',size:100,type:'image/png',sha256:'a'.repeat(64)}
+ const colorLab={name:'profile.cube',text:cubeText(),intensity:0}
+ const p={format:'nexora-photo-project-v2',source,settings:{},stickers:[],colorLab}
+ for(const bad of [{...p,format:'nexora-photo-project-v1'},{...p,colorLab:null},{...p,colorLab:{...colorLab,intensity:101}},{...p,colorLab:{...colorLab,intensity:NaN}},{...p,colorLab:{...colorLab,text:'LUT_1D_SIZE 2'}},{...p,colorLab:{...colorLab,name:'bad.txt'}}])assert.throws(()=>serializePhotoBackup(bad))
+ const large={...p,colorLab:{...colorLab,text:'#'+'x'.repeat(photoBackupLimit)+'\n'+cubeText()}}
+ const saved=serializePhotoBackup(large)
+ assert.ok(saved.length>photoBackupLimit)
+ assert.equal(readPhotoBackup(saved).colorLab.text,large.colorLab.text)
+ assert.throws(()=>readPhotoBackup(' '.repeat(photoProjectLimit+1)))
+ assert.throws(()=>encodePhotoRecovery(p))
+ assert.throws(()=>recoverPhotoProject(serializePhotoBackup(p),source))
+})
+test('full photo folder backup restores original, export and LUT together',async()=>{
+ const {photoSourceIdentity,savePhotoBackupFolder,readPhotoBackupFolder}=await import('../src/services/nexoraPhotoBackup.js')
+ const sourceFile=new File([new Uint8Array([1,2,3,4])],'original.png',{type:'image/png'})
+ const output=new Blob([new Uint8Array([5,6,7])],{type:'image/png'})
+ function folder(){
+  const dirs=new Map(),files=new Map()
+  return {async getDirectoryHandle(name,{create=false}={}){if(!dirs.has(name)){if(!create)throw Error('missing directory');dirs.set(name,folder())}return dirs.get(name)},async getFileHandle(name,{create=false}={}){if(!create&&!files.has(name))throw Error('missing file');return {async createWritable(){let data;return {async write(blob){data=blob},async close(){files.set(name,new File([data],name,{type:data.type}))},async abort(){}}},async getFile(){if(!files.has(name))throw Error('missing file');return files.get(name)}}}}
+ }
+ const source=await photoSourceIdentity(sourceFile)
+ const project={format:'nexora-photo-project-v2',source,settings:{},stickers:[],colorLab:{name:'look.cube',text:cubeText(),intensity:62}}
+ const root=folder(),written=[]
+ await savePhotoBackupFolder(root,sourceFile,project,output,{onSaved:name=>written.push(name)})
+ assert.equal(written.at(-1),'proyecto.json')
+ const result=await readPhotoBackupFolder(root)
+ assert.deepEqual(result.project.colorLab,project.colorLab)
+ assert.deepEqual(await photoSourceIdentity(result.sourceFile),source)
+ assert.deepEqual([...new Uint8Array(await result.editedFile.arrayBuffer())],[5,6,7])
+})
