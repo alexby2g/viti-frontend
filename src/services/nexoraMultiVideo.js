@@ -11,7 +11,7 @@ export function multiVideoDuration(durations,requested=10){
 }
 export function multiVideoMime(audio=false){
  if(typeof MediaRecorder==='undefined')return ''
- const choices=audio?['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4']:['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'];return choices.find(m=>MediaRecorder.isTypeSupported(m))||''
+ const choices=audio?['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/mp4']:['video/webm;codecs=vp8','video/webm;codecs=vp9','video/webm','video/mp4'];return choices.find(m=>MediaRecorder.isTypeSupported(m))||''
 }
 export function seekMultiVideo(video,time=0,signal){
  return new Promise((resolve,reject)=>{
@@ -34,9 +34,9 @@ export async function recordMultiVideo({canvas,videos,settings,duration,quality=
  const d=multiVideoDuration(videos.map(v=>v.duration),duration),ctx=canvas.getContext('2d',{alpha:false})
  if(!ctx)throw Error('Canvas no disponible.')
  if(signal?.aborted)throw new DOMException('Cancelado','AbortError')
- let stream,recorder,mixer,frame=0,timeout=0,playTimer=0,stopping=false,failure=null,totalBytes=0
+ let stream,recorder,mixer,frame=0,timeout=0,playTimer=0,primeTimer=0,primeTimeout=0,stopping=false,failure=null,totalBytes=0
  const chunks=[]
- const stop=err=>{if(err&&!failure)failure=err;if(stopping)return;stopping=true;cancelAnimationFrame(frame);clearTimeout(timeout);videos.forEach(v=>v.pause());if(recorder?.state==='recording')recorder.stop()}
+ const stop=err=>{if(err&&!failure)failure=err;if(stopping)return;stopping=true;cancelAnimationFrame(frame);clearTimeout(timeout);clearInterval(primeTimer);videos.forEach(v=>v.pause());if(recorder?.state==='recording')recorder.stop()}
  const abort=()=>stop(new DOMException('Cancelado','AbortError'))
  const hidden=()=>{if(document.hidden)stop(Error('Mantén la pestaña visible durante la exportación.'))}
  try{
@@ -54,11 +54,19 @@ export async function recordMultiVideo({canvas,videos,settings,duration,quality=
   })
   // Install a rejection handler before starting any asynchronous playback.
   result.catch(()=>{})
-  recorder.start(250)
-  // Paint after capture starts: the first recorded frame must contain every source.
-  drawMultiPhoto(ctx,videos,settings,false,{time:0,animated:true});drawVisualEffects(ctx,visualEffects,0,false);drawPhotoStickers(ctx,stickers,stickerImages)
-  stream.getVideoTracks()[0]?.requestFrame?.()
+  // Prime the encoder with the initial composite before advancing any source.
+  const paintInitial=()=>{if(stopping)return;try{
+   drawMultiPhoto(ctx,videos,settings,false,{time:0,animated:true});drawVisualEffects(ctx,visualEffects,0,false);drawPhotoStickers(ctx,stickers,stickerImages)
+   stream.getVideoTracks()[0]?.requestFrame?.()
+  }catch(e){stop(e)}}
   signal?.addEventListener('abort',abort,{once:true});document.addEventListener('visibilitychange',hidden)
+  try{
+   const started=new Promise((resolve,reject)=>{recorder.addEventListener('start',resolve,{once:true});primeTimeout=setTimeout(()=>reject(Error('El codificador no inició.')),10000)})
+   recorder.start(250);paintInitial();if(!stopping)primeTimer=setInterval(paintInitial,50)
+   await Promise.race([started,result.then(()=>{throw Error('Grabación finalizada antes de iniciar.')})])
+  }catch(e){stop(e);return await result}
+  finally{clearInterval(primeTimer);clearTimeout(primeTimeout)}
+  if(stopping)return await result
   timeout=setTimeout(()=>stop(Error('La grabación superó el tiempo permitido.')),Math.ceil(d*1000)+15000)
   try{await Promise.race([Promise.all(videos.map(v=>v.play())),new Promise((_,reject)=>playTimer=setTimeout(()=>reject(Error('No se pudo iniciar la reproducción.')),8000))])}catch(e){stop(e);return await result}
   if(signal?.aborted||document.hidden){stop(new DOMException('Cancelado','AbortError'));return await result}
@@ -72,6 +80,7 @@ export async function recordMultiVideo({canvas,videos,settings,duration,quality=
     lastFrame=now
     if(videos.some(v=>v.error)){stop(Error('Un video dejó de estar disponible.'));return}
     syncMultiVideo(videos);drawMultiPhoto(ctx,videos,settings,false,{time:Math.min(d,elapsed),animated:true});drawVisualEffects(ctx,visualEffects,elapsed,false);drawPhotoStickers(ctx,stickers,stickerImages)
+    stream.getVideoTracks()[0]?.requestFrame?.()
     onProgress(Math.min(1,elapsed/d))
     if(elapsed>=d){stop();return}
     frame=requestAnimationFrame(tick)
@@ -79,6 +88,6 @@ export async function recordMultiVideo({canvas,videos,settings,duration,quality=
   }
   tick()
   return await result
- }finally{cancelAnimationFrame(frame);clearTimeout(timeout);clearTimeout(playTimer);signal?.removeEventListener('abort',abort);document.removeEventListener('visibilitychange',hidden);videos.forEach(v=>{v.pause();v.playbackRate=1});if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop());await mixer?.close()}
+ }finally{cancelAnimationFrame(frame);clearTimeout(timeout);clearTimeout(playTimer);clearInterval(primeTimer);clearTimeout(primeTimeout);signal?.removeEventListener('abort',abort);document.removeEventListener('visibilitychange',hidden);videos.forEach(v=>{v.pause();v.playbackRate=1});if(recorder?.state==='recording')recorder.stop();stream?.getTracks().forEach(t=>t.stop());await mixer?.close()}
 }
 export function multiVideoSize(template,quality=720){const height=quality===2160?720:videoQuality(quality),d=multiPhotoSize(template,height);return {width:Math.round(d.width/2)*2,height}}
