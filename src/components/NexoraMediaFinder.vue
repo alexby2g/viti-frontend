@@ -1,12 +1,12 @@
 <template>
  <div class="finder">
   <header><q-icon name="travel_explore" size="32px"/><div><h2>Media Finder</h2><p>Encuentra recursos autorizados, descarga archivos e impórtalos a Nexora.</p></div></header>
-  <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'},{label:'Historial',value:'history'}]"/>
+  <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'},{label:'Historial',value:'history'},{label:'Favoritos',value:'favorites'}]"/>
   <section v-if="mode==='search'">
    <q-select v-model="provider" dark outlined dense emit-value map-options label="Fuente de búsqueda" :options="[{label:'Wikimedia Commons · video y audio',value:'commons'},{label:'Openverse · música y sonidos',value:'openverse'}]" :disable="busy" @update:model-value="resetSearch"/>
    <form class="finder-search" @submit.prevent="search(true)"><q-input v-model="query" dark outlined dense label="Buscar recursos multimedia" :disable="busy" maxlength="200"/><q-select v-if="provider==='commons'" v-model="kind" dark dense outlined emit-value map-options :options="[{label:'Videos',value:'video'},{label:'Audio',value:'audio'}]" :disable="busy"/><q-btn type="submit" unelevated no-caps color="deep-orange" icon="search" label="Buscar" :disable="busy||!query.trim()"/></form>
    <p>Resultados con licencias abiertas verificables en la página del autor. Conserva la atribución y revisa las condiciones de reutilización.</p>
-   <div class="finder-results"><article v-for="item in items" :key="item.id"><q-icon :name="item.mime.startsWith('video/')?'movie':'audio_file'" size="28px"/><div><strong>{{item.title}}</strong><p>{{item.license}} · {{item.mime}} · {{bytes(item.size)}}<span v-if="item.creator"> · {{item.creator}}</span></p><div class="finder-actions"><a :href="item.page" target="_blank" rel="noopener noreferrer">Fuente y licencia</a><a :href="item.url" target="_blank" rel="noopener noreferrer" download>Archivo original</a><q-btn dense flat no-caps color="deep-orange" label="Preparar archivo" :disable="busy" @click="importLink(item.url,item.title)"/><q-btn v-if="diskSupported&&diskName(item.url)" dense flat no-caps icon="save" label="Guardar directamente" :disable="busy" @click="saveDirect(item.url)"/></div></div></article></div>
+   <div class="finder-results"><article v-for="item in items" :key="item.id"><q-icon :name="item.mime.startsWith('video/')?'movie':'audio_file'" size="28px"/><div><strong>{{item.title}}</strong><p>{{item.license}} · {{item.mime}} · {{bytes(item.size)}}<span v-if="item.creator"> · {{item.creator}}</span></p><div class="finder-actions"><q-btn flat round dense color="deep-orange" :icon="isFavorite(item)?'star':'star_border'" :aria-label="isFavorite(item)?'Retirar favorito':'Guardar favorito'" @click="favorite(item)"/><a :href="item.page" target="_blank" rel="noopener noreferrer">Fuente y licencia</a><a :href="item.url" target="_blank" rel="noopener noreferrer" download>Archivo original</a><q-btn dense flat no-caps color="deep-orange" label="Preparar archivo" :disable="busy" @click="importLink(item.url,item.title)"/><q-btn v-if="diskSupported&&diskName(item.url)" dense flat no-caps icon="save" label="Guardar directamente" :disable="busy" @click="saveDirect(item.url)"/></div></div></article></div>
    <p v-if="searched&&!items.length&&!busy">No hay resultados con las licencias y formatos compatibles. Prueba otro término.</p>
    <q-btn v-if="next!==null" flat no-caps color="deep-orange" label="Más resultados" :disable="busy" @click="search(false)"/>
   </section>
@@ -22,6 +22,11 @@
    <p>Se conservan hasta 100 registros recientes de esta cuenta en este navegador, sin guardar los archivos ni sus enlaces. Borrar el historial no elimina archivos descargados.</p>
    <p v-if="!history.length">Todavía no hay descargas registradas.</p>
    <div class="finder-results"><article v-for="(entry,index) in history" :key="entry.at+'-'+index"><q-icon :name="entry.kind==='mp3'?'music_note':'download'" size="24px"/><div><strong>{{entry.name}}</strong><p>{{entry.kind.toUpperCase()}} · {{bytes(entry.bytes)}} · {{new Date(entry.at).toLocaleString()}}</p><p>{{historyLabels[entry.state]}} {{entry.detail}}</p></div></article></div>
+  </section>
+  <section v-else-if="mode==='favorites'">
+   <strong>Recursos favoritos</strong><p>Se conservan hasta 200 referencias a las páginas originales y sus licencias. No se guardan archivos ni enlaces temporales de descarga.</p>
+   <p v-if="!favorites.length">Marca la estrella de un resultado para guardarlo aquí.</p>
+   <div class="finder-results"><article v-for="item in favorites" :key="item.key"><q-icon name="star" color="deep-orange" size="24px"/><div><strong>{{item.title}}</strong><p>{{item.license}} · {{item.provider==='commons'?'Wikimedia Commons':'Openverse'}}</p><div class="finder-actions"><a :href="item.page" target="_blank" rel="noopener noreferrer">Abrir fuente</a><q-btn flat dense no-caps label="Retirar favorito" @click="favorite(item)"/></div></div></article></div>
   </section>
   <div v-if="busy" class="finder-actions"><q-linear-progress class="finder-progress" color="deep-orange" :value="progress" :indeterminate="indeterminate"/><q-btn flat no-caps label="Cancelar" @click="cancel"/></div>
   <p v-if="status" role="status">{{status}}</p><p v-if="error" role="alert" class="finder-error">{{error}}</p>
@@ -46,9 +51,12 @@ import {renderTrim} from '../services/sensacionesTrim.js'
 import {createLongChunkSink,verifyLongFile,inspectLongVideo,longExportLimit} from '../services/nexoraLongExport.js'
 import {encodeMp3,mp3InputLimit,mp3DurationLimit} from '../services/nexoraMp3.js'
 import {readMediaHistory,addMediaHistory,clearMediaHistory} from '../services/nexoraMediaHistory.js'
+import {readMediaFavorites,toggleMediaFavorite} from '../services/nexoraMediaFavorites.js'
 const props=defineProps({userId:[String,Number]})
 function historyStorage(){try{return window.localStorage}catch{return null}}
-const history=ref(readMediaHistory(historyStorage(),props.userId))
+const history=ref(readMediaHistory(historyStorage(),props.userId)),favorites=ref(readMediaFavorites(historyStorage(),props.userId))
+function favorite(item){if(!toggleMediaFavorite(historyStorage(),props.userId,{...item,provider:item.provider||lastProvider})){error.value='No se pudo guardar el favorito en este navegador.';return}favorites.value=readMediaFavorites(historyStorage(),props.userId)}
+function isFavorite(item){return favorites.value.some(f=>f.key===(item.provider||lastProvider)+':'+String(item.id))}
 const historyLabels={requested:'Descarga solicitada al navegador.',saved:'Guardado confirmado.',review:'Guardado; revisar reproducción.'}
 function recordHistory(name,kind,bytes,state,detail=''){addMediaHistory(historyStorage(),props.userId,{name,kind,bytes,state,detail,at:Date.now()});history.value=readMediaHistory(historyStorage(),props.userId)}
 function clearHistory(){if(window.confirm('¿Limpiar el historial local de esta cuenta?')){clearMediaHistory(historyStorage(),props.userId);history.value=readMediaHistory(historyStorage(),props.userId)}}
@@ -85,7 +93,7 @@ function search(reset){return run(async signal=>{
  if(!response.ok)throw Error('La fuente no respondió. Intenta nuevamente.')
  const raw=await response.json(),page=lastProvider==='openverse'?parseOpenverseResults(raw):parseCommonsResults(raw,lastKind)
  if(disposed||signal.aborted)return
- const ids=new Set(items.value.map(x=>x.id));items.value=[...items.value,...page.items.filter(x=>!ids.has(x.id))];next.value=page.next;searched.value=true;status.value=items.value.length+' resultados disponibles'
+ const ids=new Set(items.value.map(x=>x.id));items.value=[...items.value,...page.items.filter(x=>!ids.has(x.id)).map(x=>({...x,provider:lastProvider}))];next.value=page.next;searched.value=true;status.value=items.value.length+' resultados disponibles'
 })}
 function importLink(url,name){return run(async signal=>{
  status.value='Descargando archivo al navegador…'
