@@ -92,6 +92,20 @@ async function browserCheck(){
   assert(l[0]>120&&l[0]>l[2]*1.5&&r[2]>120&&r[2]>r[0]*1.5,'Video export lost a source')
   v.pause();v.removeAttribute('src');v.load()
  }finally{URL.revokeObjectURL(url);videos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
+ const {renderTrim}=await moduleAt('/src/services/sensacionesTrim.js')
+ const input=new File([await (await fetch('/red.webm')).blob()],'red.webm',{type:'video/webm'})
+ const qualityExports=[]
+ for(const [quality,width] of [[360,640],[480,854],[720,1280],[1080,1920]]){
+  const edited=await renderTrim({source:input,start:0,end:.65,maxHeight:quality,silent:true,options:{format:'wide',fit:'cover',...(quality===360?{colorLab:{lut,intensity:1}}:{})}})
+  assert(edited.size>100,'Empty export at '+quality+'p')
+  const editedUrl=URL.createObjectURL(edited);let player
+  try{
+   player=await open(editedUrl)
+   assert(player.videoWidth===width&&player.videoHeight===quality,'Wrong exported dimensions at '+quality+'p: '+player.videoWidth+'x'+player.videoHeight)
+   if(quality===360){const resultCanvas=canvas(32,32),rc=resultCanvas.getContext('2d');rc.drawImage(player,0,0,32,32);const sample=pixel(rc,16,16);assert(sample[1]>sample[0]+40&&sample[2]>sample[0]+40,'LUT not present in exported video')}
+   qualityExports.push({quality,width,height:player.videoHeight,bytes:edited.size})
+  }finally{player?.pause();player?.removeAttribute('src');player?.load();URL.revokeObjectURL(editedUrl)}
+ }
  const {makeMultiVideoProject,verifyMultiVideoSources}=await moduleAt('/src/services/nexoraMultiVideoProject.js')
  const originalVideos=await Promise.all(['/red.webm','/blue.webm'].map(async (url,i)=>{const b=await (await fetch(url)).blob();return new File([b],'fixture-'+i+'.webm',{type:'video/webm'})}))
  const saved=await makeMultiVideoProject(originalVideos,{...s,split:.65},90,[.8,.3],[{id:'s1',assetId:'heart',x:.25,y:.25,size:.3}],[{id:'grain',amount:.4}]);assert(saved.requested===90&&saved.settings.split===.65&&saved.audioGains[0]===.8&&saved.stickers[0].assetId==='heart'&&saved.visualEffects[0].id==='grain','Multi-video project settings lost')
@@ -116,14 +130,14 @@ async function browserCheck(){
   try{overlayPlayer=await open(overlayUrl);const frame=canvas(320,320),fc=frame.getContext('2d');fc.drawImage(overlayPlayer,0,0,320,320);const mark=pixel(fc,80,80),bar=pixel(fc,200,8),clear=pixel(fc,200,45);assert(mark[1]>mark[0]*1.1,'Video export omitted sticker overlay');assert(bar[0]+bar[1]+bar[2]<clear[0]+clear[1]+clear[2],'Video export omitted texture effect')}
   finally{overlayPlayer?.pause();overlayPlayer?.removeAttribute('src');overlayPlayer?.load();URL.revokeObjectURL(overlayUrl)}
  }finally{overlayVideos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
- return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified',photoLut:'verified',videoLutCompositor:'verified',lutGpu:lutGpu?'WebGL2 verified':'CPU fallback'}
+ return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified',photoLut:'verified',videoLutCompositor:'verified',lutGpu:lutGpu?'WebGL2 verified':'CPU fallback',qualityExports}
 }
 try{
  server=createServer(async(req,res)=>{
   try{
    const path=new URL(req.url,'http://localhost').pathname
    if(path==='/'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Nexora media smoke</title><body>Media smoke</body>');return}
-   if(/^\/src\/services\/[a-zA-Z0-9]+\.js$/.test(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(join(root,path.slice(1))));return}
+   if(/^\/src\/services\/[a-zA-Z0-9]+(?:\.js)?$/.test(path)){res.setHeader('Content-Type','text/javascript');res.end(await readFile(join(root,path.slice(1)+(path.endsWith('.js')?'':'.js'))));return}
    if(/^\/(red|blue|tone)\.webm$/.test(path)){const b=Buffer.from(path==='/tone.webm'?toneFixture:videoFixtures[path.slice(1,-5)],'base64');res.setHeader('Content-Type','video/webm');res.setHeader('Content-Length',b.length);res.end(b);return}
    res.writeHead(404);res.end()
   }catch{res.writeHead(500);res.end()}
