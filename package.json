@@ -28,6 +28,7 @@
     "test:nexora-media-tools": "node scripts/check-nexora-media-tools.mjs"
   },
   "dependencies": {
+    "@breezystack/lamejs": "1.2.7",
     "@quasar/extras": "^1.16.17",
     "axios": "^1.7.9",
     "pinia": "^2.3.0",
