@@ -3,16 +3,17 @@
   <header><q-icon name="travel_explore" size="32px"/><div><h2>Media Finder</h2><p>Encuentra recursos autorizados, descarga archivos e impórtalos a Nexora.</p></div></header>
   <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'}]"/>
   <section v-if="mode==='search'">
-   <form class="finder-search" @submit.prevent="search(true)"><q-input v-model="query" dark outlined dense label="Buscar en Wikimedia Commons" :disable="busy" maxlength="200"/><q-select v-model="kind" dark dense outlined emit-value map-options :options="[{label:'Videos',value:'video'},{label:'Audio',value:'audio'}]" :disable="busy"/><q-btn type="submit" unelevated no-caps color="deep-orange" icon="search" label="Buscar" :disable="busy||!query.trim()"/></form>
+   <q-select v-model="provider" dark outlined dense emit-value map-options label="Fuente de búsqueda" :options="[{label:'Wikimedia Commons · video y audio',value:'commons'},{label:'Openverse · música y sonidos',value:'openverse'}]" :disable="busy" @update:model-value="resetSearch"/>
+   <form class="finder-search" @submit.prevent="search(true)"><q-input v-model="query" dark outlined dense label="Buscar recursos multimedia" :disable="busy" maxlength="200"/><q-select v-if="provider==='commons'" v-model="kind" dark dense outlined emit-value map-options :options="[{label:'Videos',value:'video'},{label:'Audio',value:'audio'}]" :disable="busy"/><q-btn type="submit" unelevated no-caps color="deep-orange" icon="search" label="Buscar" :disable="busy||!query.trim()"/></form>
    <p>Resultados con licencias abiertas verificables en la página del autor. Conserva la atribución y revisa las condiciones de reutilización.</p>
-   <div class="finder-results"><article v-for="item in items" :key="item.id"><q-icon :name="item.mime.startsWith('video/')?'movie':'audio_file'" size="28px"/><div><strong>{{item.title}}</strong><p>{{item.license}} · {{item.mime}} · {{bytes(item.size)}}</p><div class="finder-actions"><a :href="item.page" target="_blank" rel="noopener noreferrer">Fuente y licencia</a><a :href="item.url" target="_blank" rel="noopener noreferrer" download>Archivo original</a><q-btn dense flat no-caps color="deep-orange" label="Preparar archivo" :disable="busy" @click="importLink(item.url,item.title)"/></div></div></article></div>
+   <div class="finder-results"><article v-for="item in items" :key="item.id"><q-icon :name="item.mime.startsWith('video/')?'movie':'audio_file'" size="28px"/><div><strong>{{item.title}}</strong><p>{{item.license}} · {{item.mime}} · {{bytes(item.size)}}<span v-if="item.creator"> · {{item.creator}}</span></p><div class="finder-actions"><a :href="item.page" target="_blank" rel="noopener noreferrer">Fuente y licencia</a><a :href="item.url" target="_blank" rel="noopener noreferrer" download>Archivo original</a><q-btn dense flat no-caps color="deep-orange" label="Preparar archivo" :disable="busy" @click="importLink(item.url,item.title)"/><q-btn v-if="diskSupported&&diskName(item.url)" dense flat no-caps icon="save" label="Guardar directamente" :disable="busy" @click="saveDirect(item.url)"/></div></div></article></div>
    <p v-if="searched&&!items.length&&!busy">No hay resultados con las licencias y formatos compatibles. Prueba otro término.</p>
    <q-btn v-if="next!==null" flat no-caps color="deep-orange" label="Más resultados" :disable="busy" @click="search(false)"/>
   </section>
   <section v-else-if="mode==='link'">
    <q-input v-model="link" dark outlined label="Enlace HTTPS directo al archivo" :disable="busy"/>
    <q-checkbox dark v-model="authorized" label="Tengo permiso para descargar y utilizar este archivo" :disable="busy"/>
-   <div class="finder-actions"><q-btn unelevated no-caps color="deep-orange" icon="download" label="Preparar archivo" :disable="busy||!authorized||!link.trim()" @click="importLink(link)"/><a v-if="directUrl&&authorized" :href="directUrl" target="_blank" rel="noopener noreferrer" download>Abrir archivo en origen</a></div>
+   <div class="finder-actions"><q-btn unelevated no-caps color="deep-orange" icon="download" label="Preparar archivo" :disable="busy||!authorized||!link.trim()" @click="importLink(link)"/><a v-if="directUrl&&authorized" :href="directUrl" target="_blank" rel="noopener noreferrer" download>Abrir archivo en origen</a><q-btn v-if="diskSupported&&directUrl&&diskName(directUrl)" outline no-caps icon="save" label="Guardar directo a disco" :disable="busy||!authorized" @click="saveDirect(directUrl)"/></div>
    <p>El proveedor debe permitir acceso directo. Si el navegador bloquea la importación, descarga desde el proveedor y utiliza Mi equipo. No se evaden restricciones de acceso.</p>
   </section>
   <section v-else><q-file dark outlined :model-value="null" label="Selecciona video o audio propio" accept="video/*,audio/*,.ogg,.ogv,.mp3,.mp4,.webm,.wav,.m4a,.flac" :disable="busy" @update:model-value="setFile"/></section>
@@ -21,27 +22,34 @@
   <section v-if="file" class="finder-file">
    <strong>{{file.name}}</strong><p>{{bytes(file.size)}} · {{file.type}}</p>
    <video v-if="file.type.startsWith('video/')" :src="previewUrl" controls playsinline preload="metadata" @loadedmetadata="duration=$event.target.duration"/>
-   <audio v-else :src="previewUrl" controls preload="metadata"/>
+   <audio v-else :src="previewUrl" controls preload="metadata" @loadedmetadata="duration=$event.target.duration"/>
    <div class="finder-actions"><q-btn unelevated color="deep-orange" no-caps icon="download" :label="'Descargar '+(mediaFormat(file.type)||'original').toUpperCase()" :disable="busy" @click="download(file)"/><q-btn outline color="deep-orange" no-caps icon="content_cut" label="Enviar a Video Lab" :disable="busy||!editorCompatible" @click="$emit('edit',file)"/></div>
-   <div v-if="file.type.startsWith('video/')&&file.type!=='video/mp4'" class="finder-actions"><q-select dark dense outlined v-model="quality" label="Resolución MP4" emit-value map-options :options="qualityOptions" :disable="busy"/><q-btn outline color="deep-orange" no-caps label="Convertir y descargar MP4" :disable="busy||!mp4Supported||!Number.isFinite(duration)||duration<.5||duration>300" @click="convertMp4"/></div>
-   <p v-if="file.type.startsWith('video/')&&file.type!=='video/mp4'">Conversión MP4 local de hasta 5 minutos, si el navegador dispone de codificador MP4. La descarga del original no cambia su formato.</p>
-   <p v-if="file.type!=='audio/mpeg'">La extracción y conversión a MP3 está pendiente de integrar un codificador. No se renombrarán archivos para simular MP3.</p>
+   <div v-if="file.type.startsWith('video/')" class="finder-actions"><q-select dark dense outlined v-model="quality" label="Resolución MP4" emit-value map-options :options="qualityOptions" :disable="busy"/><q-btn outline color="deep-orange" no-caps label="Convertir y descargar MP4" :disable="busy||!mp4Supported||!Number.isFinite(duration)||duration<.5||duration>300" @click="convertMp4"/></div>
+   <p v-if="file.type.startsWith('video/')">Conversión MP4 local de hasta 5 minutos, si el navegador dispone de codificador MP4. La descarga del original no cambia su formato.</p>
+   <div class="finder-actions"><q-select dark dense outlined v-model="audioRate" label="Calidad MP3" emit-value map-options :options="[128,192,256,320].map(n=>({label:n+' kbps',value:n}))" :disable="busy"/><q-btn outline color="deep-orange" no-caps icon="music_note" label="Extraer y descargar MP3" :disable="busy||!mp3Eligible" @click="convertMp3"/></div>
+   <p>MP3 local: hasta 128 MiB y 20 minutos, audio mono o estéreo decodificable. No se sube al servidor. <a href="/nexora-media-licenses.txt" target="_blank" rel="noopener noreferrer">Licencia del codificador</a>.</p>
+   <p v-if="diskSupported">Los enlaces directos compatibles se pueden guardar sin cargar el archivo entero en memoria. La capacidad depende de tu disco y del proveedor.</p>
   </section>
   <q-btn flat no-caps color="grey-4" icon="collections" label="Buscar en mi biblioteca Nexora" :disable="busy" @click="$emit('library')"/>
  </div>
 </template>
 <script setup>
 import {ref,computed,onBeforeUnmount} from 'vue'
-import {commonsQuery,parseCommonsResults,safeMediaLink,fetchMediaFile,mediaFormat,mediaLocalLimit,mediaFilename} from '../services/nexoraMediaFinder.js'
+import {commonsQuery,parseCommonsResults,safeMediaLink,fetchMediaFile,mediaFormat,mediaLocalLimit,mediaFilename,openverseQuery,parseOpenverseResults,directMediaName,streamMediaToDisk} from '../services/nexoraMediaFinder.js'
 import {renderTrim} from '../services/sensacionesTrim.js'
+import {encodeMp3,mp3InputLimit,mp3DurationLimit} from '../services/nexoraMp3.js'
 defineEmits(['edit','library'])
-const mode=ref('search'),query=ref(''),kind=ref('video'),items=ref([]),next=ref(null),searched=ref(false),link=ref(''),authorized=ref(false)
+const provider=ref('commons'),audioRate=ref(192),mode=ref('search'),query=ref(''),kind=ref('video'),items=ref([]),next=ref(null),searched=ref(false),link=ref(''),authorized=ref(false)
 const busy=ref(false),progress=ref(0),indeterminate=ref(true),status=ref(''),error=ref(''),file=ref(null),previewUrl=ref(''),duration=ref(0),quality=ref(720)
 const qualityOptions=[{label:'360p',value:360},{label:'480p',value:480},{label:'720p HD',value:720},{label:'1080p Full HD',value:1080}]
 const mp4Supported=typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSupported('video/mp4')
 const editorCompatible=computed(()=>['video/mp4','video/webm'].includes(file.value?.type)&&file.value.size<=mediaLocalLimit)
+const diskSupported=typeof window.showSaveFilePicker==='function'
+const mp3Eligible=computed(()=>!!file.value&&file.value.size<=mp3InputLimit&&Number.isFinite(duration.value)&&duration.value>0&&duration.value<=mp3DurationLimit)
+function diskName(url){try{return directMediaName(url)}catch{return null}}
+function resetSearch(){items.value=[];next.value=null;searched.value=false}
 const directUrl=computed(()=>{try{return safeMediaLink(link.value)}catch{return null}})
-let controller=null,disposed=false,lastQuery='',lastKind=''
+let controller=null,disposed=false,lastQuery='',lastKind='',lastProvider='commons'
 function cancel(){controller?.abort()}
 function bytes(value){return Number.isFinite(value)?(value/1048576).toFixed(1)+' MiB':'Tamaño desconocido'}
 function setFile(f){
@@ -58,10 +66,10 @@ async function run(task){
  finally{controller=null;if(!disposed)busy.value=false}
 }
 function search(reset){return run(async signal=>{
- if(reset){lastQuery=query.value;lastKind=kind.value;items.value=[];next.value=null;searched.value=false}
- const response=await fetch(commonsQuery(lastQuery,lastKind,reset?0:next.value),{signal,credentials:'omit',referrerPolicy:'no-referrer'})
+ if(reset){lastQuery=query.value;lastKind=kind.value;lastProvider=provider.value;items.value=[];next.value=null;searched.value=false}
+ const response=await fetch(lastProvider==='openverse'?openverseQuery(lastQuery,reset?1:next.value):commonsQuery(lastQuery,lastKind,reset?0:next.value),{signal,credentials:'omit',referrerPolicy:'no-referrer'})
  if(!response.ok)throw Error('La fuente no respondió. Intenta nuevamente.')
- const page=parseCommonsResults(await response.json(),lastKind)
+ const raw=await response.json(),page=lastProvider==='openverse'?parseOpenverseResults(raw):parseCommonsResults(raw,lastKind)
  if(disposed||signal.aborted)return
  const ids=new Set(items.value.map(x=>x.id));items.value=[...items.value,...page.items.filter(x=>!ids.has(x.id))];next.value=page.next;searched.value=true;status.value=items.value.length+' resultados disponibles'
 })}
@@ -70,13 +78,25 @@ function importLink(url,name){return run(async signal=>{
  const f=await fetchMediaFile(url,{signal,name,onProgress:({received,total})=>{indeterminate.value=!total;progress.value=total?received/total:0;status.value='Recibido: '+bytes(received)}})
  if(!disposed&&!signal.aborted){setFile(f);status.value='Archivo preparado localmente.'}
 })}
+function saveDirect(url){return run(async signal=>{
+ const name=directMediaName(url);if(!name||!diskSupported)throw Error('Guardado directo no disponible.')
+ const handle=await window.showSaveFilePicker({suggestedName:name})
+ status.value='Guardando archivo directamente en tu equipo…'
+ const received=await streamMediaToDisk(url,handle,{signal,onProgress:({received,total})=>{indeterminate.value=!total;progress.value=total?received/total:0;status.value='Guardado: '+bytes(received)}})
+ if(!disposed)status.value='Archivo guardado: '+bytes(received)
+})}
+function convertMp3(){return run(async signal=>{
+ const original=file.value;indeterminate.value=false;status.value='Extrayendo audio y codificando MP3…'
+ const result=await encodeMp3(original,{duration:duration.value,bitrate:audioRate.value,signal,onProgress:p=>{progress.value=p}})
+ if(!disposed&&!signal.aborted){download(result);status.value='MP3 generado · '+bytes(result.size)+'. Revisa tu descarga.'}
+})}
 function convertMp4(){return run(async signal=>{
  const original=file.value
  if(!mp4Supported||!original||!Number.isFinite(duration.value))throw Error('MP4 no disponible en este navegador.')
  indeterminate.value=false;status.value='Convirtiendo video localmente. Mantén esta pestaña visible.'
  const result=await renderTrim({source:original,start:0,end:duration.value,maxHeight:quality.value,outputFormat:'mp4',signal,onProgress:p=>{progress.value=p}})
  if(result.type!=='video/mp4'||!result.size)throw Error('El codificador no generó MP4.')
- if(!disposed&&!signal.aborted){const f=new File([result],mediaFilename(original.name).replace(/\.[^.]+$/,'')+'.mp4',{type:'video/mp4'});setFile(f);download(f);status.value='MP4 generado. Revisa tu descarga.'}
+ if(!disposed&&!signal.aborted){const f=new File([result],mediaFilename(original.name).replace(/\.[^.]+$/,'')+'.mp4',{type:'video/mp4'});download(f);status.value='MP4 generado. Revisa tu descarga.'}
 })}
 onBeforeUnmount(()=>{disposed=true;controller?.abort();if(previewUrl.value)URL.revokeObjectURL(previewUrl.value)})
 </script>
