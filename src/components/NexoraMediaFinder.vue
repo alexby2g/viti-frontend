@@ -1,7 +1,7 @@
 <template>
  <div class="finder">
   <header><q-icon name="travel_explore" size="32px"/><div><h2>Media Finder</h2><p>Encuentra recursos autorizados, descarga archivos e impórtalos a Nexora.</p></div></header>
-  <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'}]"/>
+  <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'},{label:'Historial',value:'history'}]"/>
   <section v-if="mode==='search'">
    <q-select v-model="provider" dark outlined dense emit-value map-options label="Fuente de búsqueda" :options="[{label:'Wikimedia Commons · video y audio',value:'commons'},{label:'Openverse · música y sonidos',value:'openverse'}]" :disable="busy" @update:model-value="resetSearch"/>
    <form class="finder-search" @submit.prevent="search(true)"><q-input v-model="query" dark outlined dense label="Buscar recursos multimedia" :disable="busy" maxlength="200"/><q-select v-if="provider==='commons'" v-model="kind" dark dense outlined emit-value map-options :options="[{label:'Videos',value:'video'},{label:'Audio',value:'audio'}]" :disable="busy"/><q-btn type="submit" unelevated no-caps color="deep-orange" icon="search" label="Buscar" :disable="busy||!query.trim()"/></form>
@@ -16,7 +16,13 @@
    <div class="finder-actions"><q-btn unelevated no-caps color="deep-orange" icon="download" label="Preparar archivo" :disable="busy||!authorized||!link.trim()" @click="importLink(link)"/><a v-if="directUrl&&authorized" :href="directUrl" target="_blank" rel="noopener noreferrer" download>Abrir archivo en origen</a><q-btn v-if="diskSupported&&directUrl&&diskName(directUrl)" outline no-caps icon="save" label="Guardar directo a disco" :disable="busy||!authorized" @click="saveDirect(directUrl)"/></div>
    <p>El proveedor debe permitir acceso directo. Si el navegador bloquea la importación, descarga desde el proveedor y utiliza Mi equipo. No se evaden restricciones de acceso.</p>
   </section>
-  <section v-else><q-file dark outlined :model-value="null" label="Selecciona video o audio propio" accept="video/*,audio/*,.ogg,.ogv,.mp3,.mp4,.webm,.wav,.m4a,.flac" :disable="busy" @update:model-value="setFile"/></section>
+  <section v-else-if="mode==='local'"><q-file dark outlined :model-value="null" label="Selecciona video o audio propio" accept="video/*,audio/*,.ogg,.ogv,.mp3,.mp4,.webm,.wav,.m4a,.flac" :disable="busy" @update:model-value="setFile"/></section>
+  <section v-else-if="mode==='history'">
+   <div class="finder-actions"><strong>Historial local de descargas</strong><q-btn flat dense no-caps color="grey-4" icon="delete_outline" label="Limpiar historial" :disable="!history.length" @click="clearHistory"/></div>
+   <p>Se conservan hasta 100 registros recientes de esta cuenta en este navegador, sin guardar los archivos ni sus enlaces. Borrar el historial no elimina archivos descargados.</p>
+   <p v-if="!history.length">Todavía no hay descargas registradas.</p>
+   <div class="finder-results"><article v-for="(entry,index) in history" :key="entry.at+'-'+index"><q-icon :name="entry.kind==='mp3'?'music_note':'download'" size="24px"/><div><strong>{{entry.name}}</strong><p>{{entry.kind.toUpperCase()}} · {{bytes(entry.bytes)}} · {{new Date(entry.at).toLocaleString()}}</p><p>{{historyLabels[entry.state]}} {{entry.detail}}</p></div></article></div>
+  </section>
   <div v-if="busy" class="finder-actions"><q-linear-progress class="finder-progress" color="deep-orange" :value="progress" :indeterminate="indeterminate"/><q-btn flat no-caps label="Cancelar" @click="cancel"/></div>
   <p v-if="status" role="status">{{status}}</p><p v-if="error" role="alert" class="finder-error">{{error}}</p>
   <section v-if="file" class="finder-file">
@@ -39,6 +45,12 @@ import {commonsQuery,parseCommonsResults,safeMediaLink,fetchMediaFile,mediaForma
 import {renderTrim} from '../services/sensacionesTrim.js'
 import {createLongChunkSink,verifyLongFile,inspectLongVideo,longExportLimit} from '../services/nexoraLongExport.js'
 import {encodeMp3,mp3InputLimit,mp3DurationLimit} from '../services/nexoraMp3.js'
+import {readMediaHistory,addMediaHistory,clearMediaHistory} from '../services/nexoraMediaHistory.js'
+const props=defineProps({userId:[String,Number]})
+const history=ref(readMediaHistory(window.localStorage,props.userId))
+const historyLabels={requested:'Descarga solicitada al navegador.',saved:'Guardado confirmado.',review:'Guardado; revisar reproducción.'}
+function recordHistory(name,kind,bytes,state,detail=''){addMediaHistory(window.localStorage,props.userId,{name,kind,bytes,state,detail,at:Date.now()});history.value=readMediaHistory(window.localStorage,props.userId)}
+function clearHistory(){if(window.confirm('¿Limpiar el historial local de esta cuenta?')){clearMediaHistory(window.localStorage,props.userId);history.value=readMediaHistory(window.localStorage,props.userId)}}
 defineEmits(['edit','library'])
 const provider=ref('commons'),audioRate=ref(192),mode=ref('search'),query=ref(''),kind=ref('video'),items=ref([]),next=ref(null),searched=ref(false),link=ref(''),authorized=ref(false)
 const busy=ref(false),progress=ref(0),indeterminate=ref(true),status=ref(''),error=ref(''),file=ref(null),previewUrl=ref(''),duration=ref(0),quality=ref(720)
@@ -59,7 +71,7 @@ function setFile(f){
  if(previewUrl.value)URL.revokeObjectURL(previewUrl.value)
  file.value=f;duration.value=0;previewUrl.value=URL.createObjectURL(f);error.value=''
 }
-function download(f){const url=URL.createObjectURL(f),a=document.createElement('a');a.href=url;a.download=mediaFilename(f.name);a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+function download(f,kind='original',detail=''){const url=URL.createObjectURL(f),a=document.createElement('a');a.href=url;a.download=mediaFilename(f.name);a.click();recordHistory(a.download,kind,f.size,'requested',detail);setTimeout(()=>URL.revokeObjectURL(url),30000)}
 async function run(task){
  if(busy.value||disposed)return
  controller=new AbortController();busy.value=true;error.value='';status.value='';progress.value=0;indeterminate.value=true
@@ -84,12 +96,12 @@ function saveDirect(url){return run(async signal=>{
  const handle=await window.showSaveFilePicker({suggestedName:name})
  status.value='Guardando archivo directamente en tu equipo…'
  const received=await streamMediaToDisk(url,handle,{signal,onProgress:({received,total})=>{indeterminate.value=!total;progress.value=total?received/total:0;status.value='Guardado: '+bytes(received)}})
- if(!disposed)status.value='Archivo guardado: '+bytes(received)
+ if(!disposed){status.value='Archivo guardado: '+bytes(received);recordHistory(name,'disk',received,'saved')}
 })}
 function convertMp3(){return run(async signal=>{
  const original=file.value;indeterminate.value=false;status.value='Extrayendo audio y codificando MP3…'
  const result=await encodeMp3(original,{duration:duration.value,bitrate:audioRate.value,signal,onProgress:p=>{progress.value=p}})
- if(!disposed&&!signal.aborted){download(result);status.value='MP3 generado · '+bytes(result.size)+'. Revisa tu descarga.'}
+ if(!disposed&&!signal.aborted){download(result,'mp3',audioRate.value+' kbps');status.value='MP3 generado · '+bytes(result.size)+'. Revisa tu descarga.'}
 })}
 function convertLongMp4(){return run(async signal=>{
  const original=file.value,seconds=duration.value
@@ -104,6 +116,7 @@ function convertLongMp4(){return run(async signal=>{
   if(signal.aborted)throw new DOMException('Cancelado','AbortError')
   await writer.close()
   const saved=await verifyLongFile(handle,result.bytes),inspection=await inspectLongVideo(saved,seconds,{signal})
+  if(!disposed)recordHistory(name,'mp4',result.bytes,inspection.status==='metadata-ok'?'saved':'review',quality.value+'p')
   if(!disposed)status.value=inspection.status==='metadata-ok'?'MP4 guardado; tamaño, primer fotograma y duración comprobados: '+bytes(result.bytes):'Archivo guardado, pero reproducción o duración no verificadas. Revisa el video antes de usarlo.'
  }catch(e){try{await writer.abort()}catch{/* writer may be closed */}throw e}
 })}
@@ -113,10 +126,10 @@ function convertMp4(){return run(async signal=>{
  indeterminate.value=false;status.value='Convirtiendo video localmente. Mantén esta pestaña visible.'
  const result=await renderTrim({source:original,start:0,end:duration.value,maxHeight:quality.value,outputFormat:'mp4',signal,onProgress:p=>{progress.value=p}})
  if(result.type!=='video/mp4'||!result.size)throw Error('El codificador no generó MP4.')
- if(!disposed&&!signal.aborted){const f=new File([result],mediaFilename(original.name).replace(/\.[^.]+$/,'')+'.mp4',{type:'video/mp4'});download(f);status.value='MP4 generado. Revisa tu descarga.'}
+ if(!disposed&&!signal.aborted){const f=new File([result],mediaFilename(original.name).replace(/\.[^.]+$/,'')+'.mp4',{type:'video/mp4'});download(f,'mp4',quality.value+'p');status.value='MP4 generado. Revisa tu descarga.'}
 })}
 onBeforeUnmount(()=>{disposed=true;controller?.abort();if(previewUrl.value)URL.revokeObjectURL(previewUrl.value)})
 </script>
 <style scoped>
-.finder{display:grid;gap:18px;min-width:0}.finder header{display:flex;align-items:center;gap:12px}.finder h2{font-size:24px;margin:0}.finder p{color:#c7c7cf;font-size:13px;margin:8px 0;overflow-wrap:anywhere}.finder section{display:grid;gap:12px;padding:16px;background:#191b20;border:1px solid #41434a;border-radius:10px;min-width:0}.finder-search{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px}.finder-results{display:grid;gap:8px}.finder-results article{display:flex;align-items:flex-start;gap:10px;border:1px solid #41434a;border-radius:8px;padding:12px;min-width:0}.finder-results article>div{min-width:0}.finder strong{overflow-wrap:anywhere}.finder-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.finder a{color:#16d3d6;text-decoration:underline}.finder-progress{flex:1;min-width:100px}.finder-error{color:#ff9e9e!important}.finder-file video,.finder-file audio{width:100%;max-width:720px}.finder-file video{max-height:360px;background:black}.finder-file .q-select{min-width:150px}@media(max-width:600px){.finder-search{grid-template-columns:1fr}.finder section{padding:10px}}
+.finder :deep(.q-btn-toggle){flex-wrap:wrap}.finder{display:grid;gap:18px;min-width:0}.finder header{display:flex;align-items:center;gap:12px}.finder h2{font-size:24px;margin:0}.finder p{color:#c7c7cf;font-size:13px;margin:8px 0;overflow-wrap:anywhere}.finder section{display:grid;gap:12px;padding:16px;background:#191b20;border:1px solid #41434a;border-radius:10px;min-width:0}.finder-search{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px}.finder-results{display:grid;gap:8px}.finder-results article{display:flex;align-items:flex-start;gap:10px;border:1px solid #41434a;border-radius:8px;padding:12px;min-width:0}.finder-results article>div{min-width:0}.finder strong{overflow-wrap:anywhere}.finder-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.finder a{color:#16d3d6;text-decoration:underline}.finder-progress{flex:1;min-width:100px}.finder-error{color:#ff9e9e!important}.finder-file video,.finder-file audio{width:100%;max-width:720px}.finder-file video{max-height:360px;background:black}.finder-file .q-select{min-width:150px}@media(max-width:600px){.finder-search{grid-template-columns:1fr}.finder section{padding:10px}}
 </style>
