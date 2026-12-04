@@ -3,10 +3,35 @@
   <header><q-icon name="travel_explore" size="32px"/><div><h2>Media Finder</h2><p>Encuentra recursos autorizados, descarga archivos e impórtalos a Nexora.</p></div></header>
   <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'},{label:'Historial',value:'history'},{label:'Favoritos',value:'favorites'},{label:'Por lotes',value:'batch'}]"/>
   <section v-if="mode==='search'">
-   <q-select v-model="provider" dark outlined dense emit-value map-options label="Fuente de búsqueda" :options="[{label:'Wikimedia Commons · video y audio',value:'commons'},{label:'Openverse · música y sonidos',value:'openverse'}]" :disable="busy" @update:model-value="resetSearch"/>
-   <form class="finder-search" @submit.prevent="search(true)"><q-input v-model="query" dark outlined dense label="Buscar recursos multimedia" :disable="busy" maxlength="200"/><q-select v-if="provider==='commons'" v-model="kind" dark dense outlined emit-value map-options :options="[{label:'Videos',value:'video'},{label:'Audio',value:'audio'}]" :disable="busy"/><q-btn type="submit" unelevated no-caps color="deep-orange" icon="search" label="Buscar" :disable="busy||!query.trim()"/></form>
-   <p>Resultados con licencias abiertas verificables en la página del autor. Conserva la atribución y revisa las condiciones de reutilización.</p>
-   <div class="finder-results"><article v-for="item in items" :key="item.id"><q-icon :name="item.mime.startsWith('video/')?'movie':'audio_file'" size="28px"/><div><strong>{{item.title}}</strong><p>{{item.license}} · {{item.mime}} · {{bytes(item.size)}}<span v-if="item.creator"> · {{item.creator}}</span></p><div class="finder-actions"><q-btn flat round dense color="deep-orange" :icon="isFavorite(item)?'star':'star_border'" :aria-label="isFavorite(item)?'Retirar favorito':'Guardar favorito'" @click="favorite(item)"/><a :href="item.page" target="_blank" rel="noopener noreferrer">Fuente y licencia</a><a :href="item.url" target="_blank" rel="noopener noreferrer" download>Archivo original</a><q-btn dense flat no-caps color="deep-orange" label="Preparar archivo" :disable="busy" @click="importLink(item.url,item.title)"/><q-btn v-if="diskSupported&&diskName(item.url)" dense flat no-caps icon="save" label="Guardar directamente" :disable="busy" @click="saveDirect(item.url)"/></div></div></article></div>
+   <q-select v-model="provider" dark outlined dense emit-value map-options label="Fuente de búsqueda" :options="[{label:'Todas las fuentes · video y audio',value:'all'},{label:'Wikimedia Commons · video y audio',value:'commons'},{label:'Openverse · música y sonidos',value:'openverse'}]" :disable="busy" @update:model-value="resetSearch"/>
+   <form class="finder-search" @submit.prevent="search(true)"><q-input v-model="query" dark outlined dense label="Escribe el nombre de un artista, video, canción o tema" :disable="busy" maxlength="200"/><q-select v-if="provider==='commons'" v-model="kind" dark dense outlined emit-value map-options :options="[{label:'Videos',value:'video'},{label:'Audio',value:'audio'}]" :disable="busy"/><q-btn type="submit" unelevated no-caps color="deep-orange" icon="search" label="Buscar" :disable="busy||!query.trim()"/></form>
+   <div class="finder-actions finder-search-options">
+    <q-select dark dense outlined v-model="quality" label="Calidad MP4" emit-value map-options :options="qualityOptions" :disable="busy"/>
+    <q-select dark dense outlined v-model="audioRate" label="Calidad MP3" emit-value map-options :options="[128,192,256,320].map(n=>({label:n+' kbps',value:n}))" :disable="busy"/>
+    <a v-if="query.trim()" :href="youtubeSearch" target="_blank" rel="noopener noreferrer">Ver más videos en YouTube ↗</a>
+   </div>
+   <p>Busca en catálogos abiertos. Los botones descargan o convierten archivos disponibles; no extraen videos de YouTube. Revisa la licencia de cada recurso.</p>
+   <p v-if="catalogWarnings.length" role="status">{{catalogWarnings.join(' · ')}}</p>
+   <div class="finder-results finder-visual-results">
+    <article v-for="item in items" :key="item.provider+':'+item.id" class="finder-result">
+     <button class="finder-thumb" type="button" :disabled="busy" :aria-label="'Previsualizar '+item.title" @click="previewResult(item)">
+      <img v-if="item.thumbnail&&!brokenThumbs[item.provider+':'+item.id]" :src="item.thumbnail" alt="" loading="lazy" referrerpolicy="no-referrer" @error="brokenThumbs[item.provider+':'+item.id]=true"/>
+      <q-icon v-else :name="item.mime.startsWith('video/')?'movie':'music_note'" size="42px"/>
+      <span class="finder-thumb-play"><q-icon name="play_arrow" size="22px"/></span><span v-if="mediaTime(item.duration)" class="finder-duration">{{mediaTime(item.duration)}}</span>
+     </button>
+     <div class="finder-result-body">
+      <strong>{{item.title}}</strong>
+      <p>{{item.creator|| (item.provider==='commons'?'Wikimedia Commons':'Openverse')}} · {{item.license}}<span v-if="item.size>0"> · {{bytes(item.size)}}</span></p>
+      <p>{{item.mime.startsWith('video/')?'Video':'Audio'}} · {{item.provider==='commons'?'Wikimedia Commons':'Openverse'}}</p>
+      <div class="finder-actions">
+       <q-btn v-for="format in mediaResultFormats(item,mp4Supported)" :key="format" unelevated dense no-caps color="deep-orange" icon="download" :label="'Descargar '+format.toUpperCase()" :disable="busy" @click="downloadResult(item,format)"/>
+       <q-btn flat dense no-caps icon="play_arrow" label="Vista previa" :disable="busy" @click="previewResult(item)"/>
+       <q-btn flat round dense color="deep-orange" :icon="isFavorite(item)?'star':'star_border'" :aria-label="isFavorite(item)?'Retirar favorito':'Guardar favorito'" @click="favorite(item)"/>
+      </div>
+      <div class="finder-actions"><a :href="item.page" target="_blank" rel="noopener noreferrer">Fuente y licencia</a><a :href="item.url" target="_blank" rel="noopener noreferrer" download>Archivo original</a><q-btn v-if="diskSupported&&diskName(item.url)" dense flat no-caps label="Guardar original a disco" :disable="busy" @click="saveDirect(item.url)"/></div>
+     </div>
+    </article>
+   </div>
    <p v-if="searched&&!items.length&&!busy">No hay resultados con las licencias y formatos compatibles. Prueba otro término.</p>
    <q-btn v-if="next!==null" flat no-caps color="deep-orange" label="Más resultados" :disable="busy" @click="search(false)"/>
   </section>
@@ -56,7 +81,7 @@
 </template>
 <script setup>
 import {ref,computed,onBeforeUnmount} from 'vue'
-import {commonsQuery,parseCommonsResults,safeMediaLink,fetchMediaFile,mediaFormat,mediaLocalLimit,mediaFilename,openverseQuery,parseOpenverseResults,directMediaName,streamMediaToDisk} from '../services/nexoraMediaFinder.js'
+import {commonsQuery,parseCommonsResults,safeMediaLink,fetchMediaFile,mediaFormat,mediaLocalLimit,mediaFilename,openverseQuery,parseOpenverseResults,directMediaName,streamMediaToDisk,mediaTime,mediaResultFormats} from '../services/nexoraMediaFinder.js'
 import {renderTrim} from '../services/sensacionesTrim.js'
 import {createLongChunkSink,verifyLongFile,inspectLongVideo,longExportLimit} from '../services/nexoraLongExport.js'
 import {encodeMp3,mp3InputLimit,mp3DurationLimit} from '../services/nexoraMp3.js'
@@ -72,7 +97,7 @@ const historyLabels={requested:'Descarga solicitada al navegador.',saved:'Guarda
 function recordHistory(name,kind,bytes,state,detail=''){addMediaHistory(historyStorage(),props.userId,{name,kind,bytes,state,detail,at:Date.now()});history.value=readMediaHistory(historyStorage(),props.userId)}
 function clearHistory(){if(window.confirm('¿Limpiar el historial local de esta cuenta?')){clearMediaHistory(historyStorage(),props.userId);history.value=readMediaHistory(historyStorage(),props.userId)}}
 defineEmits(['edit','library'])
-const provider=ref('commons'),audioRate=ref(192),mode=ref('search'),query=ref(''),kind=ref('video'),items=ref([]),next=ref(null),searched=ref(false),link=ref(''),authorized=ref(false)
+const brokenThumbs=ref({}),catalogWarnings=ref([]),provider=ref('all'),audioRate=ref(192),mode=ref('search'),query=ref(''),kind=ref('video'),items=ref([]),next=ref(null),searched=ref(false),link=ref(''),authorized=ref(false)
 const busy=ref(false),progress=ref(0),indeterminate=ref(true),status=ref(''),error=ref(''),file=ref(null),previewUrl=ref(''),duration=ref(0),quality=ref(720)
 const qualityOptions=[{label:'360p',value:360},{label:'480p',value:480},{label:'720p HD',value:720},{label:'1080p Full HD',value:1080}]
 const mp4Supported=typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSupported('video/mp4')
@@ -83,7 +108,8 @@ const batchFiles=ref([]),batchJobs=ref([]),batchFormat=ref('mp3')
 const batchLabels={pending:'En espera',running:'Procesando',saved:'Guardado',review:'Guardado; revisar reproducción',failed:'Falló',cancelled:'Cancelado'}
 const mp3Eligible=computed(()=>!!file.value&&file.value.size<=mp3InputLimit&&Number.isFinite(duration.value)&&duration.value>0&&duration.value<=mp3DurationLimit)
 function diskName(url){try{return directMediaName(url)}catch{return null}}
-function resetSearch(){items.value=[];next.value=null;searched.value=false}
+function resetSearch(){items.value=[];next.value=null;searched.value=false;brokenThumbs.value={};catalogWarnings.value=[]}
+const youtubeSearch=computed(()=>'https://www.youtube.com/results?'+new URLSearchParams({search_query:query.value.trim()}))
 const directUrl=computed(()=>{try{return safeMediaLink(link.value)}catch{return null}})
 let controller=null,disposed=false,lastQuery='',lastKind='',lastProvider='commons'
 function cancel(){controller?.abort()}
@@ -98,16 +124,51 @@ function download(f,kind='original',detail=''){const url=URL.createObjectURL(f),
 async function run(task){
  if(busy.value||disposed)return
  controller=new AbortController();busy.value=true;error.value='';status.value='';progress.value=0;indeterminate.value=true
- try{await task(controller.signal)}catch(e){if(!disposed)error.value=controller.signal.aborted?'Operación cancelada.':(e.message||'No se pudo completar la operación.')}
+ try{await task(controller.signal)}catch(e){if(!disposed){status.value='';error.value=controller.signal.aborted?'Operación cancelada.':(e.message||'No se pudo completar la operación.')}}
  finally{controller=null;if(!disposed)busy.value=false}
 }
 function search(reset){return run(async signal=>{
- if(reset){lastQuery=query.value;lastKind=kind.value;lastProvider=provider.value;items.value=[];next.value=null;searched.value=false}
- const response=await fetch(lastProvider==='openverse'?openverseQuery(lastQuery,reset?1:next.value):commonsQuery(lastQuery,lastKind,reset?0:next.value),{signal,credentials:'omit',referrerPolicy:'no-referrer'})
- if(!response.ok)throw Error('La fuente no respondió. Intenta nuevamente.')
- const raw=await response.json(),page=lastProvider==='openverse'?parseOpenverseResults(raw):parseCommonsResults(raw,lastKind)
+ if(reset){lastQuery=query.value;lastKind=kind.value;lastProvider=provider.value;resetSearch()}
+ const providers=lastProvider==='all'?['commons','openverse']:[lastProvider]
+ const cursors=reset?Object.fromEntries(providers.map(p=>[p,p==='commons'?0:1])):next.value
+ const active=providers.filter(p=>cursors?.[p]!=null)
+ const results=await Promise.allSettled(active.map(async p=>{
+  const response=await fetch(p==='openverse'?openverseQuery(lastQuery,cursors[p]):commonsQuery(lastQuery,lastProvider==='all'?'video':lastKind,cursors[p]),{signal,credentials:'omit',referrerPolicy:'no-referrer'})
+  if(!response.ok)throw Error('HTTP '+response.status)
+  const raw=await response.json(),page=p==='openverse'?parseOpenverseResults(raw):parseCommonsResults(raw,lastProvider==='all'?'video':lastKind)
+  return {provider:p,page}
+ }))
  if(disposed||signal.aborted)return
- const ids=new Set(items.value.map(x=>x.id));items.value=[...items.value,...page.items.filter(x=>!ids.has(x.id)).map(x=>({...x,provider:lastProvider}))];next.value=page.next;searched.value=true;status.value=items.value.length+' resultados disponibles'
+ const ids=new Set(items.value.map(x=>x.provider+':'+x.id)),newItems=[],newCursors={},warnings=[]
+ for(let i=0;i<results.length;i++){
+  const result=results[i],p=active[i]
+  if(result.status==='rejected'){warnings.push((p==='commons'?'Wikimedia Commons':'Openverse')+': no respondió');continue}
+  const {page}=result.value;newCursors[p]=page.next
+  for(const item of page.items){const id=p+':'+item.id;if(!ids.has(id)){ids.add(id);newItems.push({...item,provider:p})}}
+ }
+ catalogWarnings.value=warnings
+ items.value=[...items.value,...newItems];next.value=Object.values(newCursors).some(n=>n!==null)?newCursors:null;searched.value=true;status.value=items.value.length+' resultados disponibles'
+ if(active.length&&warnings.length===active.length)throw Error('Las fuentes no respondieron. Comprueba tu conexión e intenta nuevamente.')
+})}
+function previewResult(item){return importLink(item.url,item.title)}
+function downloadResult(item,format){return run(async signal=>{
+ if(!mediaResultFormats(item,mp4Supported).includes(format))throw Error('Formato no disponible.')
+ status.value='Obteniendo '+item.title+'…'
+ const source=await fetchMediaFile(item.url,{signal,name:item.title,onProgress:({received,total})=>{indeterminate.value=!total;progress.value=total?Math.min(1,received/total):0;status.value='Recibido: '+bytes(received)}})
+ if(disposed||signal.aborted)return
+ if(mediaFormat(source.type)===format){download(source,format,'Original');status.value='Descarga solicitada al navegador.';return}
+ const seconds=await probeMediaDuration(source,{signal})
+ if(signal.aborted||disposed)return
+ indeterminate.value=false;progress.value=0;status.value='Convirtiendo a '+format.toUpperCase()+'…'
+ let output
+ if(format==='mp3')output=await encodeMp3(source,{duration:seconds,bitrate:audioRate.value,signal,onProgress:p=>{progress.value=p}})
+ else{
+  if(!source.type.startsWith('video/')||seconds<.5||seconds>300)throw Error('MP4 directo desde resultados: hasta 5 minutos. Usa Vista previa o Mi equipo para convertir videos de hasta 30 minutos a disco.')
+  const result=await renderTrim({source,start:0,end:seconds,maxHeight:quality.value,outputFormat:'mp4',signal,onProgress:p=>{progress.value=p}})
+  if(result.type!=='video/mp4'||!result.size)throw Error('El codificador no generó MP4.')
+  output=new File([result],mediaFilename(source.name).replace(/\\.[^.]+$/,'')+'.mp4',{type:'video/mp4'})
+ }
+ if(!disposed&&!signal.aborted){download(output,format,format==='mp3'?audioRate.value+' kbps':quality.value+'p');status.value=format.toUpperCase()+' generado. Revisa tu descarga.'}
 })}
 function importLink(url,name){return run(async signal=>{
  status.value='Descargando archivo al navegador…'
@@ -196,4 +257,5 @@ onBeforeUnmount(()=>{disposed=true;controller?.abort();if(previewUrl.value)URL.r
 </script>
 <style scoped>
 .finder :deep(.q-btn-toggle){flex-wrap:wrap}.finder{display:grid;gap:18px;min-width:0}.finder header{display:flex;align-items:center;gap:12px}.finder h2{font-size:24px;margin:0}.finder p{color:#c7c7cf;font-size:13px;margin:8px 0;overflow-wrap:anywhere}.finder section{display:grid;gap:12px;padding:16px;background:#191b20;border:1px solid #41434a;border-radius:10px;min-width:0}.finder-search{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:8px}.finder-results{display:grid;gap:8px}.finder-results article{display:flex;align-items:flex-start;gap:10px;border:1px solid #41434a;border-radius:8px;padding:12px;min-width:0}.finder-results article>div{min-width:0}.finder strong{overflow-wrap:anywhere}.finder-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.finder a{color:#16d3d6;text-decoration:underline}.finder-progress{flex:1;min-width:100px}.finder-error{color:#ff9e9e!important}.finder-file video,.finder-file audio{width:100%;max-width:720px}.finder-file video{max-height:360px;background:black}.finder-file .q-select{min-width:150px}@media(max-width:600px){.finder-search{grid-template-columns:1fr}.finder section{padding:10px}}
+.finder-search-options .q-select{min-width:150px}.finder-result{display:grid!important;grid-template-columns:minmax(160px,260px) minmax(0,1fr);gap:16px!important}.finder-thumb{position:relative;display:grid;place-items:center;aspect-ratio:16/9;min-width:0;background:#0b0c0e;color:#16d3d6;border:0;border-radius:10px;overflow:hidden;cursor:pointer}.finder-thumb img{position:absolute;width:100%;height:100%;object-fit:cover}.finder-thumb-play{position:absolute;left:10px;bottom:10px;background:#111c;color:white;border-radius:100%;padding:5px}.finder-duration{position:absolute;right:6px;bottom:6px;background:#111d;color:white;border-radius:4px;padding:2px 6px;font-size:12px}.finder-result-body{min-width:0}.finder-result-body strong{font-size:16px}.finder-result-body .finder-actions{margin-top:9px}@media(max-width:600px){.finder-result{grid-template-columns:minmax(0,1fr)}.finder-thumb{width:100%}}
 </style>
