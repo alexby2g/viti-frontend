@@ -200,3 +200,24 @@ test('video LUT project roundtrip validates version and preserves intensity',asy
  assert.throws(()=>readVideoLutProject({format:'sensaciones-video-lab-v2'}))
  assert.throws(()=>prepareVideoLut({...raw,intensity:101}))
 })
+
+
+test('Nexora playback uses only server-advertised renditions and preserves player state',async()=>{
+ const {playbackQualities,playbackSource,playbackQualityLabel,capturePlaybackState,restorePlaybackState}=await import('../src/services/nexoraPlaybackQuality.js')
+ const src='https://api.example.test/api/v1/sensaciones/media/42/file'
+ assert.deepEqual(playbackQualities([1080,360,360,2160,'480',720]),[360,720,1080])
+ assert.deepEqual(playbackQualities(null),[])
+ assert.equal(playbackSource(src,'original',[]),src)
+ assert.equal(playbackSource(src,360,[360]),src+'?quality=360')
+ assert.throws(()=>playbackSource(src,1080,[360]))
+ assert.throws(()=>playbackSource('https://other.example.test/video.mp4',360,[360]))
+ assert.equal(playbackQualityLabel(720),'720p HD')
+ const state=capturePlaybackState({currentTime:16,paused:false,ended:false,volume:.4,muted:false,playbackRate:1.5})
+ const v={duration:60}
+ restorePlaybackState(v,state)
+ assert.equal(v.currentTime,16);assert.equal(v.volume,.4);assert.equal(v.playbackRate,1.5);assert.equal(state.playing,true)
+ const player=read('src/components/SensacionesPlayer.vue')
+ assert.ok(player.includes('Configuración de calidad y velocidad'))
+ assert.ok(player.includes('availableQualities'))
+ assert.ok(player.includes('Se recuperó la anterior'))
+})
