@@ -1,0 +1,28 @@
+Nexora Media Finder — third-party MP3 encoding
+Component: @breezystack/lamejs 1.2.7. License: LGPL-3.0.
+Unmodified library served independently: /nexora-mp3/lamejs.js
+Exact corresponding source archive: /nexora-mp3/source.tar.gz
+Revision: 1fb0ef5fa177413107e2e107d054a9b994e3f79c
+Source revision file: /nexora-mp3/SOURCE-REVISION.txt
+Full GNU GPL v3: /nexora-mp3/GPL-3.0-only.txt
+Full GNU LGPL v3: /nexora-mp3/LGPL-3.0-only.txt
+Original package notice: /nexora-mp3/LICENSE.txt
+Package README: /nexora-mp3/README.txt
+Worker adapter: /nexora-mp3/worker.js
+Package: https://www.npmjs.com/package/@breezystack/lamejs/v/1.2.7
+Upstream repository: https://github.com/shijinyu/lamejs
+LGPL: https://www.gnu.org/licenses/lgpl-3.0.html
+GPL: https://www.gnu.org/licenses/gpl-3.0.html
+
+For a self-hosted test installation, run npm ci and npm run build.
+The build copies the pinned library byte-for-byte. Replace
+dist/spa/nexora-mp3/lamejs.js with a compatible modified ES module exporting
+Mp3Encoder (constructor(channels, sampleRate, bitrate), encodeBuffer, flush).
+The worker and application need not be rebuilt to test the modified library.
+Do not use an untrusted replacement.
+
+The source archive is built from the exact registry gitHead. You may modify
+and replace the library and reverse engineer the application as necessary
+to debug modifications to this library, under the applicable license.
+The library is provided without warranty under its license.
+This engineering notice is not a legal compliance determination.

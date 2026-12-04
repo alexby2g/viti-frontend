@@ -22,7 +22,7 @@ function waitEvent(node,event,action,signal){
     try{action()}catch(e){finish(e)}
   })
 }
-export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{},diskSink=null,longCreative=false,longMontage=false}){
+export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{},diskSink=null,longCreative=false,longMontage=false,outputFormat=null}){
   maxHeight=videoQuality(maxHeight)
   if(!canTrim())throw new Error('Usa Chrome, Edge o Brave de escritorio actualizado.')
   if(diskSink&&longMontage&&(!montage||longCreative||segments||speed!==1||secondaryFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','transition'].includes(k))))throw Error('Configuración de montaje largo no compatible.')
@@ -110,7 +110,8 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(stream)visual.getAudioTracks().forEach(t=>t.stop())
     const combined=new MediaStream([...visual.getVideoTracks(),...(stream?.getAudioTracks()||[])])
     stream=combined
-    const mime=trimMime(maxHeight)
+    const mime=outputFormat==='mp4'?(MediaRecorder.isTypeSupported('video/mp4')?'video/mp4':null):trimMime(maxHeight)
+    if(outputFormat==='mp4'&&!mime)throw Error('Este navegador no admite codificación MP4.')
     recorder=new MediaRecorder(combined,{mimeType:mime,videoBitsPerSecond:videoBitrate(maxHeight),audioBitsPerSecond:128000})
     const chunks=[];let bytes=0
     return await new Promise((resolve,reject)=>{

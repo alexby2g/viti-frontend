@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process'
 import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
+import {toneFixture} from './fixtures/nexora-tone-video.mjs'
 const [url,...expected]=process.argv.slice(2)
 if(!url||!expected.length||!process.env.CHROME_BIN)throw Error('URL, expected content and CHROME_BIN required')
 const profile=await mkdtemp(join(tmpdir(),'nexora-page-'))
@@ -103,6 +104,70 @@ try{
   await evaluate("document.querySelector('.rail-collapse').click()")
   await sleep(100)
   assert(!(await evaluate("document.querySelector('.premium-studio').classList.contains('rail-compact')")),'Desktop rail did not expand')
+  await click('[aria-label="Buscador multimedia"]');await sleep(350)
+  assert(await visible('.finder'),'Media Finder did not open')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Mi equipo')).click()");await sleep(100)
+  await evaluate(`(()=>{
+   const rate=44100,samples=rate,buffer=new ArrayBuffer(44+samples*2),v=new DataView(buffer)
+   const put=(offset,s)=>{for(let i=0;i<s.length;i++)v.setUint8(offset+i,s.charCodeAt(i))}
+   put(0,'RIFF');v.setUint32(4,36+samples*2,true);put(8,'WAVE');put(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);put(36,'data');v.setUint32(40,samples*2,true)
+   for(let i=0;i<samples;i++)v.setInt16(44+i*2,Math.round(12000*Math.sin(i*440*2*Math.PI/rate)),true)
+   const input=document.querySelector('.finder input[type=file]'),dt=new DataTransfer();dt.items.add(new File([buffer],'qa-tone.wav',{type:'audio/wav'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))
+   const original=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith('.mp3')&&this.href.startsWith('blob:')){window.__nexoraMp3Download={url:this.href,name:this.download};return}return original.call(this)}
+  })()`)
+  let ready=false
+  for(let i=0;i<40;i++){ready=await evaluate("(()=>{const b=Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Extraer y descargar MP3'));return !!b&&!b.disabled})()");if(ready)break;await sleep(150)}
+  assert(ready,'MP3 conversion was not enabled for WAV fixture')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Extraer y descargar MP3')).click()")
+  let downloaded=false
+  for(let i=0;i<100;i++){downloaded=await evaluate('!!window.__nexoraMp3Download');if(downloaded)break;await sleep(200)}
+  assert(downloaded,'MP3 worker did not download: '+await evaluate("document.querySelector('.finder').innerText"))
+  const mp3=await evaluate(`(async()=>{const response=await fetch(window.__nexoraMp3Download.url),buffer=await response.arrayBuffer(),audio=new AudioContext();try{const decoded=await audio.decodeAudioData(buffer.slice(0)),data=decoded.getChannelData(0),rms=Math.sqrt(data.reduce((sum,n)=>sum+n*n,0)/data.length);return {bytes:buffer.byteLength,duration:decoded.duration,rms,name:window.__nexoraMp3Download.name}}finally{await audio.close()}})()`)
+  assert(mp3.bytes>1000&&mp3.duration>.8&&mp3.duration<1.3&&mp3.rms>.05&&mp3.name==='qa-tone.mp3','Decoded MP3 is invalid: '+JSON.stringify(mp3))
+  console.error('Nexora MP3 actual browser download and decode OK: '+JSON.stringify(mp3))
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Historial')).click()");await sleep(120)
+  assert(await evaluate("document.querySelector('.finder').innerText.includes('qa-tone.mp3')&&document.querySelector('.finder').innerText.includes('Descarga solicitada al navegador.')"),'History did not record MP3 download accurately')
+  await evaluate("window.confirm=()=>true;Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Limpiar historial')).click()");await sleep(100)
+  assert(await evaluate("document.querySelector('.finder').innerText.includes('Todavía no hay descargas registradas.')"),'History clearing failed')
+  console.error('Nexora media history OK: generated MP3 recorded and local history cleared')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Mi equipo')).click()");await sleep(100)
+  await evaluate(`(()=>{window.__nexoraMp3Download=null;const raw=atob(${JSON.stringify(toneFixture)}),data=Uint8Array.from(raw,c=>c.charCodeAt(0)),input=document.querySelector('.finder input[type=file]'),dt=new DataTransfer();dt.items.add(new File([data],'qa-video.webm',{type:'video/webm'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`)
+  ready=false
+  for(let i=0;i<40;i++){ready=await evaluate("(()=>{const b=Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Extraer y descargar MP3'));return !!b&&!b.disabled})()");if(ready)break;await sleep(150)}
+  assert(ready,'MP3 extraction not enabled for video fixture')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Extraer y descargar MP3')).click()")
+  downloaded=false
+  for(let i=0;i<100;i++){downloaded=await evaluate('!!window.__nexoraMp3Download');if(downloaded)break;await sleep(200)}
+  assert(downloaded,'Video-to-MP3 extraction failed: '+await evaluate("document.querySelector('.finder').innerText"))
+  const extracted=await evaluate(`(async()=>{const buffer=await(await fetch(window.__nexoraMp3Download.url)).arrayBuffer(),audio=new AudioContext();try{const decoded=await audio.decodeAudioData(buffer.slice(0)),samples=decoded.getChannelData(0);return {name:window.__nexoraMp3Download.name,bytes:buffer.byteLength,rms:Math.sqrt(samples.reduce((s,x)=>s+x*x,0)/samples.length)}}finally{await audio.close()}})()`)
+  assert(extracted.name==='qa-video.mp3'&&extracted.bytes>1000&&extracted.rms>.01,'Video extraction produced invalid MP3: '+JSON.stringify(extracted))
+  console.error('Nexora video to MP3 extraction OK: '+JSON.stringify(extracted))
+  const distribution=await evaluate(`(async()=>{
+   const revision=await(await fetch('/nexora-mp3/SOURCE-REVISION.txt')).text(),gpl=await(await fetch('/nexora-mp3/GPL-3.0-only.txt')).text(),lgpl=await(await fetch('/nexora-mp3/LGPL-3.0-only.txt')).text(),archive=new Uint8Array(await(await fetch('/nexora-mp3/source.tar.gz')).arrayBuffer())
+   return {revision:revision.trim(),gpl:gpl.startsWith('GNU GENERAL PUBLIC LICENSE'),lgpl:lgpl.startsWith('GNU LESSER GENERAL PUBLIC LICENSE'),archive:archive.length,magic:archive[0]===31&&archive[1]===139}
+  })()`)
+  assert(distribution.revision==='1fb0ef5fa177413107e2e107d054a9b994e3f79c'&&distribution.gpl&&distribution.lgpl&&distribution.archive>10000&&distribution.magic,'MP3 source distribution unavailable')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Por lotes')).click()");await sleep(100)
+  await evaluate(`(()=>{
+   const raw=atob(${JSON.stringify(toneFixture)}),data=Uint8Array.from(raw,c=>c.charCodeAt(0)),dt=new DataTransfer()
+   dt.items.add(new File([data],'batch-one.webm',{type:'video/webm'}));dt.items.add(new File(['invalid'],'bad.wav',{type:'audio/wav'}));dt.items.add(new File([data],'batch-two.webm',{type:'video/webm'}))
+   const input=document.querySelector('.finder input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))
+   const saved=new Map();window.__batchSaved=saved
+   window.showDirectoryPicker=async()=>({async getFileHandle(name,options){if(!options?.create&&!saved.has(name))throw new DOMException('Missing','NotFoundError');return {async createWritable(){let contents;return {async write(data){contents=data},async close(){saved.set(name,contents)},async abort(){}}},async getFile(){return saved.get(name)}}}})
+  })()`)
+  await sleep(100)
+  assert(await evaluate("(()=>{const b=Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Elegir carpeta y convertir lote'));return !!b&&!b.disabled})()"),'Batch action unavailable')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('Elegir carpeta y convertir lote')).click()")
+  let batchDone=false
+  for(let i=0;i<100;i++){batchDone=await evaluate("document.querySelector('.finder').innerText.includes('3 / 3 trabajos finalizados.')");if(batchDone)break;await sleep(200)}
+  assert(batchDone,'Batch did not finish: '+await evaluate("document.querySelector('.finder').innerText"))
+  const batch=await evaluate(`(async()=>{const outputs=[...window.__batchSaved.entries()],ac=new AudioContext();try{const results=[];for(const [name,file] of outputs){const data=await ac.decodeAudioData(await file.arrayBuffer()),samples=data.getChannelData(0);results.push({name,bytes:file.size,rms:Math.sqrt(samples.reduce((s,x)=>s+x*x,0)/samples.length)})}return results}finally{await ac.close()}})()`)
+  assert(batch.length===2&&batch.every(f=>f.bytes>1000&&f.rms>.01)&&batch[0].name.startsWith('batch-one-')&&batch[1].name.startsWith('batch-two-'),'Batch files invalid: '+JSON.stringify(batch))
+  assert(await evaluate("document.querySelector('.finder').innerText.includes('Falló')"),'Batch failure not displayed')
+  console.error('Nexora batch MP3 OK: two encoded files, one isolated failure; source archive available')
+
+
+
   console.error('Nexora responsive UI OK: 1440, 1024, 768, 390, 320; drawer, library, Viti, compact rail')
  }
  process.stdout.write(last)

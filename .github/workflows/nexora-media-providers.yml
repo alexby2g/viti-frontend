@@ -1,0 +1,22 @@
+name: Nexora public media providers
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/services/nexoraMediaFinder.js'
+      - 'scripts/check-nexora-media-providers.mjs'
+      - '.github/workflows/nexora-media-providers.yml'
+permissions:
+  contents: read
+jobs:
+  public-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify public catalog responses and CORS without production data
+        run: node scripts/check-nexora-media-providers.mjs

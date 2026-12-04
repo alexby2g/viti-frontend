@@ -221,3 +221,100 @@ test('Nexora playback uses only server-advertised renditions and preserves playe
  assert.ok(player.includes('availableQualities'))
  assert.ok(player.includes('Se recuperó la anterior'))
 })
+
+
+test('Media Finder uses approved public license metadata and direct HTTPS sources',async()=>{
+ const {commonsQuery,parseCommonsResults,safeMediaLink,mediaFormat,mediaFilename}=await import('../src/services/nexoraMediaFinder.js')
+ const q=new URL(commonsQuery('nature & water','video',40))
+ assert.equal(q.hostname,'commons.wikimedia.org');assert.equal(q.searchParams.get('gsroffset'),'40');assert.equal(q.searchParams.get('gsrsearch'),'filetype:video nature & water')
+ const entry={pageid:1,title:'File:Demo.webm',imageinfo:[{url:'https://upload.wikimedia.org/wikipedia/commons/demo.webm',descriptionurl:'https://commons.wikimedia.org/wiki/File:Demo.webm',mime:'video/webm',size:200,extmetadata:{LicenseShortName:{value:'CC BY-SA 4.0'}}}]}
+ const restricted={...entry,pageid:2,imageinfo:[{...entry.imageinfo[0],extmetadata:{LicenseShortName:{value:'All rights reserved'}}}]}
+ assert.deepEqual(parseCommonsResults({query:{pages:[entry,restricted]},continue:{gsroffset:20}},'video').items.map(x=>x.id),[1])
+ for(const url of ['http://example.org/a.mp4','https://localhost/a.mp4','https://127.0.0.1/a.mp4','https://user@example.org/a.mp4','javascript:alert(1)'])assert.throws(()=>safeMediaLink(url))
+ assert.equal(mediaFormat('audio/mpeg'),'mp3');assert.equal(mediaFormat('video/mp4'),'mp4');assert.equal(mediaFormat('text/html'),null)
+ assert.equal(mediaFilename('a/b.mp4'),'a_b.mp4')
+ assert.ok(read('src/pages/SensacionesStudioPage.vue').includes('<NexoraMediaFinder'))
+ assert.ok(read('src/components/NexoraMediaFinder.vue').includes("outputFormat:'mp4'"))
+})
+
+
+test('Media Finder adds Openverse and downloads originals with streaming rather than buffering',async t=>{
+ const {openverseQuery,parseOpenverseResults,directMediaName,streamMediaToDisk}=await import('../src/services/nexoraMediaFinder.js')
+ const q=new URL(openverseQuery('rain sounds',2))
+ assert.equal(q.hostname,'api.openverse.org');assert.equal(q.searchParams.get('license'),'cc0,pdm,by,by-sa');assert.equal(q.searchParams.get('page'),'2')
+ const item={id:'audio1',title:'Rain',creator:'Artist',license:'by',license_version:'4.0',url:'https://media.example.org/rain.mp3',foreign_landing_url:'https://example.org/rain',filetype:'mp3'}
+ assert.deepEqual(parseOpenverseResults({page:1,page_count:2,results:[item,{...item,id:'bad',license:'by-nc'}]}).items.map(i=>i.id),['audio1'])
+ assert.equal(directMediaName(item.url),'rain.mp3')
+ const written=[]
+ t.mock.method(globalThis,'fetch',async()=>new Response(new Uint8Array([1,2,3,4]),{headers:{'content-type':'audio/mpeg','content-length':'4'}}))
+ const handle={async createWritable(){return new WritableStream({write(chunk){written.push(...chunk)}})}}
+ assert.equal(await streamMediaToDisk(item.url,handle),4)
+ assert.deepEqual(written,[1,2,3,4])
+ await assert.rejects(()=>streamMediaToDisk('https://media.example.org/rain.mp4',handle),/formato/i)
+})
+test('pinned local MP3 encoder produces MPEG audio frames at all advertised bitrates',async()=>{
+ const {Mp3Encoder}=await import('@breezystack/lamejs')
+ for(const rate of [128,192,256,320]){
+  const enc=new Mp3Encoder(1,44100,rate),pcm=Int16Array.from({length:1152},(_,i)=>Math.round(Math.sin(i*440*2*Math.PI/44100)*12000))
+  const chunks=[]
+  for(let i=0;i<10;i++)chunks.push(...enc.encodeBuffer(pcm))
+  chunks.push(...enc.flush())
+  const bytes=Uint8Array.from(chunks)
+  assert.ok(bytes.length>1000);assert.equal(bytes[0],255);assert.equal(bytes[1]&0xe0,0xe0)
+ }
+})
+
+
+test('media download history is account-scoped, bounded and never retains links or tokens',async()=>{
+ const {readMediaHistory,addMediaHistory,clearMediaHistory,mediaHistoryKey}=await import('../src/services/nexoraMediaHistory.js')
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)}
+ const entry={name:'tone.mp3',kind:'mp3',state:'requested',bytes:25000,at:123,detail:'192 kbps',url:'https://example.org/private?token=secret',token:'secret'}
+ assert.equal(addMediaHistory(storage,1,entry),true)
+ assert.equal(readMediaHistory(storage,2).length,0)
+ assert.deepEqual(readMediaHistory(storage,1),[{name:'tone.mp3',kind:'mp3',state:'requested',bytes:25000,at:123,detail:'192 kbps'}])
+ assert.equal(JSON.stringify([...map.values()]).includes('secret'),false)
+ for(let i=0;i<110;i++)assert.equal(addMediaHistory(storage,1,{...entry,at:124+i}),true)
+ assert.equal(readMediaHistory(storage,1).length,100)
+ assert.equal(addMediaHistory(storage,2,{...entry,state:'saved'}),true)
+ assert.equal(clearMediaHistory(storage,1),true)
+ assert.equal(readMediaHistory(storage,1).length,0);assert.equal(readMediaHistory(storage,2).length,1)
+ assert.equal(mediaHistoryKey(undefined),null);assert.equal(addMediaHistory(null,1,entry),false)
+ map.set(mediaHistoryKey(2),'not-json');assert.deepEqual(readMediaHistory(storage,2),[])
+})
+
+
+test('Media Finder favorites preserve only source pages and are isolated per account',async()=>{
+ const {readMediaFavorites,toggleMediaFavorite}=await import('../src/services/nexoraMediaFavorites.js')
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)}
+ const item={provider:'commons',id:12,title:'Water',license:'CC BY 4.0',page:'https://commons.wikimedia.org/wiki/File:Water.webm?token=secret#private',url:'https://upload.wikimedia.org/file.webm?token=secret'}
+ assert.equal(toggleMediaFavorite(storage,1,item),true)
+ assert.equal(readMediaFavorites(storage,1)[0].page,'https://commons.wikimedia.org/wiki/File:Water.webm')
+ assert.equal(readMediaFavorites(storage,2).length,0)
+ assert.equal(JSON.stringify([...map.values()]).includes('secret'),false)
+ assert.equal(toggleMediaFavorite(storage,1,{...item,page:'https://other.example.org/a'}),false)
+ assert.equal(toggleMediaFavorite(storage,1,readMediaFavorites(storage,1)[0]),true)
+ assert.equal(readMediaFavorites(storage,1).length,0)
+ assert.equal(toggleMediaFavorite(null,1,item),false)
+})
+test('MP3 library is distributed separately from the frontend bundle',()=>{
+ const prepare=read('scripts/prepare-nexora-mp3.mjs'),service=read('src/services/nexoraMp3.js'),pkg=JSON.parse(read('package.json'))
+ assert.ok(prepare.includes("copyFileSync(resolve(root,'dist/lamejs.js')"))
+ assert.ok(prepare.includes("from './lamejs.js'"))
+ assert.ok(service.includes("new Worker('/nexora-mp3/worker.js'"))
+ assert.equal(pkg.scripts.prebuild,'node scripts/prepare-nexora-mp3.mjs')
+})
+
+
+test('Media Finder batch isolates errors and processes one file at a time without overwrite names',async()=>{
+ const {makeMediaBatch,runMediaBatch,mediaBatchOutputName}=await import('../src/services/nexoraMediaBatch.js')
+ const file=name=>new File([new Uint8Array([1,2,3])],name,{type:'audio/wav'})
+ const id='11111111-1111-4111-8111-111111111111',jobs=makeMediaBatch([file('a.wav'),file('b.wav'),file('a.wav')],'mp3')
+ let active=0,peak=0
+ await runMediaBatch(jobs,{format:'mp3',batchId:id,process:async(input,name,{onProgress})=>{active++;peak=Math.max(peak,active);try{onProgress(.5);await Promise.resolve();if(input.name==='b.wav')throw Error('fixture error');assert.ok(name.endsWith('.mp3'));return {bytes:300}}finally{active--}}})
+ assert.equal(peak,1);assert.deepEqual(jobs.map(j=>j.status),['saved','failed','saved']);assert.notEqual(jobs[0].output,jobs[2].output);assert.ok(jobs.every(j=>j.file===null))
+ const controller=new AbortController(),cancelled=makeMediaBatch([file('a.wav'),file('b.wav')],'mp3')
+ await runMediaBatch(cancelled,{format:'mp3',batchId:id,signal:controller.signal,process:async()=>{controller.abort();throw Error('cancel')}})
+ assert.deepEqual(cancelled.map(j=>j.status),['cancelled','cancelled']);assert.ok(cancelled.every(j=>j.file===null))
+ assert.throws(()=>makeMediaBatch(Array(13).fill(file('a.wav')),'mp3'))
+ assert.throws(()=>mediaBatchOutputName('a.wav','mp3',1,'bad'))
+})

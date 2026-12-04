@@ -63,6 +63,7 @@ check_page(){
   local console="$TMP/viti-flow-${name}-chrome.log"
   echo "Comprobando $name → $url"
   CHROME_BIN="$CHROME_BIN" node scripts/browser-page-ready.mjs "$url" "$@" >"$file" 2>"$console" || fail_smoke "Chrome no pudo abrir $name ($url) | $(console_summary "$console")"
+  if [[ "$name" == "nexora-responsive" ]]; then grep -F "Nexora MP3 actual browser download and decode OK:" "$console"; fi
   for text in "$@"; do
     if ! grep -Fq "$text" "$file"; then
       local summary chrome_summary
