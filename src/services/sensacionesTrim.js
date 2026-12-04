@@ -4,8 +4,10 @@ import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSe
 import {mixSoundCues} from './nexoraAssets'
 import {longSingleRange,longExportLimit,createLongChunkSink,validateLongCreative} from './nexoraLongExport'
 import {releaseGpuCubeLut} from './nexoraGpuCubeLut.js'
-const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
-export function trimMime(quality=720){const candidates=quality===2160?['video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:choices;return typeof MediaRecorder!=='undefined'?candidates.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
+// Prefer the WebM encoders verified by Nexora's browser media pipeline.
+// A fixed AVC level can be reported supported yet fail to encode the requested dimensions.
+const choices=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4']
+export function trimMime(quality=720){const candidates=quality===2160?['video/webm;codecs=vp9,opus','video/mp4','video/webm;codecs=vp8,opus','video/webm']:choices;return typeof MediaRecorder!=='undefined'?candidates.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
 export function canTrim(){
   return typeof MediaRecorder!=='undefined' && !!HTMLCanvasElement.prototype.captureStream && choices.some(t=>MediaRecorder.isTypeSupported(t))
 }
