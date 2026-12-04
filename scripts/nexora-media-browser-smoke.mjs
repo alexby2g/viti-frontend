@@ -96,7 +96,9 @@ async function browserCheck(){
  const input=new File([await (await fetch('/red.webm')).blob()],'red.webm',{type:'video/webm'})
  const qualityExports=[]
  for(const [quality,width] of [[360,640],[480,854],[720,1280],[1080,1920]]){
-  const edited=await renderTrim({source:input,start:0,end:.65,maxHeight:quality,silent:true,options:{format:'wide',fit:'cover',...(quality===360?{colorLab:{lut,intensity:1}}:{})}})
+  let edited
+  try{edited=await renderTrim({source:input,start:0,end:.65,maxHeight:quality,silent:true,options:{format:'wide',fit:'cover',...(quality===360?{colorLab:{lut,intensity:1}}:{})}})}
+  catch(e){throw Error('Export '+quality+'p failed: '+e.message,{cause:e})}
   assert(edited.size>100,'Empty export at '+quality+'p')
   const editedUrl=URL.createObjectURL(edited);let player
   try{
