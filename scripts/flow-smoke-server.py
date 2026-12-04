@@ -5,6 +5,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT=pathlib.Path.cwd()/"dist"/"spa"
 PORT=int(os.environ.get("VITI_FLOW_SMOKE_PORT","4174"))
 TOKEN="e2e-token-viti"
+GOOGLE_KEY="fixtureKey12345678901234567890"
+GOOGLE_SAVED=False
+GOOGLE_PATH="/api/v1/sensaciones/studio/integrations/google"
 PLAN={"id":1,"codigo":"basico-1800","nombre":"VITI Inicial","descripcion":"Plan E2E","precio_proyecto":1800,"precio_mensual":89,"precio_anual":890,"dias_prueba":14,"modulos":[],"max_usuarios":3,"max_aplicaciones":1}
 PUBLIC_DATA={"data":{"id":999,"codigo":"SOL-E2E","estado":"borrador","draft_revision":0,"titulo":"Sistema demo VITI","resumen":"Prueba E2E","plan_viti_id":1,"forma_pago_preferida":"50_50","frecuencia_suscripcion_preferida":"mensual","declaracion_aceptada":False,"declaracion_nombre":"Cliente E2E","declaracion_fecha":"2026-08-13","acuerdo_comercial_requerido":True,"acuerdo_comercial_aceptado":False,"acuerdo_comercial_nombre":"Cliente E2E","acuerdo_comercial_fecha":"2026-08-13","cliente":{"id":1,"nombre":"Cliente E2E","telefono":"70000000","whatsapp":"70000000","ciudad":"Santa Cruz","direccion":"Zona E2E"},"empresa":{"id":1,"nombre_comercial":"Empresa E2E","actividad":"Servicios técnicos","telefono":"70000000","whatsapp":"70000000","ciudad":"Santa Cruz","direccion":"Zona E2E"},"cuestionario":{"id":1,"secciones":[{"id":1,"nombre":"Configuración","preguntas":[{"id":12,"numero":12,"pregunta":"¿Cuántas personas usarán el sistema?","tipo":"numero","ayuda":None,"opciones":[]},{"id":17,"numero":17,"pregunta":"¿Qué funciones necesitas?","tipo":"seleccion_multiple","ayuda":None,"opciones":["Registro de clientes","Órdenes de trabajo","Agenda o calendario","Otro"]}]}]},"respuestas":[],"plan_viti":PLAN,"planes_disponibles":[PLAN]}}
 ADMIN_USER={"id":77,"nombre":"Super","apellido":"Admin","usuario":"superadmin_e2e","rol":"superadmin","estado":"activo","cliente_id":None,"foto_url":None}
@@ -30,10 +33,31 @@ class Handler(BaseHTTPRequestHandler):
         referer=self.headers.get("Referer","")
         from urllib.parse import urlsplit
         return urlsplit(referer).path in ("/", "/viti", "/login", "/registro", "/solicitud", "/acceso")
+    # A fixed fake key only; never read or persist real credentials.
+    def google_status(self):
+        return self.send_json({"available":True,"configured":GOOGLE_SAVED,"updated_at":None})
+    def do_PUT(self):
+        global GOOGLE_SAVED
+        if self.path!=GOOGLE_PATH: return self.send_json({"message":"Endpoint no simulado"},404)
+        try: data=json.loads(self.rfile.read(int(self.headers.get("Content-Length","0"))))
+        except (ValueError,TypeError): return self.send_json({"message":"Invalid fixture"},422)
+        if data.get("api_key")!=GOOGLE_KEY: return self.send_json({"message":"Invalid fixture key"},422)
+        GOOGLE_SAVED=True
+        return self.google_status()
+    def do_POST(self):
+        if self.path!=GOOGLE_PATH+"/session": return self.send_json({"message":"Endpoint no simulado"},404)
+        return self.send_json({"configured":True,"api_key":GOOGLE_KEY} if GOOGLE_SAVED else {"configured":False})
+    def do_DELETE(self):
+        global GOOGLE_SAVED
+        if self.path!=GOOGLE_PATH: return self.send_json({"message":"Endpoint no simulado"},404)
+        GOOGLE_SAVED=False
+        return self.google_status()
     def do_GET(self):
         path=self.path.split("?",1)[0]
         if path==f"/api/v1/publico/solicitudes/{TOKEN}": return self.send_json(PUBLIC_DATA)
         if path in ("/api/health","/api/health/"): return self.send_json({"status":"ok"})
+        if path==GOOGLE_PATH: return self.google_status()
+        if path=="/sanctum/csrf-cookie": return self.send_json({})
         if path=="/api/v1/setup/status": return self.send_json({"requiere_configuracion":False})
         if path=="/api/v1/auth/status":
             if self.public_mode(): return self.send_json({"autenticado":False,"usuario":None})
