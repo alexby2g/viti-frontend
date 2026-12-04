@@ -24,8 +24,8 @@
    <video v-if="file.type.startsWith('video/')" :src="previewUrl" controls playsinline preload="metadata" @loadedmetadata="duration=$event.target.duration"/>
    <audio v-else :src="previewUrl" controls preload="metadata" @loadedmetadata="duration=$event.target.duration"/>
    <div class="finder-actions"><q-btn unelevated color="deep-orange" no-caps icon="download" :label="'Descargar '+(mediaFormat(file.type)||'original').toUpperCase()" :disable="busy" @click="download(file)"/><q-btn outline color="deep-orange" no-caps icon="content_cut" label="Enviar a Video Lab" :disable="busy||!editorCompatible" @click="$emit('edit',file)"/></div>
-   <div v-if="file.type.startsWith('video/')" class="finder-actions"><q-select dark dense outlined v-model="quality" label="Resolución MP4" emit-value map-options :options="qualityOptions" :disable="busy"/><q-btn outline color="deep-orange" no-caps label="Convertir y descargar MP4" :disable="busy||!mp4Supported||!Number.isFinite(duration)||duration<.5||duration>300" @click="convertMp4"/></div>
-   <p v-if="file.type.startsWith('video/')">Conversión MP4 local de hasta 5 minutos, si el navegador dispone de codificador MP4. La descarga del original no cambia su formato.</p>
+   <div v-if="file.type.startsWith('video/')" class="finder-actions"><q-select dark dense outlined v-model="quality" label="Resolución MP4" emit-value map-options :options="qualityOptions" :disable="busy"/><q-btn outline color="deep-orange" no-caps label="Convertir y descargar MP4" :disable="busy||!mp4Supported||!Number.isFinite(duration)||duration<.5||duration>300" @click="convertMp4"/><q-btn v-if="diskSupported" outline color="deep-orange" no-caps icon="save" label="MP4 directo a disco" :disable="busy||!mp4Supported||!Number.isFinite(duration)||duration<.5||duration>longExportLimit" @click="convertLongMp4"/></div>
+   <p v-if="file.type.startsWith('video/')">Conversión MP4 local de hasta 5 minutos en memoria o 30 minutos directo a disco en navegadores compatibles. Se conserva el original.</p>
    <div class="finder-actions"><q-select dark dense outlined v-model="audioRate" label="Calidad MP3" emit-value map-options :options="[128,192,256,320].map(n=>({label:n+' kbps',value:n}))" :disable="busy"/><q-btn outline color="deep-orange" no-caps icon="music_note" label="Extraer y descargar MP3" :disable="busy||!mp3Eligible" @click="convertMp3"/></div>
    <p>MP3 local: hasta 128 MiB y 20 minutos, audio mono o estéreo decodificable. No se sube al servidor. <a href="/nexora-media-licenses.txt" target="_blank" rel="noopener noreferrer">Licencia del codificador</a>.</p>
    <p v-if="diskSupported">Los enlaces directos compatibles se pueden guardar sin cargar el archivo entero en memoria. La capacidad depende de tu disco y del proveedor.</p>
@@ -37,6 +37,7 @@
 import {ref,computed,onBeforeUnmount} from 'vue'
 import {commonsQuery,parseCommonsResults,safeMediaLink,fetchMediaFile,mediaFormat,mediaLocalLimit,mediaFilename,openverseQuery,parseOpenverseResults,directMediaName,streamMediaToDisk} from '../services/nexoraMediaFinder.js'
 import {renderTrim} from '../services/sensacionesTrim.js'
+import {createLongChunkSink,verifyLongFile,inspectLongVideo,longExportLimit} from '../services/nexoraLongExport.js'
 import {encodeMp3,mp3InputLimit,mp3DurationLimit} from '../services/nexoraMp3.js'
 defineEmits(['edit','library'])
 const provider=ref('commons'),audioRate=ref(192),mode=ref('search'),query=ref(''),kind=ref('video'),items=ref([]),next=ref(null),searched=ref(false),link=ref(''),authorized=ref(false)
@@ -89,6 +90,21 @@ function convertMp3(){return run(async signal=>{
  const original=file.value;indeterminate.value=false;status.value='Extrayendo audio y codificando MP3…'
  const result=await encodeMp3(original,{duration:duration.value,bitrate:audioRate.value,signal,onProgress:p=>{progress.value=p}})
  if(!disposed&&!signal.aborted){download(result);status.value='MP3 generado · '+bytes(result.size)+'. Revisa tu descarga.'}
+})}
+function convertLongMp4(){return run(async signal=>{
+ const original=file.value,seconds=duration.value
+ if(!original||!diskSupported||!mp4Supported||!Number.isFinite(seconds)||seconds<.5||seconds>longExportLimit)throw Error('MP4 directo a disco no disponible.')
+ const name=mediaFilename(original.name).replace(/\.[^.]+$/,'')+'-'+quality.value+'p.mp4'
+ const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'Video MP4',accept:{'video/mp4':['.mp4']}}]})
+ const writer=await handle.createWritable(),sink=createLongChunkSink(writer,{signal})
+ try{
+  indeterminate.value=false;status.value='Convirtiendo MP4 directo a disco. Mantén la pestaña visible.'
+  const result=await renderTrim({source:original,start:0,end:seconds,maxHeight:quality.value,outputFormat:'mp4',diskSink:sink,signal,onProgress:p=>{progress.value=p}})
+  if(result.type!=='video/mp4')throw Error('El codificador no generó MP4.')
+  const saved=await verifyLongFile(handle,result.bytes)
+  await inspectLongVideo(saved,seconds,{signal})
+  if(!disposed)status.value='MP4 guardado y verificado: '+bytes(result.bytes)
+ }catch(e){try{await sink.abort()}catch{/* writer may be closed */}throw e}
 })}
 function convertMp4(){return run(async signal=>{
  const original=file.value
