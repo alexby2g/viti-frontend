@@ -7,7 +7,7 @@
     <q-input v-model="key" dark outlined type="password" autocomplete="off" label="Clave de YouTube Data API" :disable="busy||saving" @update:model-value="connection='unchecked'"/>
     <div class="google-actions"><q-btn unelevated color="deep-orange" no-caps icon="save" label="Guardar clave en mi cuenta" :disable="busy||saving||!keyReady||!available" @click="saveKey"/><q-btn outline color="deep-orange" no-caps label="Verificar conexión" :disable="busy||saving||!keyReady" @click="verifyConnection"/><q-btn v-if="saved" flat no-caps label="Eliminar clave guardada" :disable="busy||saving" @click="removeSavedKey"/></div>
     <p v-if="configMessage" role="status">{{configMessage}}</p>
-    <div class="google-actions"><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">Activar YouTube Data API v3</a><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Crear o restringir clave</a><q-btn flat no-caps label="Quitar clave" :disable="busy" @click="clearKey"/></div>
+    <div class="google-actions"><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">Activar YouTube Data API v3</a><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Crear o restringir clave</a><q-btn flat no-caps label="Quitar clave de esta sesión" :disable="busy||saving" @click="clearKey"/></div>
     <p>Restricción HTTP recomendada: {{origin}}/*. Guarda únicamente una clave de navegador restringida. Se cifra en el servidor por cuenta; se recupera en memoria durante tu sesión. No se guarda en el almacenamiento local del navegador.</p>
    </div>
   </q-expansion-item>
@@ -70,7 +70,8 @@ async function loadSaved(){
 async function saveKey(){
  if(saving.value||busy.value||!available.value||!keyReady.value)return
  saving.value=true;configMessage.value=''
- try{await initCsrf();const {data}=await api.put(endpoint,{api_key:key.value.trim()});if(!disposed){saved.value=data.configured===true;configMessage.value=saved.value?'Clave guardada de forma cifrada en tu cuenta.':'No se confirmó el guardado.'}}
+ const credential=key.value.trim()
+ try{await initCsrf();if(disposed)return;const {data}=await api.put(endpoint,{api_key:credential});if(!disposed){saved.value=data.configured===true;configMessage.value=saved.value?'Clave guardada de forma cifrada en tu cuenta.':'No se confirmó el guardado.'}}
  catch{if(!disposed)configMessage.value='No se pudo guardar la clave. Revisa la sesión e inténtalo nuevamente.'}
  finally{if(!disposed)saving.value=false}
 }
@@ -89,6 +90,7 @@ async function verifyConnection(){
   const params=new URLSearchParams({part:'id',id:'jNQXAC9IVRw',key:current.trim()})
   const response=await fetch('https://www.googleapis.com/youtube/v3/videos?'+params,{credentials:'omit',referrerPolicy:'strict-origin-when-cross-origin',redirect:'error',signal:controller.signal})
   if(!response.ok)throw Error('Google no aceptó la solicitud.')
+  const data=await response.json();if(!Array.isArray(data?.items))throw Error('Respuesta de Google inválida.')
   if(!disposed){connection.value='connected';configMessage.value='Google aceptó la solicitud de comprobación.'}
  }catch{if(!disposed){connection.value='failed';configMessage.value='Verifica las restricciones, la API habilitada y la cuota en Google Cloud.'}}
  finally{controller=null;if(!disposed)saving.value=false}
