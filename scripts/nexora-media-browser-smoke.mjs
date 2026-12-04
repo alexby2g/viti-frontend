@@ -49,6 +49,18 @@ async function browserCheck(){
  assert(pixel(lc,4,8).join(',')==='32,64,128,255','Zero LUT intensity changed photo')
  assert(pixel(sc,4,8).join(',')==='32,64,128,255','LUT modified source')
  console.log('Color Lab photo LUT: preview, PNG, alpha, original and zero intensity verified')
+ const {drawComposition}=await moduleAt('/src/services/sensacionesComposition.js')
+ const videoFrame=canvas(32,16,'#204080'),videoOut=canvas(32,32),vc=videoOut.getContext('2d')
+ drawComposition(vc,videoFrame,{fit:'contain',colorLab:{lut,intensity:1}})
+ assert(pixel(vc,16,16).join(',')==='223,191,127,255','Video LUT changed RGB incorrectly')
+ assert(pixel(vc,16,1).join(',')==='0,0,0,255','Video LUT altered letterboxing')
+ drawComposition(vc,videoFrame,{fit:'contain',colorLab:{lut,intensity:0}})
+ assert(pixel(vc,16,16).join(',')==='32,64,128,255','Zero video LUT intensity changed footage')
+ drawComposition(vc,videoFrame,{fit:'contain'})
+ assert(pixel(vc,16,16).join(',')==='32,64,128,255','Legacy video render changed')
+ const oversized=canvas(1280,721)
+ let blocked=false;try{drawComposition(oversized.getContext('2d'),videoFrame,{fit:'cover',colorLab:{lut,intensity:1}})}catch{blocked=true}
+ assert(blocked,'Video LUT exceeded CPU resolution limit')
  const s={template:'before-after',split:.5,before:'',after:'',strength:0}
  drawMultiPhoto(ctx,[red,blue],s)
  const png=await encode(c,'image/png'),jpg=await encode(c,'image/jpeg')
@@ -98,7 +110,7 @@ async function browserCheck(){
   try{overlayPlayer=await open(overlayUrl);const frame=canvas(320,320),fc=frame.getContext('2d');fc.drawImage(overlayPlayer,0,0,320,320);const mark=pixel(fc,80,80),bar=pixel(fc,200,8),clear=pixel(fc,200,45);assert(mark[1]>mark[0]*1.1,'Video export omitted sticker overlay');assert(bar[0]+bar[1]+bar[2]<clear[0]+clear[1]+clear[2],'Video export omitted texture effect')}
   finally{overlayPlayer?.pause();overlayPlayer?.removeAttribute('src');overlayPlayer?.load();URL.revokeObjectURL(overlayUrl)}
  }finally{overlayVideos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
- return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified',photoLut:'verified'}
+ return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified',photoLut:'verified',videoLutCompositor:'verified'}
 }
 try{
  server=createServer(async(req,res)=>{
