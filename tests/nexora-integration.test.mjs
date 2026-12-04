@@ -188,3 +188,15 @@ test('full photo folder backup restores original, export and LUT together',async
  assert.deepEqual(await photoSourceIdentity(result.sourceFile),source)
  assert.deepEqual([...new Uint8Array(await result.editedFile.arrayBuffer())],[5,6,7])
 })
+
+
+test('video LUT project roundtrip validates version and preserves intensity',async()=>{
+ const {prepareVideoLut,readVideoLutProject}=await import('../src/services/nexoraCubeLut.js')
+ const raw={name:'cine.cube',text:cubeText(),intensity:41}
+ const restored=readVideoLutProject(JSON.parse(JSON.stringify({format:'sensaciones-video-lab-v2',colorLab:raw})))
+ assert.equal(restored.intensity,41);assert.equal(restored.text,raw.text);assert.equal(restored.lut.size,2)
+ assert.equal(readVideoLutProject({format:'sensaciones-video-lab-v1'}),null)
+ assert.throws(()=>readVideoLutProject({format:'sensaciones-video-lab-v1',colorLab:raw}))
+ assert.throws(()=>readVideoLutProject({format:'sensaciones-video-lab-v2'}))
+ assert.throws(()=>prepareVideoLut({...raw,intensity:101}))
+})
