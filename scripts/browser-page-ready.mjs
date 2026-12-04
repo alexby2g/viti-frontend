@@ -189,8 +189,13 @@ try{
   console.error('Nexora visual search and one-click result MP3 OK: '+JSON.stringify(direct))
   await call('Network.enable')
   await call('Network.setBlockedURLs',{urls:['https://www.youtube-nocookie.com/*','https://i.ytimg.com/*']})
-  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('YouTube / Google')).click()");await sleep(100)
-  assert(await visible('.google-media'),'Google media tab missing')
+  let googleTabReady=false
+  for(let i=0;i<40;i++){googleTabReady=await evaluate("(()=>{const b=Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.trim()==='YouTube / Google');return !!b&&!b.disabled})()");if(googleTabReady)break;await sleep(100)}
+  assert(googleTabReady,'Google tab button unavailable after conversion')
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.trim()==='YouTube / Google').click()")
+  let googleTabVisible=false
+  for(let i=0;i<40;i++){googleTabVisible=await visible('.google-media');if(googleTabVisible)break;await sleep(100)}
+  assert(googleTabVisible,'Google media tab missing: '+await evaluate("document.querySelector('.finder')?.innerText")+'; browser exceptions: '+errors.slice(-5).join(' | '))
   await evaluate(`(()=>{const inputs=document.querySelectorAll('.google-media input');const paste=inputs[inputs.length-1];paste.value='https://youtu.be/abcDEF123_4';paste.dispatchEvent(new Event('input',{bubbles:true}));document.querySelectorAll('.google-media form')[1].dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()`);await sleep(150)
   assert(await evaluate("document.querySelector('.google-player iframe')?.getAttribute('src')==='https://www.youtube-nocookie.com/embed/abcDEF123_4?rel=0'"),'Official player did not open without API key')
   await evaluate(`(()=>{document.querySelector('[aria-label="Cerrar reproductor"]').click();const real=window.fetch.bind(window);window.fetch=async(url,options)=>{const u=String(url);if(u.startsWith('https://www.googleapis.com/youtube/v3/search?'))return Response.json({items:[{id:{videoId:'abcDEF123_4'},snippet:{title:'QA artista',channelTitle:'Canal QA'}}],nextPageToken:'next'});if(u.startsWith('https://www.googleapis.com/youtube/v3/videos?'))return Response.json({items:[{id:'abcDEF123_4',contentDetails:{duration:'PT3M5S'},status:{embeddable:true}}]});return real(url,options)};const key=document.querySelector('.google-media input[type=password]');key.value='fixtureKey12345678901234567890';key.dispatchEvent(new Event('input',{bubbles:true}));const input=document.querySelector('.google-search input');input.value='QA artista';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.google-search').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()`)
