@@ -318,3 +318,23 @@ test('Media Finder batch isolates errors and processes one file at a time withou
  assert.throws(()=>makeMediaBatch(Array(13).fill(file('a.wav')),'mp3'))
  assert.throws(()=>mediaBatchOutputName('a.wav','mp3',1,'bad'))
 })
+
+
+test('Media Finder visual metadata and format actions reflect real source files',async()=>{
+ const {commonsQuery,parseCommonsResults,parseOpenverseResults,mediaResultFormats,mediaTime,mediaThumbnail}=await import('../src/services/nexoraMediaFinder.js')
+ assert.equal(new URL(commonsQuery('artist')).searchParams.get('iiurlwidth'),'320')
+ const video=parseCommonsResults({query:{pages:[{pageid:7,title:'File:Concert.webm',imageinfo:[{url:'https://upload.wikimedia.org/concert.webm',descriptionurl:'https://commons.wikimedia.org/wiki/File:Concert.webm',thumburl:'https://upload.wikimedia.org/concert.jpg',mime:'video/webm',extmetadata:{LicenseShortName:{value:'CC BY 4.0'}}}]}]}},'video').items[0]
+ assert.equal(video.thumbnail,'https://upload.wikimedia.org/concert.jpg');assert.deepEqual(mediaResultFormats(video,true),['mp4','mp3']);assert.deepEqual(mediaResultFormats(video,false),['mp3'])
+ const audio=parseOpenverseResults({results:[{id:'audio-7',title:'Concert',license:'by',license_version:'4.0',url:'https://media.example.org/a.mp3',foreign_landing_url:'https://example.org/a',filetype:'mp3',thumbnail:'https://api.openverse.org/v1/audio/audio-7/thumb/',duration:185000}]}).items[0]
+ assert.equal(audio.mime,'audio/mpeg');assert.equal(audio.duration,185);assert.equal(mediaTime(audio.duration),'3:05');assert.ok(audio.thumbnail);assert.deepEqual(mediaResultFormats(audio,true),['mp3'])
+ assert.equal(mediaThumbnail('https://other.example.org/a.jpg','upload.wikimedia.org'),null)
+ assert.equal(mediaTime(null),'');assert.equal(mediaTime(3661),'1:01:01')
+})
+test('Media Finder direct access follows provider redirects with omitted credentials and explains blocked access',async t=>{
+ const {fetchMediaFile}=await import('../src/services/nexoraMediaFinder.js')
+ const mock=t.mock.method(globalThis,'fetch',async(url,options)=>{assert.equal(options.credentials,'omit');assert.equal(options.redirect,'follow');return new Response(new Uint8Array([1,2,3]),{headers:{'content-type':'audio/mpeg'}})})
+ const file=await fetchMediaFile('https://media.example.org/audio',{name:'Song'})
+ assert.equal(file.name,'Song.mp3');assert.equal(file.size,3)
+ mock.mock.mockImplementation(async()=>{throw new TypeError('Failed to fetch')})
+ await assert.rejects(()=>fetchMediaFile('https://media.example.org/audio'),/CORS/)
+})
