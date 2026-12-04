@@ -73,7 +73,7 @@ async function browserCheck(suite){
  releaseGpuCubeLut(gpuCtx)
  const {renderTrim}=await moduleAt('/src/services/sensacionesTrim.js')
  const input=new File([await (await fetch('/red.webm')).blob()],'red.webm',{type:'video/webm'})
- const qualityExports=[]
+ const qualityExports=[],playbackFiles=[]
  for(const [quality,width] of [[360,640],[480,854],[720,1280],[1080,1920]]){
   let edited
   try{edited=await renderTrim({source:input,start:0,end:.65,maxHeight:quality,silent:true,options:{format:'wide',fit:'cover',...(quality===360?{colorLab:{lut,intensity:1}}:{})}})}
@@ -84,10 +84,18 @@ async function browserCheck(suite){
    player=await open(editedUrl)
    assert(player.videoWidth===width&&player.videoHeight===quality,'Wrong exported dimensions at '+quality+'p: '+player.videoWidth+'x'+player.videoHeight)
    if(quality===360){const resultCanvas=canvas(32,32),rc=resultCanvas.getContext('2d');rc.drawImage(player,0,0,32,32);const sample=pixel(rc,16,16);assert(sample[1]>sample[0]+40&&sample[2]>sample[0]+40,'LUT not present in exported video')}
-   qualityExports.push({quality,width,height:player.videoHeight,bytes:edited.size})
+   qualityExports.push({quality,width,height:player.videoHeight,bytes:edited.size});if(quality===360||quality===720)playbackFiles.push(edited)
   }finally{player?.pause();player?.removeAttribute('src');player?.load();URL.revokeObjectURL(editedUrl)}
  }
- return {photoLut:'verified',videoLutCompositor:'verified',lutGpu:lutGpu?'WebGL2 verified':'CPU fallback',qualityExports}
+ const {loadPlaybackSource,capturePlaybackState,restorePlaybackState}=await moduleAt('/src/services/nexoraPlaybackQuality.js')
+ const playbackUrls=playbackFiles.map(file=>URL.createObjectURL(file));let player
+ try{
+  player=await open(playbackUrls[0]);player.currentTime=.25;player.volume=.4;player.playbackRate=1.5
+  const state=capturePlaybackState(player)
+  await loadPlaybackSource(player,playbackUrls[1]);restorePlaybackState(player,state)
+  assert(player.videoHeight===720&&Math.abs(player.currentTime-.25)<.08&&player.paused&&player.playbackRate===1.5&&Math.abs(player.volume-.4)<.01,'Playback quality switch did not preserve state')
+ }finally{player?.pause();player?.removeAttribute('src');player?.load();playbackUrls.forEach(url=>URL.revokeObjectURL(url))}
+ return {photoLut:'verified',videoLutCompositor:'verified',lutGpu:lutGpu?'WebGL2 verified':'CPU fallback',qualityExports,playbackSwitch:'verified'}
  }
  const s={template:'before-after',split:.5,before:'',after:'',strength:0}
  drawMultiPhoto(ctx,[red,blue],s)
