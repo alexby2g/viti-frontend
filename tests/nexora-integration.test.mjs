@@ -281,3 +281,25 @@ test('media download history is account-scoped, bounded and never retains links 
  assert.equal(mediaHistoryKey(undefined),null);assert.equal(addMediaHistory(null,1,entry),false)
  map.set(mediaHistoryKey(2),'not-json');assert.deepEqual(readMediaHistory(storage,2),[])
 })
+
+
+test('Media Finder favorites preserve only source pages and are isolated per account',async()=>{
+ const {readMediaFavorites,toggleMediaFavorite}=await import('../src/services/nexoraMediaFavorites.js')
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)}
+ const item={provider:'commons',id:12,title:'Water',license:'CC BY 4.0',page:'https://commons.wikimedia.org/wiki/File:Water.webm?token=secret#private',url:'https://upload.wikimedia.org/file.webm?token=secret'}
+ assert.equal(toggleMediaFavorite(storage,1,item),true)
+ assert.equal(readMediaFavorites(storage,1)[0].page,'https://commons.wikimedia.org/wiki/File:Water.webm')
+ assert.equal(readMediaFavorites(storage,2).length,0)
+ assert.equal(JSON.stringify([...map.values()]).includes('secret'),false)
+ assert.equal(toggleMediaFavorite(storage,1,{...item,page:'https://other.example.org/a'}),false)
+ assert.equal(toggleMediaFavorite(storage,1,readMediaFavorites(storage,1)[0]),true)
+ assert.equal(readMediaFavorites(storage,1).length,0)
+ assert.equal(toggleMediaFavorite(null,1,item),false)
+})
+test('MP3 library is distributed separately from the frontend bundle',()=>{
+ const prepare=read('scripts/prepare-nexora-mp3.mjs'),service=read('src/services/nexoraMp3.js'),pkg=JSON.parse(read('package.json'))
+ assert.ok(prepare.includes("copyFileSync(resolve(root,'dist/lamejs.js')"))
+ assert.ok(prepare.includes("from './lamejs.js'"))
+ assert.ok(service.includes("new Worker('/nexora-mp3/worker.js'"))
+ assert.equal(pkg.scripts.prebuild,'node scripts/prepare-nexora-mp3.mjs')
+})
