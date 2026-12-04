@@ -338,3 +338,35 @@ test('Media Finder direct access follows provider redirects with omitted credent
  mock.mock.mockImplementation(async()=>{throw new TypeError('Failed to fetch')})
  await assert.rejects(()=>fetchMediaFile('https://media.example.org/audio'),/CORS/)
 })
+
+
+test('Nexora Google media uses official YouTube URLs and validates video IDs',async()=>{
+ const {youtubeId,youtubeWatch,youtubeEmbed,youtubeKeyValid,youtubeDuration,googleMediaSearch,youtubeSearchUrl,parseYouTubeResults}=await import('../src/services/nexoraYouTube.js')
+ const id='abcDEF123_4',key='fixtureKey12345678901234567890'
+ for(const url of [id,'https://youtu.be/'+id,'https://www.youtube.com/watch?v='+id,'https://www.youtube.com/shorts/'+id])assert.equal(youtubeId(url),id)
+ for(const url of ['https://youtube.com.example.org/watch?v='+id,'https://evil.example.org/'+id,'javascript:alert(1)','http://youtu.be/'+id,'https://user@youtu.be/'+id])assert.equal(youtubeId(url),null)
+ assert.equal(youtubeWatch(id),'https://www.youtube.com/watch?v='+id)
+ assert.equal(youtubeEmbed(id),'https://www.youtube-nocookie.com/embed/'+id+'?rel=0')
+ assert.throws(()=>youtubeEmbed('https://youtu.be/'+id))
+ assert.equal(youtubeKeyValid('short'),false)
+ const search=new URL(youtubeSearchUrl('Juan Gabriel & concierto',key,'token'))
+ assert.equal(search.hostname,'www.googleapis.com');assert.equal(search.searchParams.get('q'),'Juan Gabriel & concierto');assert.equal(search.searchParams.get('type'),'video');assert.equal(search.searchParams.get('videoEmbeddable'),'true')
+ assert.equal(youtubeDuration('PT1H2M3S'),3723);assert.equal(youtubeDuration('PT0S'),null)
+ assert.equal(new URL(googleMediaSearch('artist','images')).searchParams.get('tbm'),'isch')
+ const r=parseYouTubeResults({items:[{id:{videoId:id},snippet:{title:'Video &amp; music',channelTitle:'Artist',thumbnails:{medium:{url:'https://evil.example.org/image.jpg'}}}},{id:{videoId:'invalid'},snippet:{}}],nextPageToken:'next'})
+ assert.equal(r.items.length,1);assert.equal(r.items[0].title,'Video & music');assert.equal(r.items[0].thumbnail,'https://i.ytimg.com/vi/'+id+'/hqdefault.jpg');assert.equal(r.next,'next')
+})
+test('YouTube search fetches duration and rejects non-embeddable results without exposing API errors',async t=>{
+ const {searchYouTube}=await import('../src/services/nexoraYouTube.js')
+ const a='abcDEF123_4',b='xyzDEF123_4',key='fixtureKey12345678901234567890'
+ const mock=t.mock.method(globalThis,'fetch',async(url,options)=>{
+  assert.equal(options.credentials,'omit');assert.equal(new URL(url).hostname,'www.googleapis.com')
+  return Response.json(url.includes('/search?')?{items:[a,b].map(id=>({id:{videoId:id},snippet:{title:'Video',channelTitle:'Artist'}}))}:{items:[{id:a,contentDetails:{duration:'PT3M5S'},status:{embeddable:true}},{id:b,status:{embeddable:false}}]})
+ })
+ const result=await searchYouTube('video',key)
+ assert.equal(result.items.length,1);assert.equal(result.items[0].duration,185)
+ mock.mock.mockImplementation(async()=>new Response('secret diagnostic',{status:403}))
+ await assert.rejects(()=>searchYouTube('video',key),/cuota/)
+ const component=read('src/components/NexoraGoogleMedia.vue')
+ assert.ok(component.includes('youtubeEmbed(selected.id)'));assert.ok(!component.includes('localStorage'));assert.ok(!component.includes('downloadResult'))
+})
