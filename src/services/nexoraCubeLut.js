@@ -71,3 +71,15 @@ export function applyCubeLut(rgba,lut,intensity=1){
  }
  return rgba
 }
+
+export const videoLutTextLimit=8*1024*1024
+export function prepareVideoLut(raw){
+ if(!raw||typeof raw.name!=='string'||raw.name.length>255||!/\.cube$/i.test(raw.name)||typeof raw.text!=='string'||raw.text.length>videoLutTextLimit||!Number.isInteger(raw.intensity)||raw.intensity<0||raw.intensity>100)throw Error('Perfil de color de video inválido.')
+ if(new TextEncoder().encode(raw.text).byteLength>videoLutTextLimit)throw Error('El LUT supera 8 MiB.')
+ return {name:raw.name,text:raw.text,intensity:raw.intensity,lut:parseCubeLut(raw.text)}
+}
+export function readVideoLutProject(project){
+ if(project?.format==='sensaciones-video-lab-v2')return prepareVideoLut(project.colorLab)
+ if(project?.colorLab!=null)throw Error('Este formato de proyecto no admite LUT.')
+ return null
+}
