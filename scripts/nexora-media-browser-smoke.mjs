@@ -6,11 +6,13 @@ import {join,resolve} from 'node:path'
 import {createServer} from 'node:http'
 import {videoFixtures} from './fixtures/nexora-test-videos.mjs'
 import {toneFixture} from './fixtures/nexora-tone-video.mjs'
+const suite=process.argv[2]||'composition'
+if(!['composition','quality'].includes(suite))throw Error('Unknown media suite: '+suite)
 const tmp=await mkdtemp(join(tmpdir(),'nexora-media-')),root=resolve('.')
 let chrome,server,socket
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const chromeBin=process.env.CHROME_BIN||execFileSync('bash',['-c','command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser'],{encoding:'utf8'}).trim()
-async function browserCheck(){
+async function browserCheck(suite){
  // Chrome may publish the DevTools target before the document finishes navigating.
  // Wait for a real HTTP base URL so module imports never resolve against about:blank.
  let baseUrl=''
@@ -29,6 +31,8 @@ async function browserCheck(){
  const encode=(c,type)=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('Encoding failed')),type,.94))
  const pixel=(ctx,x,y)=>Array.from(ctx.getImageData(x,y,1,1).data)
  const red=canvas(160,120,'#f02020'),blue=canvas(160,120,'#2020f0'),c=canvas(320,320),ctx=c.getContext('2d')
+ if(suite==='quality'){
+ const open=async url=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=()=>reject(Error('Video fixture cannot decode'));v.src=url});return v}
  const {drawPhoto}=await moduleAt('/src/services/nexoraPhoto.js')
  const {parseCubeLut}=await moduleAt('/src/services/nexoraCubeLut.js')
  const rows=Array.from({length:8},(_,i)=>[1-(i&1),1-((i>>1)&1),1-((i>>2)&1)].join(' '))
@@ -67,31 +71,6 @@ async function browserCheck(){
  const lutGpu=tryGpuCubeLut(gpuCtx,lut,1,{x:0,y:0,width:16,height:16})
  if(gpu2){assert(lutGpu,'WebGL2 LUT failed');assert(pixel(gpuCtx,8,8).slice(0,3).every((v,i)=>Math.abs(v-[223,191,127][i])<=1),'GPU LUT RGB mismatch')}
  releaseGpuCubeLut(gpuCtx)
- const s={template:'before-after',split:.5,before:'',after:'',strength:0}
- drawMultiPhoto(ctx,[red,blue],s)
- const png=await encode(c,'image/png'),jpg=await encode(c,'image/jpeg')
- assert(png.type==='image/png'&&png.size>100,'PNG invalid');assert(jpg.type==='image/jpeg'&&jpg.size>100,'JPG invalid')
- for(const b of [png,jpg]){const bm=await createImageBitmap(b);const d=canvas(320,320),dc=d.getContext('2d');dc.drawImage(bm,0,0);bm.close();assert(pixel(dc,60,160)[0]>180&&pixel(dc,260,160)[2]>180,'Photo export lost a source')}
- const originals=[new File([png],'one.png',{type:png.type}),new File([jpg],'two.jpg',{type:jpg.type})]
- const backup=await makeMultiPhotoBackup(originals,s,2048);await verifyMultiPhotoSources(backup,originals)
- let refused=false;try{await verifyMultiPhotoSources(backup,[originals[1],originals[0]])}catch{refused=true}assert(refused,'Backup accepted wrong source order')
- const g=canvas(160,160,'#ee3030'),gc=g.getContext('2d');gc.fillStyle='#3030ee';gc.fillRect(0,80,160,80)
- const available=!!canvas(32,32).getContext('webgl')
- const gpu=tryGpuVignette(gc,.75)
- if(available){assert(gpu,'WebGL available but vignette failed');const top=pixel(gc,80,40),bottom=pixel(gc,80,120);assert(top[0]>top[2]&&bottom[2]>bottom[0],'WebGL flipped source');assert(pixel(gc,1,1)[0]<top[0],'WebGL vignette did not darken edge')}
- releaseGpuVignette(gc)
- const open=async url=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=()=>reject(Error('Video fixture cannot decode'));v.src=url});return v}
- const videos=await Promise.all(['/red.webm','/blue.webm'].map(open))
- const out=canvas(320,320)
- const blob=await recordMultiVideo({canvas:out,videos,settings:s,duration:1.4})
- assert(blob.size>500&&blob.type.startsWith('video/'),'Video export empty')
- const url=URL.createObjectURL(blob)
- try{
-  const v=await open(url),d=canvas(320,320),dc=d.getContext('2d');dc.drawImage(v,0,0,320,320)
-  const l=pixel(dc,60,160),r=pixel(dc,260,160)
-  assert(l[0]>120&&l[0]>l[2]*1.5&&r[2]>120&&r[2]>r[0]*1.5,'Video export lost a source')
-  v.pause();v.removeAttribute('src');v.load()
- }finally{URL.revokeObjectURL(url);videos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
  const {renderTrim}=await moduleAt('/src/services/sensacionesTrim.js')
  const input=new File([await (await fetch('/red.webm')).blob()],'red.webm',{type:'video/webm'})
  const qualityExports=[]
@@ -108,6 +87,33 @@ async function browserCheck(){
    qualityExports.push({quality,width,height:player.videoHeight,bytes:edited.size})
   }finally{player?.pause();player?.removeAttribute('src');player?.load();URL.revokeObjectURL(editedUrl)}
  }
+ return {photoLut:'verified',videoLutCompositor:'verified',lutGpu:lutGpu?'WebGL2 verified':'CPU fallback',qualityExports}
+ }
+ const s={template:'before-after',split:.5,before:'',after:'',strength:0}
+ drawMultiPhoto(ctx,[red,blue],s)
+ const png=await encode(c,'image/png'),jpg=await encode(c,'image/jpeg')
+ assert(png.type==='image/png'&&png.size>100,'PNG invalid');assert(jpg.type==='image/jpeg'&&jpg.size>100,'JPG invalid')
+ for(const b of [png,jpg]){const bm=await createImageBitmap(b);const d=canvas(320,320),dc=d.getContext('2d');dc.drawImage(bm,0,0);bm.close();assert(pixel(dc,60,160)[0]>180&&pixel(dc,260,160)[2]>180,'Photo export lost a source')}
+ const originals=[new File([png],'one.png',{type:png.type}),new File([jpg],'two.jpg',{type:jpg.type})]
+ const backup=await makeMultiPhotoBackup(originals,s,2048);await verifyMultiPhotoSources(backup,originals)
+ let refused=false;try{await verifyMultiPhotoSources(backup,[originals[1],originals[0]])}catch{refused=true}assert(refused,'Backup accepted wrong source order')
+ const g=canvas(160,160,'#ee3030'),gc=g.getContext('2d');gc.fillStyle='#3030ee';gc.fillRect(0,80,160,80)
+ const available=!!canvas(32,32).getContext('webgl')
+ const gpu=tryGpuVignette(gc,.75)
+ if(available){assert(gpu,'WebGL available but vignette failed');const top=pixel(gc,80,40),bottom=pixel(gc,80,120);assert(top[0]>top[2]&&bottom[2]>bottom[0],'WebGL flipped source');assert(pixel(gc,1,1)[0]<top[0],'WebGL vignette did not darken edge')}
+ releaseGpuVignette(gc)
+ const open=async url=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=()=>reject(Error('Video fixture cannot decode'));v.src=url});return v}
+ const videos=await Promise.all(['/red.webm','/blue.webm'].map(open))
+ const out=canvas(320,320)
+ const blob=await recordMultiVideo({canvas:out,videos,settings:s,duration:1.4}).catch(e=>{throw Error('Silent multivideo: '+e.message,{cause:e})})
+ assert(blob.size>500&&blob.type.startsWith('video/'),'Video export empty')
+ const url=URL.createObjectURL(blob)
+ try{
+  const v=await open(url),d=canvas(320,320),dc=d.getContext('2d');dc.drawImage(v,0,0,320,320)
+  const l=pixel(dc,60,160),r=pixel(dc,260,160)
+  assert(l[0]>120&&l[0]>l[2]*1.5&&r[2]>120&&r[2]>r[0]*1.5,'Video export lost a source')
+  v.pause();v.removeAttribute('src');v.load()
+ }finally{URL.revokeObjectURL(url);videos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
  const {makeMultiVideoProject,verifyMultiVideoSources}=await moduleAt('/src/services/nexoraMultiVideoProject.js')
  const originalVideos=await Promise.all(['/red.webm','/blue.webm'].map(async (url,i)=>{const b=await (await fetch(url)).blob();return new File([b],'fixture-'+i+'.webm',{type:'video/webm'})}))
  const saved=await makeMultiVideoProject(originalVideos,{...s,split:.65},90,[.8,.3],[{id:'s1',assetId:'heart',x:.25,y:.25,size:.3}],[{id:'grain',amount:.4}]);assert(saved.requested===90&&saved.settings.split===.65&&saved.audioGains[0]===.8&&saved.stickers[0].assetId==='heart'&&saved.visualEffects[0].id==='grain','Multi-video project settings lost')
@@ -115,24 +121,24 @@ async function browserCheck(){
  let wrongVideo=false;try{await verifyMultiVideoSources(saved,[originalVideos[1],originalVideos[0]])}catch{wrongVideo=true}assert(wrongVideo,'Multi-video backup accepted wrong originals')
  const tracks=await Promise.all(['/tone.webm','/blue.webm'].map(open))
  let audioBlob,peak=0
- try{audioBlob=await recordMultiVideo({canvas:canvas(320,320),videos:tracks,settings:s,duration:1.2,audioGains:[1,0]})
+ try{audioBlob=await recordMultiVideo({canvas:canvas(320,320),videos:tracks,settings:s,duration:1.2,audioGains:[1,0]}).catch(e=>{throw Error('Audio multivideo: '+e.message,{cause:e})})
   const aUrl=URL.createObjectURL(audioBlob);let ac,player
   try{player=await open(aUrl);ac=new AudioContext();await ac.resume();const src=ac.createMediaElementSource(player),an=ac.createAnalyser();an.fftSize=1024;src.connect(an);player.muted=false;await player.play()
    const samples=new Float32Array(an.fftSize)
    for(let i=0;i<10;i++){await new Promise(r=>setTimeout(r,70));an.getFloatTimeDomainData(samples);peak=Math.max(peak,Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length))}
    assert(peak>.005,'Exported audio is silent')
-  }finally{player?.pause();if(ac)await ac.close();URL.revokeObjectURL(aUrl)}
+  }finally{player?.pause();player?.removeAttribute('src');player?.load();if(ac)await ac.close();URL.revokeObjectURL(aUrl)}
  }finally{tracks.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
  const {graphicExportCanvas}=await moduleAt('/src/services/nexoraGraphics.js')
  const stickerImage=await graphicExportCanvas('heart','#00ff00'),sticker={id:'smoke-sticker',assetId:'heart',x:.25,y:.25,size:.3,rotation:0,opacity:1}
  const overlayVideos=await Promise.all(['/red.webm','/blue.webm'].map(open))
  let overlayBlob
- try{overlayBlob=await recordMultiVideo({canvas:canvas(320,320),videos:overlayVideos,settings:s,duration:1.1,stickers:[sticker],stickerImages:new Map([[sticker.id,stickerImage]]),visualEffects:[{id:'film-bars',amount:.5}]})
+ try{overlayBlob=await recordMultiVideo({canvas:canvas(320,320),videos:overlayVideos,settings:s,duration:1.1,stickers:[sticker],stickerImages:new Map([[sticker.id,stickerImage]]),visualEffects:[{id:'film-bars',amount:.5}]}).catch(e=>{throw Error('Overlay multivideo: '+e.message,{cause:e})})
   const overlayUrl=URL.createObjectURL(overlayBlob);let overlayPlayer
   try{overlayPlayer=await open(overlayUrl);const frame=canvas(320,320),fc=frame.getContext('2d');fc.drawImage(overlayPlayer,0,0,320,320);const mark=pixel(fc,80,80),bar=pixel(fc,200,8),clear=pixel(fc,200,45);assert(mark[1]>mark[0]*1.1,'Video export omitted sticker overlay');assert(bar[0]+bar[1]+bar[2]<clear[0]+clear[1]+clear[2],'Video export omitted texture effect')}
   finally{overlayPlayer?.pause();overlayPlayer?.removeAttribute('src');overlayPlayer?.load();URL.revokeObjectURL(overlayUrl)}
  }finally{overlayVideos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
- return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified',photoLut:'verified',videoLutCompositor:'verified',lutGpu:lutGpu?'WebGL2 verified':'CPU fallback',qualityExports}
+ return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified'}
 }
 try{
  server=createServer(async(req,res)=>{
@@ -164,7 +170,7 @@ try{
     if(message.id===id){clearTimeout(timer);socket.removeEventListener('message',onMessage);resolve(message)}
    }
    socket.addEventListener('message',onMessage)
-   socket.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression:'('+browserCheck.toString()+')()',awaitPromise:true,returnByValue:true}}))
+   socket.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression:'('+browserCheck.toString()+')('+JSON.stringify(suite)+')',awaitPromise:true,returnByValue:true}}))
   })
   if(response.error?.code===-32000&&/Execution context was destroyed/.test(response.error.message)){
    await sleep(150)
@@ -174,5 +180,5 @@ try{
  }
  if(!response)throw Error('Chrome no devolvió una respuesta para la prueba multimedia.')
  if(response.error||response.result?.exceptionDetails)throw Error(JSON.stringify(response.error||response.result.exceptionDetails))
- console.log('Nexora real media smoke:',JSON.stringify(response.result.result.value))
+ console.log('Nexora real media smoke ('+suite+'):',JSON.stringify(response.result.result.value))
 }finally{socket?.close();chrome?.kill('SIGTERM');server?.close();await sleep(300);await rm(tmp,{recursive:true,force:true,maxRetries:4,retryDelay:250})}
