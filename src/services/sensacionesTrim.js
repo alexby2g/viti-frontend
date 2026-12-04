@@ -3,6 +3,7 @@ import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime
 import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto,cleanSoundCues,videoQuality,videoBitrate} from './sensacionesProject'
 import {mixSoundCues} from './nexoraAssets'
 import {longSingleRange,longExportLimit,createLongChunkSink,validateLongCreative} from './nexoraLongExport'
+import {releaseGpuCubeLut} from './nexoraGpuCubeLut.js'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
 export function trimMime(quality=720){const candidates=quality===2160?['video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:choices;return typeof MediaRecorder!=='undefined'?candidates.find(t=>MediaRecorder.isTypeSupported(t)):undefined}
 export function canTrim(){
@@ -35,7 +36,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
   video.preload='auto';video.playsInline=true;video.muted=silent&&!musicFile&&!voiceFile&&!timedEffects.length
   let audio,stream,recorder,raf,interval,visibility,abort,logo,music,musicUrl,secondary,secondaryUrl,gain,musicGain
   let effectAudio,effectUrl,effectGain,voiceAudio,voiceUrl,voiceGain
-  let clipImages=new Map(),activeOptions=options,photo=null
+  let clipImages=new Map(),activeOptions=options,photo=null,compositorCtx=null
   const visualSource=()=>photo||video
   try{
     // Create audio context during the initiating click, before awaiting metadata.
@@ -102,7 +103,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     if(voiceAudio){await waitEvent(voiceAudio,'loadeddata',()=>{voiceAudio.src=voiceUrl},signal);if(!soundtrackWindow(voiceSettings,voiceAudio.duration,outputDuration))throw new Error('La narración queda fuera del montaje o no se pudo leer.')}
     if(effectAudio){const wav=mixSoundCues(timedEffects,outputDuration);effectUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));await waitEvent(effectAudio,'loadeddata',()=>{effectAudio.src=effectUrl},signal)}
     ;[canvas.width,canvas.height]=outputSize(...orientationDimensions(photo?.width||video.videoWidth,photo?.height||video.videoHeight,activeOptions.orientation),maxHeight,options.format)
-    const ctx=canvas.getContext('2d',{alpha:false});drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
+    const ctx=canvas.getContext('2d',{alpha:false});compositorCtx=ctx;drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
     const visual=canvas.captureStream(30)
     if(stream)visual.getAudioTracks().forEach(t=>t.stop())
     const combined=new MediaStream([...visual.getVideoTracks(),...(stream?.getAudioTracks()||[])])
@@ -196,6 +197,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       syncMusic(0);syncVoice(0);syncEffects(0);primary.catch(()=>stop(new Error('No se pudo iniciar la reproducción.')))
     })
   }finally{
+    if(compositorCtx)releaseGpuCubeLut(compositorCtx)
     releaseClipImages(clipImages)
     if(voiceAudio){voiceAudio.pause();voiceAudio.removeAttribute('src');voiceAudio.load()}if(voiceUrl)URL.revokeObjectURL(voiceUrl)
     if(effectAudio){effectAudio.pause();effectAudio.removeAttribute('src');effectAudio.load()}if(effectUrl)URL.revokeObjectURL(effectUrl)
