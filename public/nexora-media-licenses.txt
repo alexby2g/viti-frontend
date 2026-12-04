@@ -1,0 +1,9 @@
+Nexora Media Finder — third-party MP3 encoding
+Component: @breezystack/lamejs 1.2.7 (LAME JavaScript port).
+License: LGPL-3.0. Copyright belongs to its respective contributors.
+Package, license and source: https://www.npmjs.com/package/@breezystack/lamejs/v/1.2.7
+Upstream source: https://github.com/shijinyu/lamejs
+License text: https://www.gnu.org/licenses/lgpl-3.0.html
+The encoder is used in a separate Web Worker. Before production distribution,
+review LGPL notices, corresponding source and replacement/relinking provisions.
+This notice alone does not establish license compliance.
