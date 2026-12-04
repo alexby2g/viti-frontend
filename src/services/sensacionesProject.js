@@ -160,7 +160,7 @@ export const standardVideoQualityOptions=videoQualityOptions.filter(q=>q.value!=
 export function videoQuality(value){return videoQualityOptions.some(q=>q.value===value)?value:720}
 export function videoBitrate(value){return {360:750000,480:1200000,720:2500000,1080:4000000,2160:16000000}[videoQuality(value)]}
 export function projectSettings(raw){
-  if(!raw||raw.format!=='sensaciones-video-lab-v1'||!raw.source||!raw.settings||typeof raw.source.name!=='string'||!Number.isFinite(raw.source.size)||!Number.isFinite(raw.source.duration))throw new Error('Archivo de proyecto inválido.')
+  if(!raw||!['sensaciones-video-lab-v1','sensaciones-video-lab-v2'].includes(raw.format)||!raw.source||!raw.settings||typeof raw.source.name!=='string'||!Number.isFinite(raw.source.size)||!Number.isFinite(raw.source.duration))throw new Error('Archivo de proyecto inválido.')
   const s=raw.settings,d=raw.source.duration
   if(d<=0||raw.source.size<=0||raw.source.size>localVideoLimit)throw new Error('Archivo de origen inválido.')
   const range=(r)=>{if(!r||!Number.isFinite(r.start)||!Number.isFinite(r.end)||r.start<0||r.end>d+.02||r.end-r.start<.5)throw new Error('Intervalo inválido.');return {start:r.start,end:Math.min(d,r.end)}}
