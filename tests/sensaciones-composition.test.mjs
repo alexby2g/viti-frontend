@@ -1398,3 +1398,23 @@ test('Motion Lab transition catalog and layer movement preserve editable setting
  for(const id of [layer.enter,layer.exit])assert.ok(layerMotionModes.includes(id))
  assert.equal(animatedLayer(layer,0).opacity,0);assert.equal(animatedLayer(layer,1).opacity,1);assert.equal(animatedLayer(layer,3).opacity,0)
 })
+
+
+test('production quality profiles preserve requested resolution, aspect ratio and saved settings',async()=>{
+ const {videoQuality,videoBitrate,videoQualityOptions}=await import(projectUrl)
+ const base={format:'sensaciones-video-lab-v1',source:{name:'demo.mp4',size:1024,duration:6},settings:{selection:{start:0,end:4}}}
+ assert.deepEqual(videoQualityOptions.map(q=>q.value),[360,480,720,1080,2160])
+ for(const [h,w] of [[360,640],[480,854],[720,1280],[1080,1920],[2160,3840]]){
+  assert.deepEqual(outputSize(3840,2160,h,'wide'),[w,h])
+  assert.deepEqual(outputSize(3840,2160,h,'square'),[h,h])
+  assert.equal(projectSettings({...base,settings:{...base.settings,height:h}}).height,h)
+ }
+ assert.deepEqual(outputSize(320,240,480,'original'),[320,240])
+ assert.deepEqual(outputSize(4000,1000,360,'original'),[640,160])
+ assert.equal(videoQuality(999),720)
+ assert.ok(videoBitrate(360)<videoBitrate(480)&&videoBitrate(480)<videoBitrate(720)&&videoBitrate(720)<videoBitrate(1080))
+ const {multiVideoSize}=await import('../src/services/nexoraMultiVideo.js')
+ assert.deepEqual(multiVideoSize('polaroid-stack',360),{width:204,height:360})
+ assert.deepEqual(multiVideoSize('polaroid-stack',480),{width:270,height:480})
+ assert.deepEqual(multiVideoSize('polaroid-stack',1080),{width:608,height:1080})
+})
