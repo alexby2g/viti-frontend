@@ -187,6 +187,21 @@ try{
   const direct=await evaluate(`(async()=>{const b=await(await fetch(window.__nexoraMp3Download.url)).arrayBuffer(),ac=new AudioContext();try{const d=await ac.decodeAudioData(b.slice(0));return {bytes:b.byteLength,duration:d.duration,name:window.__nexoraMp3Download.name}}finally{await ac.close()}})()`)
   assert(direct.bytes>1000&&direct.duration>0&&direct.name.endsWith('.mp3'),'Direct result MP3 invalid')
   console.error('Nexora visual search and one-click result MP3 OK: '+JSON.stringify(direct))
+  await call('Network.enable')
+  await call('Network.setBlockedURLs',{urls:['https://www.youtube-nocookie.com/*','https://i.ytimg.com/*']})
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.includes('YouTube / Google')).click()");await sleep(100)
+  assert(await visible('.google-media'),'Google media tab missing')
+  await evaluate(`(()=>{const inputs=document.querySelectorAll('.google-media input');const paste=inputs[inputs.length-1];paste.value='https://youtu.be/abcDEF123_4';paste.dispatchEvent(new Event('input',{bubbles:true}));document.querySelectorAll('.google-media form')[1].dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()`);await sleep(150)
+  assert(await evaluate("document.querySelector('.google-player iframe')?.getAttribute('src')==='https://www.youtube-nocookie.com/embed/abcDEF123_4?rel=0'"),'Official player did not open without API key')
+  await evaluate(`(()=>{document.querySelector('[aria-label="Cerrar reproductor"]').click();const real=window.fetch.bind(window);window.fetch=async(url,options)=>{const u=String(url);if(u.startsWith('https://www.googleapis.com/youtube/v3/search?'))return Response.json({items:[{id:{videoId:'abcDEF123_4'},snippet:{title:'QA artista',channelTitle:'Canal QA'}}],nextPageToken:'next'});if(u.startsWith('https://www.googleapis.com/youtube/v3/videos?'))return Response.json({items:[{id:'abcDEF123_4',contentDetails:{duration:'PT3M5S'},status:{embeddable:true}}]});return real(url,options)};const key=document.querySelector('.google-media input[type=password]');key.value='fixtureKey12345678901234567890';key.dispatchEvent(new Event('input',{bubbles:true}));const input=document.querySelector('.google-search input');input.value='QA artista';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.google-search').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()`)
+  let googleReady=false
+  for(let i=0;i<30;i++){googleReady=await evaluate("document.querySelector('.google-results article')?.innerText.includes('QA artista')");if(googleReady)break;await sleep(100)}
+  assert(googleReady,'Official API result not shown: '+await evaluate("document.querySelector('.google-media').innerText"))
+  assert(await evaluate("document.querySelector('.google-results article').innerText.includes('3:05')&&document.querySelector('.google-thumb img').getAttribute('src').startsWith('https://i.ytimg.com/')&&!document.querySelector('.google-results article').innerText.includes('Descargar')"),'Google visual result is incorrect')
+  await evaluate("document.querySelector('.google-thumb').click()");await sleep(100)
+  assert(await evaluate("document.querySelector('.google-player iframe')?.getAttribute('src').includes('/embed/abcDEF123_4')"),'Official result player failed')
+  console.error('Nexora Google media OK: official API fixture, thumbnails, duration and iframe')
+
 
 
 
