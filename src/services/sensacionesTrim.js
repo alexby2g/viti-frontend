@@ -1,6 +1,6 @@
 // Browser-local editing. The original is never modified.
 import {outputSize,normalizeSegments,drawComposition,syncSecondary,secondaryTime,decodeClipImages,releaseClipImages} from './sensacionesComposition'
-import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto,cleanSoundCues} from './sensacionesProject'
+import {speedValues,normalizeMontage,transitionAt,clipOutputDuration,clipAudioSettings,clipGain,orientationDimensions,cleanEqualizer,eqBands,freezeSettings,clipCompositionOptions,soundtrackWindow,soundtrackState,isMontagePhoto,cleanSoundCues,videoQuality,videoBitrate} from './sensacionesProject'
 import {mixSoundCues} from './nexoraAssets'
 import {longSingleRange,longExportLimit,createLongChunkSink,validateLongCreative} from './nexoraLongExport'
 const choices=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']
@@ -20,6 +20,7 @@ function waitEvent(node,event,action,signal){
   })
 }
 export async function renderTrim({source,start,end,segments,montage=null,speed=1,options={},secondaryFile=null,musicFile=null,musicVolume=.25,musicLoop=true,musicFadeIn=0,musicFadeOut=0,musicOffset=0,musicSourceStart=0,musicSourceEnd=null,voiceFile=null,voiceVolume=.8,voiceOffset=0,soundCues=[],logoFile=null,maxHeight=720,silent=false,volume=1,maxBytes=262144000,signal,onProgress=()=>{},diskSink=null,longCreative=false,longMontage=false}){
+  maxHeight=videoQuality(maxHeight)
   if(!canTrim())throw new Error('Usa Chrome, Edge o Brave de escritorio actualizado.')
   if(diskSink&&longMontage&&(!montage||longCreative||segments||speed!==1||secondaryFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','transition'].includes(k))))throw Error('Configuración de montaje largo no compatible.')
   if(diskSink&&!longCreative&&!longMontage&&(segments||montage||secondaryFile||musicFile||voiceFile||logoFile||soundCues.length||Object.keys(options).some(k=>!['format','fit','filter','filterIntensity','visualEffects','brightness','contrast','saturation','hue','orientation','equalizer'].includes(k))))throw Error('La exportación larga directa admite únicamente el recorte básico del original.')
@@ -107,7 +108,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
     const combined=new MediaStream([...visual.getVideoTracks(),...(stream?.getAudioTracks()||[])])
     stream=combined
     const mime=trimMime(maxHeight)
-    recorder=new MediaRecorder(combined,{mimeType:mime,videoBitsPerSecond:maxHeight===2160?16000000:maxHeight===1080?4000000:2500000,audioBitsPerSecond:128000})
+    recorder=new MediaRecorder(combined,{mimeType:mime,videoBitsPerSecond:videoBitrate(maxHeight),audioBitsPerSecond:128000})
     const chunks=[];let bytes=0
     return await new Promise((resolve,reject)=>{
       let failure=null,finished=false,index=0,elapsed=0,seeking=false,lastTime=clips[0].start,lastAdvance=performance.now(),holdStarted=0
