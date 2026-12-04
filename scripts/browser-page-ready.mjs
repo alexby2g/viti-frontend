@@ -165,6 +165,29 @@ try{
   assert(batch.length===2&&batch.every(f=>f.bytes>1000&&f.rms>.01)&&batch[0].name.startsWith('batch-one-')&&batch[1].name.startsWith('batch-two-'),'Batch files invalid: '+JSON.stringify(batch))
   assert(await evaluate("document.querySelector('.finder').innerText.includes('Falló')"),'Batch failure not displayed')
   console.error('Nexora batch MP3 OK: two encoded files, one isolated failure; source archive available')
+  await evaluate(`(()=>{
+   const real=window.fetch.bind(window),raw=atob(${JSON.stringify(toneFixture)}),data=Uint8Array.from(raw,c=>c.charCodeAt(0))
+   window.fetch=async(url,options)=>{const u=String(url)
+    if(u.startsWith('https://commons.wikimedia.org/w/api.php'))return Response.json({query:{pages:[{pageid:1,title:'File:QA concert.webm',imageinfo:[{url:'https://upload.wikimedia.org/qa-concert.webm',descriptionurl:'https://commons.wikimedia.org/wiki/File:QA_concert.webm',thumburl:'https://upload.wikimedia.org/qa-concert.jpg',mime:'video/webm',size:data.length,extmetadata:{LicenseShortName:{value:'CC BY 4.0'}}}]}]}})
+    if(u.startsWith('https://api.openverse.org/v1/audio/?'))return Response.json({page:1,page_count:1,results:[{id:'qa-audio',title:'QA audio',license:'by',license_version:'4.0',duration:185000,filetype:'mp3',url:'https://example.org/qa.mp3',foreign_landing_url:'https://example.org/qa',thumbnail:'https://api.openverse.org/v1/audio/qa-audio/thumb/'}]})
+    if(u==='https://upload.wikimedia.org/qa-concert.webm')return new Response(data,{headers:{'content-type':'video/webm','content-length':String(data.length)}})
+    return real(url,options)
+   }
+   Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.trim()==='Buscar').click()
+  })()`);await sleep(100)
+  await evaluate("(()=>{const input=document.querySelector('.finder-search input');input.value='QA concert';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.finder-search').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()")
+  let visualReady=false
+  for(let i=0;i<30;i++){visualReady=await evaluate("document.querySelectorAll('.finder-visual-results article').length===2");if(visualReady)break;await sleep(150)}
+  assert(visualReady,'Unified search results missing: '+await evaluate("document.querySelector('.finder').innerText"))
+  assert(await evaluate("(()=>{const rows=document.querySelectorAll('.finder-visual-results article');return rows[0].querySelector('.finder-thumb')&&rows[0].innerText.includes('Descargar MP3')&&rows[1].innerText.includes('3:05')})()"),'Visual cards or format controls missing')
+  await evaluate("window.__nexoraMp3Download=null;Array.from(document.querySelector('.finder-visual-results article').querySelectorAll('button')).find(b=>b.textContent.includes('Descargar MP3')).click()")
+  downloaded=false
+  for(let i=0;i<100;i++){downloaded=await evaluate('!!window.__nexoraMp3Download');if(downloaded)break;await sleep(200)}
+  assert(downloaded,'Direct result conversion failed: '+await evaluate("document.querySelector('.finder').innerText"))
+  const direct=await evaluate(`(async()=>{const b=await(await fetch(window.__nexoraMp3Download.url)).arrayBuffer(),ac=new AudioContext();try{const d=await ac.decodeAudioData(b.slice(0));return {bytes:b.byteLength,duration:d.duration,name:window.__nexoraMp3Download.name}}finally{await ac.close()}})()`)
+  assert(direct.bytes>1000&&direct.duration>0&&direct.name.endsWith('.mp3'),'Direct result MP3 invalid')
+  console.error('Nexora visual search and one-click result MP3 OK: '+JSON.stringify(direct))
+
 
 
 
