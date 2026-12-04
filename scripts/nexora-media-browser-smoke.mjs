@@ -29,6 +29,26 @@ async function browserCheck(){
  const encode=(c,type)=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('Encoding failed')),type,.94))
  const pixel=(ctx,x,y)=>Array.from(ctx.getImageData(x,y,1,1).data)
  const red=canvas(160,120,'#f02020'),blue=canvas(160,120,'#2020f0'),c=canvas(320,320),ctx=c.getContext('2d')
+ const {drawPhoto}=await moduleAt('/src/services/nexoraPhoto.js')
+ const {parseCubeLut}=await moduleAt('/src/services/nexoraCubeLut.js')
+ const rows=Array.from({length:8},(_,i)=>[1-(i&1),1-((i>>1)&1),1-((i>>2)&1)].join(' '))
+ const lut=parseCubeLut('LUT_3D_SIZE 2\n'+rows.join('\n'))
+ const source=canvas(16,16),sc=source.getContext('2d')
+ sc.fillStyle='#204080';sc.fillRect(0,0,8,16)
+ const graded=canvas(16,16),lc=graded.getContext('2d')
+ drawPhoto(lc,source,{},false,[],null,null,{lut,intensity:1})
+ const target=pixel(lc,4,8)
+ assert(target[0]===223&&target[1]===191&&target[2]===127&&target[3]===255,'Color Lab RGB output incorrect')
+ assert(pixel(lc,12,8)[3]===0,'Color Lab lost transparency')
+ const lutPng=await encode(graded,'image/png'),lutBitmap=await createImageBitmap(lutPng),decoded=canvas(16,16),decodedCtx=decoded.getContext('2d')
+ decodedCtx.drawImage(lutBitmap,0,0);lutBitmap.close()
+ assert(pixel(decodedCtx,4,8).join(',')===target.join(','),'LUT PNG differs from preview')
+ drawPhoto(lc,source,{},true,[],null,null,{lut,intensity:1})
+ assert(pixel(lc,4,8).join(',')==='32,64,128,255','Original comparison changed by LUT')
+ drawPhoto(lc,source,{},false,[],null,null,{lut,intensity:0})
+ assert(pixel(lc,4,8).join(',')==='32,64,128,255','Zero LUT intensity changed photo')
+ assert(pixel(sc,4,8).join(',')==='32,64,128,255','LUT modified source')
+ console.log('Color Lab photo LUT: preview, PNG, alpha, original and zero intensity verified')
  const s={template:'before-after',split:.5,before:'',after:'',strength:0}
  drawMultiPhoto(ctx,[red,blue],s)
  const png=await encode(c,'image/png'),jpg=await encode(c,'image/jpeg')
@@ -78,7 +98,7 @@ async function browserCheck(){
   try{overlayPlayer=await open(overlayUrl);const frame=canvas(320,320),fc=frame.getContext('2d');fc.drawImage(overlayPlayer,0,0,320,320);const mark=pixel(fc,80,80),bar=pixel(fc,200,8),clear=pixel(fc,200,45);assert(mark[1]>mark[0]*1.1,'Video export omitted sticker overlay');assert(bar[0]+bar[1]+bar[2]<clear[0]+clear[1]+clear[2],'Video export omitted texture effect')}
   finally{overlayPlayer?.pause();overlayPlayer?.removeAttribute('src');overlayPlayer?.load();URL.revokeObjectURL(overlayUrl)}
  }finally{overlayVideos.forEach(v=>{v.pause();v.removeAttribute('src');v.load()})}
- return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified'}
+ return {pngBytes:png.size,jpgBytes:jpg.size,videoBytes:blob.size,videoType:blob.type,gpu:gpu?'WebGL verified':'Canvas fallback',backup:'verified',audioBytes:audioBlob.size,audioPeakRms:peak,multiVideoProject:'verified',photoLut:'verified'}
 }
 try{
  server=createServer(async(req,res)=>{
