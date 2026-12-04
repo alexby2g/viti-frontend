@@ -56,3 +56,24 @@ export function parseOpenverseResults(raw){
  }
  return {items,next:Number.isSafeInteger(raw.page)&&raw.page<raw.page_count?raw.page+1:null}
 }
+
+export function directMediaName(raw){
+ const url=new URL(safeMediaLink(raw))
+ const name=mediaFilename(decodeURIComponent(url.pathname.split('/').pop()||''))
+ return /\.(mp4|mp3|webm|ogg|ogv|wav|m4a|flac)$/i.test(name)?name:null
+}
+export async function streamMediaToDisk(raw,handle,{signal,onProgress=()=>{}}={}){
+ const url=safeMediaLink(raw),name=directMediaName(url)
+ if(!name||!handle?.createWritable)throw Error('Selecciona un archivo multimedia directo con extensión compatible.')
+ const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal})
+ if(!response.ok||!response.body)throw Error('No se pudo abrir el archivo remoto.')
+ const ext=mediaFormat(response.headers.get('content-type'))
+ if(!ext||!name.toLowerCase().endsWith('.'+ext))throw Error('El formato recibido no coincide con el archivo solicitado.')
+ const total=Number(response.headers.get('content-length'))||0
+ let received=0
+ const writable=await handle.createWritable()
+ try{
+  await response.body.pipeThrough(new TransformStream({transform(chunk,controller){received+=chunk.byteLength;onProgress({received,total});controller.enqueue(chunk)},flush(){if(!received)throw Error('El archivo está vacío.')}})).pipeTo(writable,{signal})
+ }catch(e){try{await writable.abort()}catch{/* pipeTo may already have aborted */}throw e}
+ return received
+}
