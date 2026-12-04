@@ -47,10 +47,11 @@ import {createLongChunkSink,verifyLongFile,inspectLongVideo,longExportLimit} fro
 import {encodeMp3,mp3InputLimit,mp3DurationLimit} from '../services/nexoraMp3.js'
 import {readMediaHistory,addMediaHistory,clearMediaHistory} from '../services/nexoraMediaHistory.js'
 const props=defineProps({userId:[String,Number]})
-const history=ref(readMediaHistory(window.localStorage,props.userId))
+function historyStorage(){try{return window.localStorage}catch{return null}}
+const history=ref(readMediaHistory(historyStorage(),props.userId))
 const historyLabels={requested:'Descarga solicitada al navegador.',saved:'Guardado confirmado.',review:'Guardado; revisar reproducción.'}
-function recordHistory(name,kind,bytes,state,detail=''){addMediaHistory(window.localStorage,props.userId,{name,kind,bytes,state,detail,at:Date.now()});history.value=readMediaHistory(window.localStorage,props.userId)}
-function clearHistory(){if(window.confirm('¿Limpiar el historial local de esta cuenta?')){clearMediaHistory(window.localStorage,props.userId);history.value=readMediaHistory(window.localStorage,props.userId)}}
+function recordHistory(name,kind,bytes,state,detail=''){addMediaHistory(historyStorage(),props.userId,{name,kind,bytes,state,detail,at:Date.now()});history.value=readMediaHistory(historyStorage(),props.userId)}
+function clearHistory(){if(window.confirm('¿Limpiar el historial local de esta cuenta?')){clearMediaHistory(historyStorage(),props.userId);history.value=readMediaHistory(historyStorage(),props.userId)}}
 defineEmits(['edit','library'])
 const provider=ref('commons'),audioRate=ref(192),mode=ref('search'),query=ref(''),kind=ref('video'),items=ref([]),next=ref(null),searched=ref(false),link=ref(''),authorized=ref(false)
 const busy=ref(false),progress=ref(0),indeterminate=ref(true),status=ref(''),error=ref(''),file=ref(null),previewUrl=ref(''),duration=ref(0),quality=ref(720)
