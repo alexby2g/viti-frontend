@@ -7,7 +7,7 @@ import {createServer} from 'node:http'
 import {videoFixtures} from './fixtures/nexora-test-videos.mjs'
 import {toneFixture} from './fixtures/nexora-tone-video.mjs'
 const suite=process.argv[2]||'composition'
-if(!['composition','quality'].includes(suite))throw Error('Unknown media suite: '+suite)
+if(!['composition','quality','mp4'].includes(suite))throw Error('Unknown media suite: '+suite)
 const tmp=await mkdtemp(join(tmpdir(),'nexora-media-')),root=resolve('.')
 let chrome,server,socket
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
@@ -31,6 +31,33 @@ async function browserCheck(suite){
  const encode=(c,type)=>new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('Encoding failed')),type,.94))
  const pixel=(ctx,x,y)=>Array.from(ctx.getImageData(x,y,1,1).data)
  const red=canvas(160,120,'#f02020'),blue=canvas(160,120,'#2020f0'),c=canvas(320,320),ctx=c.getContext('2d')
+ if(suite==='mp4'){
+  if(!MediaRecorder.isTypeSupported('video/mp4'))return {mp4:'browser encoder unavailable'}
+  const {renderTrim}=await moduleAt('/src/services/sensacionesTrim.js')
+  const {createLongChunkSink}=await moduleAt('/src/services/nexoraLongExport.js')
+  const input=new File([await(await fetch('/tone.webm')).blob()],'tone.webm',{type:'video/webm'})
+  const settings={source:input,start:0,end:1,maxHeight:360,outputFormat:'mp4',options:{format:'wide',fit:'cover'}}
+  const file=await renderTrim(settings)
+  async function verify(blob){
+   const raw=await blob.arrayBuffer(),data=new Uint8Array(raw)
+   assert(blob.type==='video/mp4'&&data.length>1000&&String.fromCharCode(...data.slice(4,8))==='ftyp','Invalid MP4 container')
+   const url=URL.createObjectURL(blob),v=document.createElement('video');v.muted=true;v.preload='auto'
+   let ac
+   try{
+    await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=()=>reject(Error('MP4 cannot decode'));v.src=url})
+    assert(v.videoWidth===640&&v.videoHeight===360,'MP4 resolution incorrect')
+    ac=new AudioContext();const audio=await ac.decodeAudioData(raw.slice(0)),samples=audio.getChannelData(0),rms=Math.sqrt(samples.reduce((sum,n)=>sum+n*n,0)/samples.length)
+    assert(rms>.01,'MP4 lost source audio')
+    return {width:v.videoWidth,height:v.videoHeight,bytes:blob.size,audioRms:rms}
+   }finally{v.pause();v.removeAttribute('src');v.load();URL.revokeObjectURL(url);if(ac)await ac.close()}
+  }
+  const regular=await verify(file)
+  const chunks=[],sink=createLongChunkSink({async write(blob){chunks.push(blob)}})
+  const result=await renderTrim({...settings,diskSink:sink})
+  const streamed=new Blob(chunks,{type:result.type})
+  assert(result.bytes===streamed.size,'MP4 direct sink bytes mismatch')
+  return {mp4:regular,mp4DirectSink:await verify(streamed)}
+ }
  if(suite==='quality'){
  const open=async url=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';await new Promise((resolve,reject)=>{v.onloadeddata=resolve;v.onerror=()=>reject(Error('Video fixture cannot decode'));v.src=url});return v}
  const {drawPhoto}=await moduleAt('/src/services/nexoraPhoto.js')
