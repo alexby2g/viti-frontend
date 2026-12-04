@@ -61,6 +61,10 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/nexora-logo.svg","/nexora-favicon.svg","/nexora-brand.svg"):
             file=ROOT/path.lstrip("/")
             if file.is_file(): return self.send_file(file,"image/svg+xml")
+        if path in ("/nexora-mp3/worker.js","/nexora-mp3/lamejs.js","/nexora-mp3/LICENSE.txt","/nexora-mp3/README.txt","/nexora-media-licenses.txt"):
+            file=ROOT/path.lstrip("/")
+            if file.is_file(): return self.send_file(file,"text/javascript" if file.suffix==".js" else "text/plain; charset=utf-8")
+            return self.send_json({"message":"Missing MP3 distribution asset"},404)
         if path.startswith("/assets/"):
             file=ROOT/path.lstrip("/")
             if file.is_file(): return self.send_file(file,"text/javascript" if file.suffix==".js" else "text/css")
