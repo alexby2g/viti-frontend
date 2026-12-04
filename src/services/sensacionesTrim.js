@@ -126,7 +126,8 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
       recorder.onstop=async()=>{
         if(failure)return reject(failure)
         if(diskSink){try{const bytes=await diskSink.finish();if(failure)throw failure;const type=recorder.mimeType.startsWith('video/mp4')?'video/mp4':'video/webm';resolve({bytes,type})}catch(e){reject(e)}return}
-        if(bytes>maxBytes||!chunks.length)return reject(new Error('El resultado excede el límite o está vacío.'))
+        if(bytes>maxBytes)return reject(new Error('El resultado supera el límite. Reduce duración o resolución.'))
+        if(!chunks.length)return reject(new Error('El navegador no produjo fotogramas codificados. Prueba otra calidad o navegador.'))
         const type=recorder.mimeType.startsWith('video/mp4')?'video/mp4':'video/webm'
         onProgress(1);resolve(new File(chunks,'sensaciones-edicion.'+(type==='video/mp4'?'mp4':'webm'),{type}))
       }
@@ -177,6 +178,7 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
           drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[index],speed)),clips[index].look?0:elapsed,clips[index].look?clipOutputDuration(clips[index],speed):outputDuration)
           await waitEvent(recorder,'resume',()=>recorder.resume(),signal)
           if(finished)return
+          visual.getVideoTracks()[0]?.requestFrame?.()
           await startPrimary();seeking=false;syncMusic(elapsed);syncVoice(elapsed);syncEffects(elapsed)
         }catch(e){stop(e)}
       }
@@ -192,9 +194,14 @@ export async function renderTrim({source,start,end,segments,montage=null,speed=1
         onProgress(Math.max(0,Math.min(.99,(elapsed+local)/total)))
       }
       if(signal?.aborted||document.hidden){reject(new Error('Edición cancelada o pestaña no visible.'));return}
-      recorder.start(1000)
-      const primary=startPrimary();draw();interval=setInterval(tick,25)
-      syncMusic(0);syncVoice(0);syncEffects(0);primary.catch(()=>stop(new Error('No se pudo iniciar la reproducción.')))
+      try{
+        recorder.start(250)
+        // Capture a freshly painted frame after the recorder starts, not before.
+        drawComposition(ctx,visualSource(),activeOptions,logo,transitionAt(options.transition,0,clipOutputDuration(clips[0],speed)),0,clips[0].look?clipOutputDuration(clips[0],speed):outputDuration)
+        visual.getVideoTracks()[0]?.requestFrame?.()
+        const primary=startPrimary();draw();interval=setInterval(tick,25)
+        syncMusic(0);syncVoice(0);syncEffects(0);primary.catch(()=>stop(new Error('No se pudo iniciar la reproducción.')))
+      }catch(e){stop(e)}
     })
   }finally{
     if(compositorCtx)releaseGpuCubeLut(compositorCtx)
