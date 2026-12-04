@@ -14,7 +14,7 @@ export async function encodeMp3(file,{duration,bitrate=192,signal,onProgress=()=
  const left=decoded.getChannelData(0).slice(),right=decoded.numberOfChannels===2?decoded.getChannelData(1).slice():null,sampleRate=decoded.sampleRate
  decoded=null
  return new Promise((resolve,reject)=>{
-  const worker=new Worker(new URL('./nexoraMp3Worker.js',import.meta.url),{type:'module'})
+  const worker=new Worker('/nexora-mp3/worker.js',{type:'module'})
   let timer
   const finish=(err,blob)=>{clearTimeout(timer);worker.terminate();signal?.removeEventListener('abort',abort);err?reject(err):resolve(new File([blob],mediaFilename(file.name).replace(/\.[^.]+$/,'')+'.mp3',{type:'audio/mpeg'}))}
   const abort=()=>finish(new DOMException('Cancelado','AbortError'))
