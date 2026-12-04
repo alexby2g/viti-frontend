@@ -207,6 +207,40 @@ try{
   await evaluate("document.querySelector('.google-thumb').click()");await sleep(100)
   assert(await evaluate("document.querySelector('.google-player iframe')?.getAttribute('src').includes('/embed/abcDEF123_4')"),'Official result player failed')
   console.error('Nexora Google media OK: official API fixture, thumbnails, duration and iframe')
+  await click('[aria-label="Integraciones de Google"]')
+  let integrationsReady=false
+  for(let i=0;i<40;i++){integrationsReady=await evaluate("!!document.querySelector('.google-media input[type=password]')&&!document.querySelector('.google-media input[type=password]').disabled");if(integrationsReady)break;await sleep(100)}
+  assert(integrationsReady,'Google integrations panel not ready')
+  await evaluate("(()=>{const key=document.querySelector('.google-media input[type=password]');key.value='fixtureKey12345678901234567890';key.dispatchEvent(new Event('input',{bubbles:true}))})()")
+  await sleep(100)
+  await evaluate("Array.from(document.querySelectorAll('.google-media button')).find(b=>b.textContent.includes('Guardar clave en mi cuenta')).click()")
+  let savedReady=false
+  for(let i=0;i<40;i++){savedReady=await evaluate("document.querySelector('.google-media').innerText.includes('Clave guardada de forma cifrada')");if(savedReady)break;await sleep(100)}
+  assert(savedReady,'Google integration did not save: '+await evaluate("document.querySelector('.google-media').innerText"))
+  await click('[aria-label="Buscador multimedia"]');await sleep(100)
+  await evaluate("Array.from(document.querySelectorAll('.finder button')).find(b=>b.textContent.trim()==='YouTube / Google').click()")
+  let restored=false
+  for(let i=0;i<40;i++){restored=await evaluate("document.querySelector('.google-media')?.innerText.includes('Clave guardada en tu cuenta')");if(restored)break;await sleep(100)}
+  assert(restored,'Saved Google key did not restore')
+  await evaluate("(()=>{const q=document.querySelector('.google-search input');q.value='QA restored';q.dispatchEvent(new Event('input',{bubbles:true}))})()")
+  let readySearch=false
+  for(let i=0;i<40;i++){readySearch=await evaluate("!Array.from(document.querySelectorAll('.google-media button')).find(b=>b.textContent.includes('Buscar en YouTube')).disabled");if(readySearch)break;await sleep(100)}
+  assert(readySearch,'Saved key did not enable search')
+  await evaluate("document.querySelector('.google-search').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
+  let restoredSearch=false
+  for(let i=0;i<40;i++){restoredSearch=await evaluate("document.querySelector('.google-results article')?.innerText.includes('QA artista')");if(restoredSearch)break;await sleep(100)}
+  assert(restoredSearch,'Restored credential did not support search')
+  await click('[aria-label="Integraciones de Google"]');await sleep(300)
+  await evaluate("window.confirm=()=>true")
+  let removeReady=false
+  for(let i=0;i<40;i++){removeReady=await evaluate("(()=>{const b=Array.from(document.querySelectorAll('.google-media button')).find(b=>b.textContent.includes('Eliminar clave guardada'));return !!b&&!b.disabled})()");if(removeReady)break;await sleep(100)}
+  assert(removeReady,'Remove action unavailable')
+  await evaluate("Array.from(document.querySelectorAll('.google-media button')).find(b=>b.textContent.includes('Eliminar clave guardada')).click()")
+  let removed=false
+  for(let i=0;i<40;i++){removed=await evaluate("document.querySelector('.google-media').innerText.includes('Clave eliminada de Nexora.')");if(removed)break;await sleep(100)}
+  assert(removed,'Saved key removal failed')
+  console.error('Nexora Google integrations OK: save, remount, search and remove with isolated fixture')
+
 
 
 
