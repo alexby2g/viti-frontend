@@ -263,3 +263,21 @@ test('pinned local MP3 encoder produces MPEG audio frames at all advertised bitr
   assert.ok(bytes.length>1000);assert.equal(bytes[0],255);assert.equal(bytes[1]&0xe0,0xe0)
  }
 })
+
+
+test('media download history is account-scoped, bounded and never retains links or tokens',async()=>{
+ const {readMediaHistory,addMediaHistory,clearMediaHistory,mediaHistoryKey}=await import('../src/services/nexoraMediaHistory.js')
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)}
+ const entry={name:'tone.mp3',kind:'mp3',state:'requested',bytes:25000,at:123,detail:'192 kbps',url:'https://example.org/private?token=secret',token:'secret'}
+ assert.equal(addMediaHistory(storage,1,entry),true)
+ assert.equal(readMediaHistory(storage,2).length,0)
+ assert.deepEqual(readMediaHistory(storage,1),[{name:'tone.mp3',kind:'mp3',state:'requested',bytes:25000,at:123,detail:'192 kbps'}])
+ assert.equal(JSON.stringify([...map.values()]).includes('secret'),false)
+ for(let i=0;i<110;i++)assert.equal(addMediaHistory(storage,1,{...entry,at:124+i}),true)
+ assert.equal(readMediaHistory(storage,1).length,100)
+ assert.equal(addMediaHistory(storage,2,{...entry,state:'saved'}),true)
+ assert.equal(clearMediaHistory(storage,1),true)
+ assert.equal(readMediaHistory(storage,1).length,0);assert.equal(readMediaHistory(storage,2).length,1)
+ assert.equal(mediaHistoryKey(undefined),null);assert.equal(addMediaHistory(null,1,entry),false)
+ map.set(mediaHistoryKey(2),'not-json');assert.deepEqual(readMediaHistory(storage,2),[])
+})
