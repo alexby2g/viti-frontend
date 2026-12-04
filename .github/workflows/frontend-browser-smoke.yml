@@ -44,4 +44,8 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/nexora-media-browser-smoke.mjs quality
 
+      - name: Real Nexora strict MP4 and audio smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/nexora-media-browser-smoke.mjs mp4
+
       # Keep this workflow explicitly tied to the current public-flow smoke contract.
