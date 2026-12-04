@@ -9,10 +9,11 @@ export function multiVideoDuration(durations,requested=10){
  if(!Array.isArray(durations)||durations.length<2||durations.length>4||durations.some(d=>!Number.isFinite(d)||d<1)||!Number.isFinite(requested)||requested<1)throw Error('Duraciones de video inválidas.')
  return Math.min(multiVideoMaxSeconds,requested,...durations)
 }
-export function multiVideoMime(audio=false){
- if(typeof MediaRecorder==='undefined')return ''
- const choices=audio?['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/mp4']:['video/webm;codecs=vp8','video/webm;codecs=vp9','video/webm','video/mp4'];return choices.find(m=>MediaRecorder.isTypeSupported(m))||''
+function multiVideoMimes(audio=false){
+ if(typeof MediaRecorder==='undefined')return []
+ const choices=audio?['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4']:['video/webm;codecs=vp8','video/webm;codecs=vp9','video/webm','video/mp4'];return choices.filter(m=>MediaRecorder.isTypeSupported(m))
 }
+export function multiVideoMime(audio=false){return multiVideoMimes(audio)[0]||''}
 export function seekMultiVideo(video,time=0,signal){
  return new Promise((resolve,reject)=>{
   if(signal?.aborted){reject(new DOMException('Cancelado','AbortError'));return}
@@ -26,10 +27,19 @@ export function seekMultiVideo(video,time=0,signal){
   timer=setTimeout(fail,10000);try{video.currentTime=time}catch{fail()}
  })
 }
-export async function recordMultiVideo({canvas,videos,settings,duration,quality=720,audioGains=[],visualEffects=[],stickers=[],stickerImages=new Map(),signal,onProgress=()=>{}}){
+export async function recordMultiVideo(options){
+ const audio=multiVideoGains(options.audioGains||[],options.videos.length).some(v=>v>0),mimes=multiVideoMimes(audio)
+ if(!mimes.length)throw Error('Este navegador no permite grabar composiciones.')
+ for(let i=0;i<Math.min(2,mimes.length);i++){
+  try{return await recordMultiVideoAttempt(options,mimes[i])}catch(e){
+   if(options.signal?.aborted||document.hidden||e.code!=='NEXORA_EMPTY_RECORDING'||i+1>=Math.min(2,mimes.length))throw e
+  }
+ }
+}
+async function recordMultiVideoAttempt({canvas,videos,settings,duration,quality=720,audioGains=[],visualEffects=[],stickers=[],stickerImages=new Map(),signal,onProgress=()=>{}},mime){
  const template=multiPhotoTemplates.find(t=>t.id===settings?.template)
  if(!template||videos.length!==template.count||videos.some(v=>!v?.videoWidth||!v.videoHeight))throw Error('Completa todos los clips.')
- const gains=multiVideoGains(audioGains,videos.length),withAudio=gains.some(v=>v>0),mime=multiVideoMime(withAudio)
+ const gains=multiVideoGains(audioGains,videos.length),withAudio=gains.some(v=>v>0)
  if(!canvas?.captureStream||!mime)throw Error('Este navegador no permite grabar composiciones.')
  const d=multiVideoDuration(videos.map(v=>v.duration),duration),ctx=canvas.getContext('2d',{alpha:false})
  if(!ctx)throw Error('Canvas no disponible.')
@@ -50,7 +60,7 @@ export async function recordMultiVideo({canvas,videos,settings,duration,quality=
   const result=new Promise((resolve,reject)=>{
    recorder.ondataavailable=e=>{if(e.data?.size){totalBytes+=e.data.size;if(totalBytes>multiVideoMaxBytes){stop(Error('Exportación superior al límite de memoria.'));return}chunks.push(e.data)}}
    recorder.onerror=()=>{stop(Error('No se pudo grabar el video.'));reject(failure)}
-   recorder.onstop=()=>{if(failure){reject(failure);return}const blob=new Blob(chunks,{type:recorder.mimeType||'video/webm'});blob.size?resolve(blob):reject(Error('Grabación vacía.'))}
+   recorder.onstop=()=>{if(failure){reject(failure);return}const blob=new Blob(chunks,{type:recorder.mimeType||'video/webm'});blob.size?resolve(blob):reject(Object.assign(Error('Grabación vacía.'),{code:'NEXORA_EMPTY_RECORDING'}))}
   })
   // Install a rejection handler before starting any asynchronous playback.
   result.catch(()=>{})
@@ -61,9 +71,11 @@ export async function recordMultiVideo({canvas,videos,settings,duration,quality=
   }catch(e){stop(e)}}
   signal?.addEventListener('abort',abort,{once:true});document.addEventListener('visibilitychange',hidden)
   try{
-   const started=new Promise((resolve,reject)=>{recorder.addEventListener('start',resolve,{once:true});primeTimeout=setTimeout(()=>reject(Error('El codificador no inició.')),10000)})
+   // The audio source must play before some browsers emit the recorder start event.
+   // Prime the picture, but never block source playback on that event.
+   const started=new Promise(resolve=>{recorder.addEventListener('start',resolve,{once:true});primeTimeout=setTimeout(resolve,120)})
    recorder.start(250);paintInitial();if(!stopping)primeTimer=setInterval(paintInitial,50)
-   await Promise.race([started,result.then(()=>{throw Error('Grabación finalizada antes de iniciar.')})])
+   if(!withAudio)await Promise.race([started,result.then(()=>{throw Error('Grabación finalizada antes de iniciar.')})])
   }catch(e){if(recorder.state==='inactive')throw e;stop(e);return await result}
   finally{clearInterval(primeTimer);clearTimeout(primeTimeout)}
   if(stopping)return await result
