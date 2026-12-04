@@ -6,6 +6,7 @@ export default [
   {
     ignores: [
       'dist/**',
+      'public/nexora-mp3/**',
       '.quasar/**',
       'node_modules/**',
       'src/components/agr/Agr006FloatingAssistant.vue',
