@@ -1,7 +1,7 @@
 <template>
  <div class="finder">
   <header><q-icon name="travel_explore" size="32px"/><div><h2>Media Finder</h2><p>Encuentra recursos autorizados, descarga archivos e impórtalos a Nexora.</p></div></header>
-  <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'},{label:'Historial',value:'history'},{label:'Favoritos',value:'favorites'}]"/>
+  <q-btn-toggle v-model="mode" :disable="busy" no-caps unelevated toggle-color="deep-orange" color="grey-9" :options="[{label:'Buscar',value:'search'},{label:'Enlace',value:'link'},{label:'Mi equipo',value:'local'},{label:'Historial',value:'history'},{label:'Favoritos',value:'favorites'},{label:'Por lotes',value:'batch'}]"/>
   <section v-if="mode==='search'">
    <q-select v-model="provider" dark outlined dense emit-value map-options label="Fuente de búsqueda" :options="[{label:'Wikimedia Commons · video y audio',value:'commons'},{label:'Openverse · música y sonidos',value:'openverse'}]" :disable="busy" @update:model-value="resetSearch"/>
    <form class="finder-search" @submit.prevent="search(true)"><q-input v-model="query" dark outlined dense label="Buscar recursos multimedia" :disable="busy" maxlength="200"/><q-select v-if="provider==='commons'" v-model="kind" dark dense outlined emit-value map-options :options="[{label:'Videos',value:'video'},{label:'Audio',value:'audio'}]" :disable="busy"/><q-btn type="submit" unelevated no-caps color="deep-orange" icon="search" label="Buscar" :disable="busy||!query.trim()"/></form>
@@ -28,6 +28,16 @@
    <p v-if="!favorites.length">Marca la estrella de un resultado para guardarlo aquí.</p>
    <div class="finder-results"><article v-for="item in favorites" :key="item.key"><q-icon name="star" color="deep-orange" size="24px"/><div><strong>{{item.title}}</strong><p>{{item.license}} · {{item.provider==='commons'?'Wikimedia Commons':'Openverse'}}</p><div class="finder-actions"><a :href="item.page" target="_blank" rel="noopener noreferrer">Abrir fuente</a><q-btn flat dense no-caps label="Retirar favorito" @click="favorite(item)"/></div></div></article></div>
   </section>
+  <section v-else-if="mode==='batch'">
+   <strong>Cola de conversiones locales</strong>
+   <p>Selecciona hasta 12 archivos propios o autorizados. Los trabajos se realizan uno a uno y se guardan en una carpeta de tu equipo; los originales se conservan.</p>
+   <q-file dark outlined multiple v-model="batchFiles" label="Archivos del lote" accept="video/*,audio/*,.ogg,.ogv,.mp3,.mp4,.webm,.wav,.m4a,.flac" :max-files="mediaBatchLimit" :disable="busy"/>
+   <div class="finder-actions"><q-select dark outlined dense v-model="batchFormat" :options="['mp3','mp4']" label="Formato de salida" :disable="busy"/><q-select v-if="batchFormat==='mp3'" dark outlined dense v-model="audioRate" label="Calidad MP3" emit-value map-options :options="[128,192,256,320].map(n=>({label:n+' kbps',value:n}))" :disable="busy"/><q-select v-else dark outlined dense v-model="quality" label="Resolución MP4" emit-value map-options :options="qualityOptions" :disable="busy"/>
+   <q-btn unelevated color="deep-orange" icon="folder_open" no-caps label="Elegir carpeta y convertir lote" :disable="busy||!batchFiles?.length||!batchSupported||(batchFormat==='mp4'&&!mp4Supported)" @click="startBatch"/></div>
+   <p v-if="!batchSupported">El guardado por lotes requiere un navegador compatible con el acceso a carpetas, como Chrome o Edge de escritorio.</p>
+   <p v-if="batchJobs.length">{{batchJobs.filter(j=>['saved','review','failed','cancelled'].includes(j.status)).length}} / {{batchJobs.length}} trabajos finalizados.</p>
+   <div class="finder-results"><article v-for="job in batchJobs" :key="job.id"><q-icon name="task" size="24px"/><div><strong>{{job.name}}</strong><p>{{batchLabels[job.status]}} · {{bytes(job.size)}}</p><q-linear-progress v-if="job.status==='running'" color="deep-orange" :value="job.progress"/><p v-if="job.output">{{job.output}}</p><p v-if="job.error" class="finder-error">{{job.error}}</p></div></article></div>
+  </section>
   <div v-if="busy" class="finder-actions"><q-linear-progress class="finder-progress" color="deep-orange" :value="progress" :indeterminate="indeterminate"/><q-btn flat no-caps label="Cancelar" @click="cancel"/></div>
   <p v-if="status" role="status">{{status}}</p><p v-if="error" role="alert" class="finder-error">{{error}}</p>
   <section v-if="file" class="finder-file">
@@ -52,6 +62,7 @@ import {createLongChunkSink,verifyLongFile,inspectLongVideo,longExportLimit} fro
 import {encodeMp3,mp3InputLimit,mp3DurationLimit} from '../services/nexoraMp3.js'
 import {readMediaHistory,addMediaHistory,clearMediaHistory} from '../services/nexoraMediaHistory.js'
 import {readMediaFavorites,toggleMediaFavorite} from '../services/nexoraMediaFavorites.js'
+import {makeMediaBatch,runMediaBatch,probeMediaDuration,mediaBatchLimit} from '../services/nexoraMediaBatch.js'
 const props=defineProps({userId:[String,Number]})
 function historyStorage(){try{return window.localStorage}catch{return null}}
 const history=ref(readMediaHistory(historyStorage(),props.userId)),favorites=ref(readMediaFavorites(historyStorage(),props.userId))
@@ -67,6 +78,9 @@ const qualityOptions=[{label:'360p',value:360},{label:'480p',value:480},{label:'
 const mp4Supported=typeof MediaRecorder!=='undefined'&&MediaRecorder.isTypeSupported('video/mp4')
 const editorCompatible=computed(()=>['video/mp4','video/webm'].includes(file.value?.type)&&file.value.size<=mediaLocalLimit)
 const diskSupported=typeof window.showSaveFilePicker==='function'
+const batchSupported=typeof window.showDirectoryPicker==='function'
+const batchFiles=ref([]),batchJobs=ref([]),batchFormat=ref('mp3')
+const batchLabels={pending:'En espera',running:'Procesando',saved:'Guardado',review:'Guardado; revisar reproducción',failed:'Falló',cancelled:'Cancelado'}
 const mp3Eligible=computed(()=>!!file.value&&file.value.size<=mp3InputLimit&&Number.isFinite(duration.value)&&duration.value>0&&duration.value<=mp3DurationLimit)
 function diskName(url){try{return directMediaName(url)}catch{return null}}
 function resetSearch(){items.value=[];next.value=null;searched.value=false}
@@ -106,6 +120,47 @@ function saveDirect(url){return run(async signal=>{
  status.value='Guardando archivo directamente en tu equipo…'
  const received=await streamMediaToDisk(url,handle,{signal,onProgress:({received,total})=>{indeterminate.value=!total;progress.value=total?received/total:0;status.value='Guardado: '+bytes(received)}})
  if(!disposed){status.value='Archivo guardado: '+bytes(received);recordHistory(name,'disk',received,'saved')}
+})}
+function startBatch(){return run(async signal=>{
+ const format=batchFormat.value,rate=audioRate.value,height=quality.value
+ if(!batchSupported||format==='mp4'&&!mp4Supported)throw Error('Conversión por lotes no disponible en este navegador.')
+ const jobs=makeMediaBatch(batchFiles.value,format),batchId=crypto.randomUUID()
+ const directory=await window.showDirectoryPicker({mode:'readwrite'})
+ if(signal.aborted)return
+ batchJobs.value=jobs.map(({file,...job})=>job);batchFiles.value=[]
+ const check=()=>{if(signal.aborted)throw new DOMException('Cancelado','AbortError')}
+ indeterminate.value=false;status.value='Procesando lote local…'
+ await runMediaBatch(jobs,{format,signal,batchId,onChange:job=>{
+  if(disposed)return
+  const {file,...view}=job;batchJobs.value[job.id-1]=view
+  progress.value=jobs.reduce((sum,j)=>sum+(['saved','review','failed','cancelled'].includes(j.status)?1:j.progress),0)/jobs.length
+ },process:async(input,name,{onProgress})=>{
+  check()
+  if(format==='mp3'&&input.size>mp3InputLimit)throw Error('MP3: el archivo supera 128 MiB.')
+  if(format==='mp4'&&input.size>mediaLocalLimit)throw Error('MP4: el archivo supera 2 GiB.')
+  const seconds=await probeMediaDuration(input,{signal})
+  if(format==='mp4'&&(seconds<.5||seconds>longExportLimit))throw Error('MP4: máximo 30 minutos por archivo.')
+  check()
+  const audio=format==='mp3'?await encodeMp3(input,{duration:seconds,bitrate:rate,signal,onProgress}):null
+  check()
+  try{await directory.getFileHandle(name);throw Error('El destino ya existe. No se sobrescribirá.')}catch(e){if(e.name!=='NotFoundError')throw e}
+  const handle=await directory.getFileHandle(name,{create:true}),writer=await handle.createWritable()
+  let total,review=false
+  try{
+   if(audio){await writer.write(audio);total=audio.size}
+   else{
+    const sink=createLongChunkSink(writer,{signal}),result=await renderTrim({source:input,start:0,end:seconds,maxHeight:height,outputFormat:'mp4',diskSink:sink,signal,onProgress})
+    if(result.type!=='video/mp4')throw Error('Salida no compatible.')
+    total=result.bytes
+   }
+   check();await writer.close()
+  }catch(e){try{await writer.abort()}catch{/* already closed */}throw e}
+  const saved=await verifyLongFile(handle,total)
+  if(!audio){try{review=(await inspectLongVideo(saved,seconds,{signal})).status!=='metadata-ok'}catch{review=true}}
+  if(!disposed)recordHistory(name,format,total,review?'review':'saved',format==='mp3'?rate+' kbps':height+'p')
+  return {bytes:total,review}
+ }})
+ if(!disposed){batchJobs.value=jobs.map(({file,...job})=>job);status.value=signal.aborted?'Lote cancelado. Los archivos ya guardados se conservan.':'Lote finalizado. Revisa el estado de cada archivo.'}
 })}
 function convertMp3(){return run(async signal=>{
  const original=file.value;indeterminate.value=false;status.value='Extrayendo audio y codificando MP3…'
