@@ -1,6 +1,11 @@
 Nexora Media Finder — third-party MP3 encoding
 Component: @breezystack/lamejs 1.2.7. License: LGPL-3.0.
 Unmodified library served independently: /nexora-mp3/lamejs.js
+Exact corresponding source archive: /nexora-mp3/source.tar.gz
+Revision: 1fb0ef5fa177413107e2e107d054a9b994e3f79c
+Source revision file: /nexora-mp3/SOURCE-REVISION.txt
+Full GNU GPL v3: /nexora-mp3/GPL-3.0-only.txt
+Full GNU LGPL v3: /nexora-mp3/LGPL-3.0-only.txt
 Original package notice: /nexora-mp3/LICENSE.txt
 Package README: /nexora-mp3/README.txt
 Worker adapter: /nexora-mp3/worker.js
@@ -16,6 +21,8 @@ Mp3Encoder (constructor(channels, sampleRate, bitrate), encodeBuffer, flush).
 The worker and application need not be rebuilt to test the modified library.
 Do not use an untrusted replacement.
 
-Distribution review remains required: verify the exact corresponding source,
-full notices, permissions and replacement/relinking provisions for release.
-This file is an engineering notice, not a legal compliance determination.
+The source archive is built from the exact registry gitHead. You may modify
+and replace the library and reverse engineer the application as necessary
+to debug modifications to this library, under the applicable license.
+The library is provided without warranty under its license.
+This engineering notice is not a legal compliance determination.
