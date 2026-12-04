@@ -1,4 +1,5 @@
-import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter,scaleFilterRecipe,cleanFilterIntensity,drawVisualEffects} from './sensacionesProject'
+import {captionAt,titleAlpha,animatedLayer,effectActive,keyPixels,sceneAt,cleanOrientation,orientationDimensions,packColorFilter,scaleFilterRecipe,cleanFilterIntensity,drawVisualEffects} from './sensacionesProject.js'
+import {applyCubeLut} from './nexoraCubeLut.js'
 // Shared canvas compositor. All inputs are local files; no remote fonts or assets.
 export function outputSize(width,height,quality,format){
   const limit=quality===2160?2160:quality===1080?1080:720
@@ -72,6 +73,19 @@ export function drawComposition(ctx,video,options={},logo=null,fade=0,time=0,dur
       ctx.drawImage(video,-sw/2,-sh/2,sw,sh);ctx.restore()
     }else ctx.drawImage(video,dx,dy,dw,dh)
     ctx.filter='none'
+    // Experimental opt-in LUT pass: only main footage, not letterboxing or later graphics.
+    if(options.colorLab?.lut&&Number.isFinite(options.colorLab.intensity)&&options.colorLab.intensity>0){
+      const x=Math.max(0,Math.floor(dx)),y=Math.max(0,Math.floor(dy))
+      const right=Math.min(w,Math.ceil(dx+dw)),bottom=Math.min(h,Math.ceil(dy+dh))
+      const width=right-x,height=bottom-y
+      if(width>0&&height>0){
+        // Bound the CPU readback while video GPU acceleration is not yet available.
+        if(width*height>1280*720){ctx.restore();throw Error('Color Lab de video experimental: resolución superior al límite HD.')}
+        const frame=ctx.getImageData(x,y,width,height)
+        applyCubeLut(frame.data,options.colorLab.lut,options.colorLab.intensity)
+        ctx.putImageData(frame,x,y)
+      }
+    }
   }
   drawCreativeOverlay(ctx,options.filter,time,options.filterIntensity)
   drawVideoEffects(ctx,options.effects,options.secondaryVideo,time)
