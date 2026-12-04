@@ -13,7 +13,7 @@
   <div class="google-actions">
    <a :href="googleMediaSearch(query,'videos')" target="_blank" rel="noopener noreferrer">Google Videos</a>
    <a :href="googleMediaSearch(query,'images')" target="_blank" rel="noopener noreferrer">Google Imágenes</a>
-   <a :href="'https://www.youtube.com/results?'+new URLSearchParams({search_query:query})" target="_blank" rel="noopener noreferrer">Abrir búsqueda en YouTube</a>
+   <a :href="youtubeSearchLink" target="_blank" rel="noopener noreferrer">Abrir búsqueda en YouTube</a>
   </div>
   <p>Google y YouTube reciben tus consultas y solicitudes de reproducción. Consulta la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">política de privacidad de Google</a> y los <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">términos de YouTube</a>.</p>
   <form class="google-search" @submit.prevent="openLink"><q-input v-model="link" dark outlined label="Pega un enlace de YouTube para reproducir" :disable="busy"/><q-btn outline color="deep-orange" no-caps icon="play_arrow" label="Reproducir" type="submit" :disable="busy||!youtubeId(link)"/></form>
@@ -37,6 +37,7 @@ import {youtubeId,youtubeWatch,youtubeEmbed,youtubeKeyValid,searchYouTube,google
 import {mediaTime} from '../services/nexoraMediaFinder.js'
 const key=ref(''),settings=ref(true),query=ref(''),link=ref(''),items=ref([]),next=ref(null),selected=ref(null),busy=ref(false),searched=ref(false),error=ref('')
 const keyReady=computed(()=>youtubeKeyValid(key.value)),origin=window.location.origin
+const youtubeSearchLink=computed(()=>'https://www.youtube.com/results?'+new URLSearchParams({search_query:query.value.trim()}))
 let controller=null,lastQuery='',disposed=false
 function cancel(){controller?.abort()}
 function clearKey(){key.value='';items.value=[];next.value=null;searched.value=false;error.value='';settings.value=true}
